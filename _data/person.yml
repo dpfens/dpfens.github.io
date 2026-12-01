@@ -1,0 +1,77 @@
+"@type": Person
+"@id": https://dougfenstermacher.com/#person
+name: Doug Fenstermacher
+givenName: Douglas
+familyName: Fenstermacher
+alternateName: Douglas Fenstermacher
+url: https://dougfenstermacher.com/
+mainEntityOfPage: https://dougfenstermacher.com/about
+description: Software engineer at Lawrence Livermore National Laboratory, building software for resource-constrained users and places.
+jobTitle: Software Engineer
+hasOccupation:
+  "@type": Occupation
+  name: Software Engineer
+  occupationLocation:
+    "@type": Country
+    name: United States
+  skills: NLP, operations research, distributed systems, web development
+  occupationalCategory: "15-1252.00"   # O*NET: Software Developers
+
+# Add a clear photo of you, then uncomment. Google prefers a real headshot
+# (square-ish, at least 400px) over a decorative hero image.
+image: https://dougfenstermacher.com/assets/img/headshot.jpg
+image:
+  "@type": ImageObject
+  url: https://dougfenstermacher.com/assets/img/headshot.jpg
+  contentUrl: https://dougfenstermacher.com/assets/img/headshot.jpg
+  width: 1542
+  height: 2048
+  caption: Doug Fenstermacher
+
+worksFor:
+  "@type": Organization
+  name: Lawrence Livermore National Laboratory
+  url: https://www.llnl.gov/
+  sameAs: https://en.wikipedia.org/wiki/Lawrence_Livermore_National_Laboratory
+
+# Inferred from your hokiesports.com roster links. Confirm or delete.
+alumniOf:
+  "@type": CollegeOrUniversity
+  name: Virginia Tech
+  url: https://www.vt.edu/
+  sameAs: https://en.wikipedia.org/wiki/Virginia_Tech
+
+
+# State-level only. Add addressLocality if you want it more specific,
+# or delete this block if you'd rather not publish a location.
+address:
+  "@type": PostalAddress
+  addressRegion: VA
+  addressCountry: US
+
+# Keep this key in ONE place: YAML silently keeps only the last duplicate.
+knowsAbout:
+  - "@type": Thing
+    name: WebAssembly
+    sameAs: https://en.wikipedia.org/wiki/WebAssembly
+  - "@type": Thing
+    name: Natural language processing
+    sameAs: https://en.wikipedia.org/wiki/Natural_language_processing
+  - "@type": Thing
+    name: Operations research
+    sameAs: https://en.wikipedia.org/wiki/Operations_research
+  - Distributed systems
+  - Database design
+  - DevOps
+  - Web development
+  - Distance running
+
+sameAs:
+  - https://github.com/dpfens
+  - https://people.llnl.gov/fenstermache1
+  - https://www.linkedin.com/in/douglas-fenstermacher-499b5357/
+  - https://stackoverflow.com/users/2829487/dfenstermacher
+  - https://x.com/DougFenstermach
+  - https://va.milesplit.com/athletes/44843-douglas-fenstermacher
+  - https://hokiesports.com/sports/track-field/roster/player/doug-fenstermacher-2
+  - https://hokiesports.com/sports/cross-country/roster/player/doug-fenstermacher

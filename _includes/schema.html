@@ -1,0 +1,92 @@
+{%- comment -%}
+  JSON-LD @graph. Included by seo.html, which computes the variables used here
+  (canonical, desc, img, page_title, is_home, is_post, person_id, website_id, locale_tag).
+  The Person comes from _data/person.yml so it is defined once and identical on every page.
+{%- endcomment -%}
+
+{%- assign show_breadcrumb = false -%}
+{%- if is_home == false -%}{%- assign show_breadcrumb = true -%}{%- endif -%}
+
+{%- assign post_type = page.schema_type | default: 'BlogPosting' -%}
+
+{%- assign page_type = 'WebPage' -%}
+{%- assign page_type = page.schema_type | default: page_type -%}
+
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": {{ website_id | jsonify }},
+      "url": {{ site.url | append: '/' | jsonify }},
+      "name": {{ site.title | jsonify }},
+      "description": {{ site.description | jsonify }},
+      "inLanguage": {{ locale_tag | jsonify }},
+      "publisher": { "@id": {{ person_id | jsonify }} }
+    },
+    {{ site.data.person | jsonify }},
+{%- if is_post %}
+    {
+      "@type": {{ post_type | jsonify }},
+      "@id": {{ canonical | append: '#article' | jsonify }},
+      "url": {{ canonical | jsonify }},
+      "mainEntityOfPage": { "@type": "WebPage", "@id": {{ canonical | jsonify }} },
+      "headline": {{ page_title | jsonify }},
+      "description": {{ desc | jsonify }},
+      "datePublished": {{ page.date | date_to_xmlschema | jsonify }},
+      "dateModified": {{ page.last_modified_at | default: page.date | date_to_xmlschema | jsonify }},
+      "author": { "@id": {{ person_id | jsonify }} },
+      "publisher": { "@id": {{ person_id | jsonify }} },
+      "isPartOf": { "@id": {{ website_id | jsonify }} },
+  {%- if img != nil and img != '' %}
+      "image": [{{ img | jsonify }}],
+  {%- endif %}
+  {%- if page.tags and page.tags.size > 0 %}
+      "keywords": {{ page.tags | join: ', ' | jsonify }},
+  {%- endif %}
+      "breadcrumb": { "@id": {{ canonical | append: '#breadcrumb' | jsonify }} },
+      "inLanguage": {{ locale_tag | jsonify }}
+    }
+{%- else %}
+    {
+      "@type": {{ page_type | jsonify }},
+      "@id": {{ canonical | append: '#webpage' | jsonify }},
+      "url": {{ canonical | jsonify }},
+      "name": {{ page_title | jsonify }},
+      "description": {{ desc | jsonify }},
+      "isPartOf": { "@id": {{ website_id | jsonify }} },
+  {%- if is_home or page_type == 'ProfilePage' %}
+      "about": { "@id": {{ person_id | jsonify }} },
+  {%- endif %}
+  {%- if page_type == 'ProfilePage' %}
+      "mainEntity": { "@id": {{ person_id | jsonify }} },
+  {%- endif %}
+  {%- if page.last_modified_at %}
+      "dateModified": {{ page.last_modified_at | date_to_xmlschema | jsonify }},
+  {%- endif %}
+  {%- if show_breadcrumb %}
+      "breadcrumb": { "@id": {{ canonical | append: '#breadcrumb' | jsonify }} },
+  {%- endif %}
+      "inLanguage": {{ locale_tag | jsonify }}
+    }
+{%- endif %}
+{%- if show_breadcrumb %},
+    {
+      "@type": "BreadcrumbList",
+      "@id": {{ canonical | append: '#breadcrumb' | jsonify }},
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Home", "item": {{ site.url | append: '/' | jsonify }} }
+  {%- if is_post and page.categories.size > 0 %}
+    {%- assign crumb_cat = page.categories | first %},
+        { "@type": "ListItem", "position": 2, "name": {{ crumb_cat | capitalize | jsonify }}, "item": {{ crumb_cat | prepend: '/' | absolute_url | jsonify }} },
+        { "@type": "ListItem", "position": 3, "name": {{ page_title | jsonify }}, "item": {{ canonical | jsonify }} }
+  {%- else %},
+        { "@type": "ListItem", "position": 2, "name": {{ page_title | jsonify }}, "item": {{ canonical | jsonify }} }
+  {%- endif %}
+      ]
+    }
+{%- endif %}
+  ]
+}
+</script>

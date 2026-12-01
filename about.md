@@ -1,6 +1,9 @@
 ---
 title: About Me
 layout: default
+description: Doug Fenstermacher is a software engineer at Lawrence Livermore National Laboratory and former Division 1 distance runner, building resource-efficient software from rural Tidewater, Virginia.
+schema_type: ProfilePage
+last_modified_at: 2026-12-01
 ---
 
 <div class="hero bg-orange-3 border-3 border-bottom border-black">
