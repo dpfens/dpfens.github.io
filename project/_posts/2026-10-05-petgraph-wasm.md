@@ -9,12 +9,11 @@ introduction: "Graphs show up everywhere, but in the browser, anything beyond a 
 
 A few years ago, a project at work had me solving a problem with min-cost flow. I'd known graphs as a data structure, but this was the first time I saw a messy real-world problem collapse into a clean, solvable model. That sent me down a path of reading about graph algorithms in my spare time, which turned into several years of it. The more I learned, the more problems I recognized as graph problems in disguise: scheduling, assignment, dependencies, routing. Modeled that way, they often had solutions that were both better and cheaper to compute than the ad hoc approaches people reached for.
 
-The catch was where those solutions could run. The tools I used were Python libraries like `networkx`, which is pleasant but slow, and `graph-tool`, which is fast but firmly server-side. Getting anything interesting in front of a user meant building and running a backend just to answer a graph question. I didn't want my ideas tied to a particular stack or to infrastructure someone had to pay for and maintain.
+The catch was that everything had to be done server-ide. The tools I used were Python libraries like `networkx`, which is pleasant but slow, and `graph-tool`, which is fast but a pain to install. Getting anything interesting in front of a user meant building and running a backend just to answer a graph question. I didn't want my ideas tied to a particular stack or to infrastructure someone had to pay for and maintain.
 
-So I took [petgraph](https://github.com/petgraph/petgraph), a lean graph library from the Rust ecosystem, compiled it to WebAssembly, and extended it with the algorithms I kept needing that it didn't have. The result runs 3x to nearly 300x faster than [graphology](https://graphology.github.io/) and [ngraph.graph](https://github.com/anvaka/ngraph.graph), and most operations on a 5,000-node graph finish in under a millisecond. That's fast enough for optimization and network analysis that used to need a server to run on the user's own device, which changes both what's practical to build and who can build it.
+To address this, I took [petgraph](https://github.com/petgraph/petgraph), a graph library from the Rust ecosystem, compiled it to WebAssembly, and extended it with the algorithms I wanted. The result runs 2x to nearly 300x faster than [ngraph.graph](https://github.com/anvaka/ngraph.graph), [graphology](https://graphology.github.io/), and [cytoscape](https://github.com/cytoscape/cytoscape), and most operations on a 5,000-node graph finish in under a millisecond. That's fast enough for optimization and network analysis that previously required a server to run on the user's own device, which changes both what's practical to build and allows front-end developers to run network science algorithms.
 
-The benchmarks below come from a 2011 desktop CPU, slower per core than most current phones and laptops, and I've included the case where `petgraph-wasm` loses to a pure-JavaScript library, along with my explanation of why.
-
+The benchmarks below come from a 2011 desktop CPU, slower per core than most current phones and laptops, and I've included a case where `petgraph-wasm` loses to a pure-JavaScript library, along with instructions for how to avoid that.
 
 {% include components/heading.html heading='Quick Start' level=2 %}
 
@@ -104,9 +103,7 @@ Nodes are identified by unsigned integers, so `Uint32Array` shows up throughout 
 
 More broadly, the library makes extensive use of typed arrays and the [Struct-of-Arrays (SoA)](https://en.wikipedia.org/wiki/AoS_and_SoA) pattern, primarily to keep data transfer cheap, with memory efficiency as a bonus.
 
-Typed arrays have native support in the toolchains that compile to WASM, such as `wasm-bindgen` for Rust and Emscripten for C and C++. They also store their items contiguously in memory, which makes iterating over them fast and cache-friendly.
-
-That contiguity is why SoA generally beats the Array-of-Structs (AoS) approach on cache efficiency. With WASM, SoA has a second makes crossing the WASM-JS boundary cheap by reducing the number of objects that need to be converted to JS.
+Typed arrays have native support in the toolchains that compile to WASM, such as `wasm-bindgen` for Rust and Emscripten for C and C++. They also store their items contiguously in memory, which makes iterating over them fast and cache-friendly.  This contiguity is why SoA generally beats the Array-of-Structs (AoS) approach on cache efficiency. With WASM, SoA has a second benefit of faster encoding/decode across the WASM-JS boundary by reducing the number of objects that need to be converted to/from JS.
 
 Moving data across the WASM-JS boundary can be expensive, and the cost depends mostly on how many separate values have to be converted. Suppose a call returns 1,000 edges. Structured as an Array of Structs:
 
@@ -126,7 +123,21 @@ interface Edges {
 }
 {% endraw %}{% endhighlight %}
 
-the whole result crosses as two bulk copies, one per typed array, no matter how many edges there are. That turns 1,000 conversions into two. It's an easy win, and it gives TypeScript developers stronger types than `number[]`.
+the whole result crosses as two bulk copies, one per typed array, no matter how many edges there are. That turns 1,000 conversions into two. It's an easy win, and it gives TypeScript developers stronger types than `number[]`.  This is the approach `petgraph-wasm` takes for several return types such as `NodeScore` which returned by all the centrality methods in `petgraph-wasm`:
+
+{% highlight typescript %}{% raw %}export class NodeScores {
+    readonly length: number;
+    /**
+     * The scored node indices. Parallel to `scores`.
+     */
+    readonly nodes: Uint32Array;
+    /**
+     * The score of each node in `nodes`, in the same order.
+     */
+    readonly scores: Float64Array;
+}{% endraw %}{% endhighlight %}
+
+This ensures that only the `NodeScores` object, `length`, `nodes`, and `scores` have to be copied and serialized to Javascript, rather than the number of copies and serializations increasing with the number of nodes, which results in dramatically better execution times when working with larger graphs.
 
 {% include components/heading.html heading='Memory Ownership Across the WASM Boundary' level=3 %}
 
@@ -140,7 +151,7 @@ To feel real-time, an interaction has to finish its work inside a single frame, 
 
 Median latency on a 5,000-node chain graph, compared against [graphology](https://graphology.github.io/) and [ngraph.graph](https://github.com/anvaka/ngraph.graph):
 
-| Operation | `petgraph-wasm` | graphology | ngraph.graph |
+| Operation | `petgraph-wasm` | `graphology` | `ngraph.graph` |
 |---|---|---|---|
 | BFS traversal | 220 µs | 15.7 ms (71x slower) | 2.4 ms (11x slower) |
 | Connected components | 101 µs | 29.5 ms (293x slower) | 3.1 ms (31x slower) |
@@ -149,27 +160,29 @@ Median latency on a 5,000-node chain graph, compared against [graphology](https:
 | Bulk insert, 9,999 edges | 303 µs | 54.0 ms (178x slower) | 10.1 ms (33x slower) |
 | Betweenness centrality | 475 ms | 6.4 s (13.5x slower) | 7.0 s (14.8x slower) |
 
-There are a few useful ways to read these numbers:
+There are a few useful ways to read these numbers, each of which are valid:
 
-- **Bigger graphs at the same latency.** For the roughly linear-time operations, such as traversal, connected components, cycle detection, and topological sort, the multiplier is a fair estimate of how much larger a graph `petgraph-wasm` can handle in the time the alternative needs for 5,000 nodes.
-- **More work per interaction.** A real application rarely runs just one algorithm per interaction. A single drag might trigger a cycle check, a layout update, and a fresh set of centrality scores. In the 16.4 ms graphology needs for one cycle-detection call, `petgraph-wasm` can run BFS, DFS, connected components, cycle detection, topological sort, and degree centrality, all in about 1.2 ms, with roughly 15 ms of the frame left over.
-- **Margin on slower devices.** I ran these on an AMD FX-8120, an eight-core desktop CPU from 2011. Most current phones and laptops are faster per core, so these margins are closer to a worst case for `petgraph-wasm` and a best case for the JavaScript libraries. A graphology call that already takes 13 to 16 ms here has little room left before it drops frames on a budget laptop, while most `petgraph-wasm` calls use well under 10% of a frame.
+- **Bigger graphs at the same latency.** For the roughly linear-time operations, such as traversal, connected components, cycle detection, and topological sort, the multiplier is a fair estimate of how much larger of a graph `petgraph-wasm` can handle for the given operation in the same time the alternative needs for 5,000 nodes.
+- **More work per interaction.** A real application rarely runs just one algorithm per interaction. A single drag might trigger a cycle check, a layout update, and a fresh set of centrality scores. In the 16.4 ms `graphology` needs for one cycle-detection call, `petgraph-wasm` can run BFS, DFS, connected components, cycle detection, topological sort, and degree centrality, all in about 1.2 ms, with roughly 15 ms of the frame left over.
+- **Margin on slower devices.** I ran these on an AMD FX-8120, an eight-core desktop CPU from 2011. Most current phones and laptops are faster per core, so these margins are closer to a worst case for `petgraph-wasm` and a best case for the JavaScript libraries. A `graphology` call that already takes 13 to 16 ms here has little room left before it drops frames on a budget laptop, while most `petgraph-wasm` calls use well under 10% of a frame.
 
 If a computation is still too heavy for the main thread, it can move to a Web Worker. The graph lives in the worker, and results come back as typed arrays, which can be transferred rather than copied. This way the page UI stays responsive while the work runs on another thread.
 
 {% include components/heading.html heading='Where It Does Not Win' level=3 %}
 
-On the same 5,000-node benchmark, `petgraph`'s built-in strongly connected components (SCC) took 137 ms in petgraph-wasm, about 10x slower than graphology's 13.9 ms. That is surprising, because SCC is a linear-time algorithm and the rest of the suite finishes in a few hundred microseconds.
+On the same 5,000-node benchmark, `petgraph`'s built-in strongly connected components (SCC) took 137 ms in `petgraph-wasm`, about 10x slower than `graphology`'s 13.9 ms. That is surprising, because SCC is a linear-time algorithm and the rest of the suite finishes in a few hundred microseconds.
 
 | Operation | `petgraph-wasm` | `graphology` | `ngraph.graph` |
 |---|---|---|---|
-| Strongly connected components | 137 ms | **13.9 ms (9.8x faster)** | not benchmarked |
+| Strongly connected components | 20.3 ms | **6.85 ms (2.96x faster)** | not benchmarked |
 
-My best explanation is that the cost is in delivering the answer, not computing it. The benchmark graph is a chain, so every node is its own strongly connected component, and the result is 5,000 one-node groups. That's the Array-of-Structs case from earlier showing up in the wild. The algorithm finishes almost instantly, and then each group crosses the boundary as its own object, with its own allocation and wrapper. `graphology` never crosses a boundary, so on this shape it pays nothing for delivery.
+I considered a few options for why this might be the case. My original theory was that the cost is in serialization. The original benchmark graph was a chain, so every node was its own strongly connected component, and the result was 5,000 one-node groups. So the algorithm would finish almost instantly, and then each group crosses the boundary as its own object, with its own allocation and wrapper. `graphology` never crosses a boundary, so on this shape it pays nothing for delivery.
 
-The general lesson is that a WASM call's speed depends on three things: the algorithm, how much data crosses the boundary, and how many separate objects it crosses as. Most graph algorithms return one flat array, so only the algorithm matters. A few return many small groups, and for those the object count can dominate.
+While the above notion is vaid, and can be a major source of performance cost.  But in this case,  after many tests, I concluded the petgraph implementation was simply slow.  Nothing more, nothing less.
 
-The full results, including per-topology numbers and scaling data, are in [BENCHMARKS.md](https://github.com/dpfens/petgraph-wasm/blob/main/BENCHMARKS.md) in the repo.
+The general lesson is that a WASM call's speed depends on three things: the algorithm, how much data crosses the boundary, and how many separate objects it crosses as. Most graph algorithms in `petgraph-wasm` return flat arrays, so only the algorithm matters. A few return many small groups, and for those the object count can dominate.
+
+The full results, including per-topology numbers and scaling data, are in [BENCHMARKS.md](https://github.com/dpfens/petgraph-wasm/blob/main/BENCHMARKS.md) in the repo, and in the [documentation](https://dougfenstermacher.com/petgraph-wasm).
 
 {% include components/heading.html heading='Extending petgraph, Not Just Wrapping It' level=2 %}
 
@@ -192,19 +205,19 @@ So I wrote the missing algorithms in Rust, where they run entirely inside WASM a
 
 Between these and the ported methods, `petgraph-wasm` includes algorithms that neither JavaScript library offers at all, such as max flow, min-cost flow, dominator trees, and maximal cliques.
 
-Long term, I think several of these belong in `petgraph` itself. For now, I'm refining them here.
+Long term, I think several of these belong in `petgraph` itself. But for now, I'm refining them here, while I improve upon my Rust skillset.
 
 {% include components/heading.html heading='Recipes' level=2 %}
 
-Each recipe below is a small pattern you can lift into your own code. Unless a recipe says otherwise, assume `g` is a `StableDigraph`, that the graph classes and `Direction` are imported from `petgraph-wasm`, and that anything living in WASM memory is released with `using` or `.free()`.
+Each recipe below is a small pattern you can lift into your own code. Unless a recipe says otherwise, assume `g` is a `StableDigraph`, that the graph classes and `Direction` are imported from `petgraph-wasm`, and that anything living in WASM memory is released with `using` or `.free()`.  (But for the record, these will also work with `Digraph` for memory efficiency, you would just need to add logic to track changes caused by any removals accordingly.)
 
 {% include components/heading.html heading='Using the Ripple Effect' level=3 %}
 
-Most people meet graph propagation through spreadsheets, signals, or cache invalidation: change a node, then update everything downstream in the right order. The same idea works in less obvious places. In each recipe below, a small change to the graph ripples outward and the library answers a useful question about it.
+Most people meet graph propagation through spreadsheets, signals, or cache invalidation: change a node, then update everything downstream in the right order. That same idea works in less obvious places. In each recipe below, a small change to the graph ripples outward and the library answers a useful question about it.
 
 {% include components/heading.html heading='Autocomplete That Knows What Comes Next' level=4 %}
 
-After someone types "5 km", the next unit is probably a smaller one. Real unit systems are messier than a single chain, though. Some systems branch, some are connected, and some have nothing to do with each other. People also skip steps, as in "2 mi 40 ft" with no yards.
+After someone types "5 km", the next unit is probably a smaller one. But real unit entries are messier than a single chain, though. Some people cross between them ("2 mi 40m"), and some people also skip steps, as in "2 mi 40 ft" with no yards.
 
 A graph handles all of this with the same few calls. Edges point from larger to smaller units, and the weight is how natural the step feels (1 for the obvious next unit, higher for a skip). The state you hold is still just the last unit typed.
 
@@ -237,13 +250,13 @@ g.addEdges(
 if (g.isCyclic()) throw new Error('unit table contains a cycle');
 {% endraw %}{% endhighlight %}
 
-Suggestions are everything reachable, ranked by cost. A single `bellmanFord` call from the last unit scores every candidate at once. After `mi`, you get `yd`, then `ft`, then `in`. After `ft`, you get only `in`. Typing `AU` gives `km, m, cm, mm`. Nothing needs to be special-cased, because the graph's shape already encodes what is plausible.
+Suggestions are everything reachable, in decending order of cost. A single `bellmanFord` call from the last unit scores every candidate at once. After `mi`, you get `yd`, then `ft`, then `in`. After `ft`, you get only `in`. Typing `AU` gives `km, m, cm, mm`. Nothing needs to be special-cased, because the graph's shape already encodes what is plausible.
 
 {% highlight typescript linenos %}{% raw %}
 function suggestNext(typed: string[], limit = 4): string[] {
   const last = ix(typed[typed.length - 1]);
   using r = g.bellmanFord(last);
-  const dist = r.distances, reachable = r.distances_mask;
+  const dist = r.distances, reachable = r.distancesMask;
   return symbols
     .map((_, i) => i)
     .filter(i => i !== last && reachable[i])
@@ -266,7 +279,6 @@ function validate(typed: string[]): { ok: boolean; reason?: string; } {
   return { ok: true };
 }
 {% endraw %}{% endhighlight %}
-
 
 New units can go through the same edit guard as any other change, covered in the next recipe. Because `StableDigraph` keeps node indices fixed, you can add and remove units at runtime without invalidating anything you've stored.
 
@@ -399,13 +411,13 @@ g.free();
 
 Edges whose flow equals their capacity are saturated. The saturated edges that cross from the source side to the other side make up the min cut, and those are the ones limiting the whole network from having a higher capacity (also called a bottleneck). Widening a saturated edge that does not cross the cut changes nothing. Hook this up to a capacity slider or to draggable source and sink handles, recompute on each move, and shade the two sides while coloring the saturated edges.
 
-Two practical notes. `maxFlow` is only available on the directed graph types, and `edge_flows` lines up with `edgeWeights()`, so you can compare `flows[i]` against `capacity[i]`. Also, read `r.edge_flows` into a local variable once. Each access to a getter returns a fresh copy of the array across the WASM boundary, so reading it inside a loop would copy it on every iteration.
+Two practical notes. `maxFlow` is only available on the directed graph types, and `edgeFlows` lines up with `edgeWeights()`, so you can compare `flows[i]` against `capacity[i]`. Also, read `r.edgeFlows` into a local variable once. Each access to a getter returns a fresh copy of the array across the WASM boundary, so reading it inside a loop would copy it on every iteration.
 
 {% highlight typescript %}{% raw %}
 using r = g.maxFlow(source, sink);
 const capacity = g.edgeWeights();
-const flows = r.edge_flows;                       // read the getter once
-const sourceSide = new Set(r.min_cut_source_side);
+const flows = r.edgeFlows;                       // read the getter once
+const sourceSide = new Set(r.minCutSourceSide);
 // edges where flows[i] >= capacity[i] are saturated; shade source/sink sides
 {% endraw %}{% endhighlight %}
 
@@ -430,14 +442,14 @@ function assign(tasks: Task[], workers: Worker[]) {
   g.addEdges(Uint32Array.from(froms), Uint32Array.from(tos), Float64Array.from(caps));
 
   using r = g.maxFlow(S, T);
-  const flows = r.edge_flows;                       // read the getter once
+  const flows = r.edgeFlows;                       // read the getter once
   const assigned = [];
   for (let k = 0; k < flows.length; k++) {
     if (flows[k] > 0 && froms[k] >= 2 && froms[k] < 2 + tasks.length && tos[k] >= 2 + tasks.length) {
       assigned.push({ task: froms[k] - 2, worker: tos[k] - 2 - tasks.length });
     }
   }
-  const stuck = Array.from(r.min_cut_source_side).filter(n => n >= 2 && n < 2 + tasks.length);
+  const stuck = Array.from(r.minCutSourceSide).filter(n => n >= 2 && n < 2 + tasks.length);
   return { assigned, unassignable: tasks.length - r.flow, stuck };
 }
 {% endraw %}{% endhighlight %}
@@ -446,7 +458,7 @@ The network has a source `S` and a sink `T`, then one node per task, then one no
 
 Every task-to-worker edge that carries flow is an assignment, which is what the loop over `flows` extracts. The index checks only keep edges that start at a task node and end at a worker node. `froms`, `tos`, and `caps` are built in the same order as the edges, so `flows[k]` is the flow on edge `k`.
 
-The failure case is the min cut, just as in the bottleneck recipe. Here `r.min_cut_source_side` contains the tasks that went unassigned along with the tasks competing for the same full workers, and `stuck` filters it down to task nodes. That is your explanation: these tasks need more capacity than their eligible workers have. Filtering for worker nodes instead tells you which workers are the limiting ones.
+The failure case is the min cut, just as in the bottleneck recipe. Here `r.minCutSourceSide` contains the tasks that went unassigned along with the tasks competing for the same full workers, and `stuck` filters it down to task nodes. That is your explanation: these tasks need more capacity than their eligible workers have. Filtering for worker nodes instead tells you which workers are the limiting ones.
 
 Plenty of problems that seem complex become much simpler once you model them as flow problems, especially assignment problems. Assigning ads or content to slots is the clearest example. Each ad is eligible for some placements (by targeting, format, page, or some other mechanism), each advertiser has a daily cap, and each slot holds a fixed number of ads, so the model above tells you the most inventory you can fill and which constraints are leaving slots empty. Prioritized content positioning is the same shape: editors' picks, sponsored items, and recommended posts compete for a limited number of homepage or feed positions, each with its own eligibility rules and quotas. The same model covers a few other everyday problems like:
 
@@ -460,8 +472,6 @@ When some pairings are better than others, such as a higher-paying ad or a bette
 
 Scheduling problems such as exam timetables, meeting slots, and frequency assignment reduce to graph coloring. Each item is a node, an edge means two items conflict (they share a student, a person, or a resource), and a color is a time slot. A valid coloring puts conflicting items in different slots, and the number of colors is the number of slots you need. Finding the fewest possible slots is NP-hard, so `dsaturColoring()` uses a fast heuristic that is usually good but not guaranteed to be minimal.
 
-The proof comes from the other direction. A set of items that all conflict with each other, called a clique, needs a separate slot for each member, so the largest clique is a lower bound on the number of slots. If DSatur's color count equals that bound, no schedule can do better, and you can tell the user the result is provably optimal. If the two numbers differ, the true minimum is somewhere between them, and you at least know how far off the heuristic could be.
-
 Coloring and cliques are undirected concepts, so this recipe uses an undirected graph (`Ungraph` or `StableUngraph`) instead of the `StableDigraph` used elsewhere. `maximalCliques()` can be exponential on dense graphs, so consider skipping it above a certain size, or running it in a Web Worker.
 
 {% highlight typescript %}{% raw %}
@@ -470,7 +480,7 @@ using coloring = g.dsaturColoring();
 const cliques = g.maximalCliques() ?? [];   // can be exponential on dense graphs
 const lowerBound = Math.max(0, ...cliques.map(c => c.nodes.length));
 cliques.forEach(c => c.free());
-const provablyOptimal = coloring.num_colors === lowerBound;
+const provablyOptimal = coloring.numColors === lowerBound;
 {% endraw %}{% endhighlight %}
 
 {% include components/heading.html heading='Running a DAG of Async Tasks' level=4 %}
@@ -492,7 +502,7 @@ async function execute(g: StableDigraph, run: (id: number) => Promise<void>) {
 }
 {% endraw %}{% endhighlight %}
 
-That's the simplest correct version, but it leaves workers idle. A layer waits for its slowest task, even when tasks in the next layer already have everything they need, and nothing caps how many run at once. `executeEager` fixes both by tracking how many unfinished dependencies each node has, which is its incoming degree. A node starts as soon as that count reaches zero, subject to a concurrency limit.
+That's the simplest correct version, but it leaves workers idle because a layer waits for its slowest task, even when tasks in the next layer already have everything they need, and nothing caps how many run at once. `executeEager` fixes both by tracking how many unfinished dependencies each node has, which is its incoming degree. A node starts as soon as that count reaches zero, subject to a concurrency limit.
 
 When a task finishes, the code decrements the counter of each dependent and queues the ones that hit zero. The loop keeps up to `limit` tasks in flight and wakes whenever one finishes. After the setup it only works with plain numbers, so there are no WASM objects to free. `ready.pop()` takes the most recently unblocked task first. If some tasks matter more than others, sort `ready` by priority before popping. Note that a rejected task rejects the whole run, so wrap `run` in a `try`/`catch` if independent branches should keep going.
 
@@ -524,7 +534,7 @@ async function executeEager(g: StableDigraph, run: (id: number) => Promise<void>
 
 {% include components/heading.html heading='What\'s Next' level=2 %}
 
-I don't have a roadmap for `petgraph-wasm`, and I'd rather say that than invent one. The library is already useful to me, so from here it grows the way it started: I'll use it in my own projects, and when one needs an algorithm it doesn't have, I'll add it. The custom algorithms listed earlier exist because `petgraph` didn't cover something I wanted, and I expect the next methods to arrive the same way.
+I don't have a firm roadmap for `petgraph-wasm`. It developed as it has based on the order in which I needed/wanted access to an algorithm in the browser, and on my own ability (and capacity) to actually port them over.  The library is already useful to me, so from here it grows the way it started: I'll use it in my own projects, and when I need an algorithm it doesn't have (or someone creates an issue for one), I'll add it. The custom algorithms listed earlier exist because `petgraph` didn't cover something I wanted, and I expect the next methods to arrive the same way.
 
 The direction I've been most drawn to is network science. One of the first books I read on networks was Easley and Kleinberg's *[Networks, Crowds, and Markets](https://www.cs.cornell.edu/home/kleinber/networks-book/)* which treats graphs as models of how people and markets behave such as:
 
@@ -532,9 +542,9 @@ The direction I've been most drawn to is network science. One of the first books
 * why weak ties carry new information,
 * how matching markets arrive at their prices
 
-all of which uses same assignment mathematics as the min-cost flow that started this project.  The library already covers some of that ground through basic centrality, k-cores, bridges, and assortativity, but community detection and cascade simulation / percolation are probably the gaps I will close next.  Network-science ideas are hard to get an intuition around from static diagrams or descriptions so adding support would help support interactive explainers, which is probably one of the best ways people interact with them and get to know them without opening a textbook.
+all of which uses same assignment mathematics as the min-cost flow that started this project.  The library already covers some of that ground through basic centrality, k-cores, bridges, and assortativity, but much still remains. Network-science ideas are hard to get an intuition around from static diagrams or descriptions so adding support would help support interactive explainers, which is probably one of the best ways people interact with them and get to know them without opening a textbook.
 
-The bigger idea on my mind is porting more libraries from Rust, C, and C++ to WASM.  There is a lot of fast, mature code in those languages that has never been usable from a web page without a server in between. This project taught me that compiling the code is the easy half. The hard half is the interface design: deciding how the data should be shaped so the API feels natural to a JavaScript developer and is also cheap to move across the WASM/JS boundary. Typed arrays, structs of arrays, and explicit ownership were the answers I landed on here, and I expect to reuse them in the next port. A port is only as useful as its interface, and a good interface is usually the one a developer can use without having to think about WASM at all. I expect the next one to start the way this one did: with a problem I knew how to solve, but not where I wanted to solve it.
+The bigger idea on my mind is porting more libraries from Rust, C, and C++ to WASM.  There is a lot of fast, mature code in those languages that has never been usable from a web page without a server in between. I suspect with this project and any future projects involve a lot of similar glue-code will be interface design: deciding how the data should be shaped so the API feels natural to a JavaScript developer and is also cheap to move across the WASM/JS boundary. Typed arrays, structs of arrays, and explicit ownership were the answers I landed on here, and I expect to reuse them in the next port. A port is only as useful as its interface, and a good interface is usually the one a developer can use without having to think about WASM at all. I expect the next one to start the way this one did: with a problem I knew how to solve, but not where I wanted to solve it.  (also, [A Philosophy of Software Design, Second Edition](https://www.amazon.com/dp/173210221X) is very good for interface design)
 
 I'm also better prepared for that work than when I started. Reading *[The Linux Programming Interface](https://man7.org/tlpi/)* gave me a much better feel for memory, file descriptors, and the system interfaces that native libraries depend on. That knowledge is what you need when writing glue code between a native library and a runtime with no operating system underneath it.
 
