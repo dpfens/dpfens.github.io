@@ -1,0 +1,53 @@
+- org: Lawrence Livermore National Laboratory
+  url: https://www.llnl.gov/
+  profile: https://people.llnl.gov/people/fenstermache1
+  location: Livermore, CA (remote)
+  roles:
+    - title: Full Stack Web Engineer
+      start: June 2024
+      end:
+      summary: >-
+        I moved teams for harder problems and closer proximity to AI. I own the
+        laboratory's enterprise search and chatbot tools from design through
+        deployment, including retrieval-augmented generation over enterprise
+        data, embedding-based classification, and sandboxed execution of
+        LLM-generated code.
+      stack: [Java, Python, TypeScript, Angular, LLMs, RAG, Semantic embeddings, OpenSearch]
+    - title: Infrastructure Lead
+      start: May 2022
+      end: June 2024
+      summary: >-
+        I led development of web applications for stakeholders across the Laboratory and the
+        infrastructure underneath them using Next.js front-ends and Docker, PHP back-ends with CI/CD and monitoring.
+        I also built shared on-premise NLP and computer-vision APIs.
+      stack: [React, Next.js, PHP, Kubernetes, Docker, CI/CD, Grafana, Prometheus]
+
+- org: William & Mary Information Technology
+  url: https://www.wm.edu/offices/it/
+  location: Williamsburg, VA
+  roles:
+    - title: Software Engineer
+      start: September 2016
+      end: May 2022
+      summary: >-
+        I integrated and synchronized vendor systems with enterprise data
+        sources and maintained the university's web applications, mostly in
+        Oracle and Python. Along the way I built matching and classification
+        systems, from minimum-cost-flow advisor assignment to text
+        classification and ordinal regression on live internal data.
+      stack: [Python, Oracle, Django, NetworkX, scikit-learn, CI/CD]
+
+- org: William & Mary University Advancement
+  url: https://advancement.wm.edu/
+  location: Williamsburg, VA
+  roles:
+    - title: Full Stack Web Developer
+      start: May 2015
+      end: August 2016
+      summary: >-
+        I built and maintained the university's fundraising and alumni sites on
+        Adobe Experience Manager, plus microsites for campaigns and events. I
+        worked with the analytics and email marketing teams on HTML email
+        templates, e-commerce tracking in Google Analytics and ExactTarget, and
+        dashboards for the university's giving day.
+      stack: [Adobe Experience Manager, HTML email, Google Analytics, ExactTarget, PHP]

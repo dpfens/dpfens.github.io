@@ -6,7 +6,7 @@ familyName: Fenstermacher
 alternateName: Douglas Fenstermacher
 url: https://dougfenstermacher.com/
 mainEntityOfPage: https://dougfenstermacher.com/about
-description: Software engineer at Lawrence Livermore National Laboratory, building software for resource-constrained users and places.
+description: Software engineer at Lawrence Livermore National Laboratory and former Virginia Tech distance runner, working remotely from Gloucester, Virginia.
 jobTitle: Software Engineer
 hasOccupation:
   "@type": Occupation
@@ -17,9 +17,10 @@ hasOccupation:
   skills: NLP, operations research, distributed systems, web development
   occupationalCategory: "15-1252.00"   # O*NET: Software Developers
 
+
+
 # Add a clear photo of you, then uncomment. Google prefers a real headshot
 # (square-ish, at least 400px) over a decorative hero image.
-image: https://dougfenstermacher.com/assets/img/headshot.jpg
 image:
   "@type": ImageObject
   url: https://dougfenstermacher.com/assets/img/headshot.jpg
@@ -36,16 +37,25 @@ worksFor:
 
 # Inferred from your hokiesports.com roster links. Confirm or delete.
 alumniOf:
-  "@type": CollegeOrUniversity
-  name: Virginia Tech
-  url: https://www.vt.edu/
-  sameAs: https://en.wikipedia.org/wiki/Virginia_Tech
-
+  - "@type": CollegeOrUniversity
+    name: Virginia Tech
+    url: https://www.vt.edu/
+    sameAs: https://en.wikipedia.org/wiki/Virginia_Tech
+  - "@type": Organization
+    name: William & Mary Information Technology
+    parentOrganization: &wm
+      "@type": CollegeOrUniversity
+      name: William & Mary
+      url: https://www.wm.edu/
+  - "@type": Organization
+    name: William & Mary University Advancement
+    parentOrganization: *wm
 
 # State-level only. Add addressLocality if you want it more specific,
 # or delete this block if you'd rather not publish a location.
 address:
   "@type": PostalAddress
+  addressLocality: "Gloucester"
   addressRegion: VA
   addressCountry: US
 
@@ -65,6 +75,12 @@ knowsAbout:
   - DevOps
   - Web development
   - Distance running
+  - Python
+  - Oracle Database
+  - ETL
+  - Django
+  - Adobe Experience Manager
+  - Gitlab CI/CD
 
 sameAs:
   - https://github.com/dpfens

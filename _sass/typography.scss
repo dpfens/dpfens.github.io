@@ -168,4 +168,9 @@ Font-sizing
     font-size: clamp(1rem, calc(1vmin + 1rem), 2.5rem);
     line-height: 1.618;
     font-weight: 300;
+
+    a {
+        font-size: inherit;
+        color: inherit;
+    }
 }
