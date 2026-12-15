@@ -4,15 +4,23 @@
     (global = typeof globalThis !== 'undefined' ? globalThis : global || self, factory(global.GenerativeUtilities = {}));
 })(this, (function (exports) { 'use strict';
 
-    /** sRGB gamma decode: companded → linear. */
+    // ---------------------------------------------------------------------------
+    // sRGB -> OKLab
+    // ---------------------------------------------------------------------------
+    /** sRGB gamma decode: companded (0–1) -> linear. */
     function srgbToLinear(c) {
         return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
-    /** Convert sRGB (0–1) to OKLab. */
-    function rgbToOklab({ r, g, b }) {
-        const lr = srgbToLinear(r);
-        const lg = srgbToLinear(g);
-        const lb = srgbToLinear(b);
+    /**
+     * sRGB gamma encode: linear -> companded (0–1). Exact inverse of
+     * `srgbToLinear`, including below-zero inputs (which stay on the linear
+     * segment), so out-of-gamut values survive a round trip. Does not clamp.
+     */
+    function linearToSrgb(c) {
+        return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+    }
+    /** Linear-light sRGB primaries -> OKLab. Shared by `rgbToOklab` and `linearRgbToOklab`. */
+    function linearToOklab(lr, lg, lb) {
         const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
         const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
         const s = 0.0883024619 * lr + 0.2817188376 * lg + 0.6299787005 * lb;
@@ -25,7 +33,15 @@
             b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_,
         };
     }
-    /** Convert OKLab to OKLCh (cylindrical form). */
+    /** Convert sRGB (0–1) to OKLab. */
+    function rgbToOklab({ r, g, b }) {
+        return linearToOklab(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
+    }
+    /**
+     * Convert OKLab to OKLCh (cylindrical form). Hue is in radians, [0, 2π).
+     * For achromatic colours (C = 0) hue is undefined and is returned as 0;
+     * callers that average or compare hues should check C first.
+     */
     function oklabToOklch({ L, a, b }) {
         const C = Math.hypot(a, b);
         let h = Math.atan2(b, a);
@@ -33,237 +49,406 @@
             h += Math.PI * 2;
         return { L, C, h };
     }
-    /** Direct sRGB → OKLCh convenience. */
+    /** Direct sRGB -> OKLCh convenience. */
     function rgbToOklch(rgb) {
         return oklabToOklch(rgbToOklab(rgb));
     }
-    const POW_25_7 = 6103515625; // 25^7
-    const DEG_TO_RAD = Math.PI / 180;
-    const RAD_TO_DEG = 180 / Math.PI;
-    function deltaE2000(labA, labB, options) {
-        /*
-        * CIE2000 equation for quantifying perceptual distance between colors.
-        * For a very high-level explanation, see https://sensing.konicaminolta.us/us/blog/identifying-color-differences-using-l-a-b-or-l-c-h-coordinates/
-        * or for a more mathematical approach: https://zschuessler.github.io/DeltaE/learn/
-        * Implementation based on equations from http://www.brucelindbloom.com/index.html?Eqn_DeltaE_CIE2000.html
-        *
-        * Thresholds
-        * 0: No perceivable difference between the colors.
-        * 0-1: Very slight difference, likely imperceptible to most observers.
-        * 1-2: Slight difference, noticeable to trained observers or under careful examination.
-        * 2-3.5: Distinct difference, noticeable to most observers.
-        * 3.5-5: Significant difference, readily apparent to all observers.
-        * Above 5: Very large difference, colors are clearly distinct.
-        *
-        * Weighting factors
-        * kL (lightness weighting factor): Controls the influence of lightness differences on the overall Delta E 2000 value.
-        * kC (chroma weighting factor): Controls the influence of chroma differences.
-        * kH (hue weighting factor): Controls the influence of hue differences.
-        *
-        * Higher values of a given factor emphasize that aspect of the color.  Each ranges from 0 to 2, and default to 1.
-        */
-        const { L: l1, a: a1, b: b1 } = labA;
-        const { L: l2, a: a2, b: b2 } = labB;
-        /*
-         * kL (lightness) weighting factor ( 0.0 <= kL <= 2.0)
-         * Increasing kL amplifies the importance of lightness differences.
-         * This can be useful for applications where subtle lightness variations are crucial, like in textile or paint industries.
-         * Conversely, lowering kL downplays lightness changes, which might be beneficial for web design where screen brightness can affect perceived lightness.
-         * */
-        const kl = Math.min(Math.max(options?.kL ?? 1.0, 0.0), 2.0);
-        /*
-         * kC (chroma) weighting factor ( 0.0 <= kC <= 2.0)
-         * Adjusting kC modifies the influence of chroma (color saturation) in the calculation.
-         * Raising kC highlights chroma differences, making vibrant colors stand out more.
-         * Lowering it reduces the impact of chroma variations, potentially minimizing the appearance of color shifts due to factors like lighting or viewing angle.
-         * */
-        const kc = Math.min(Math.max(options?.kC ?? 1.0, 0.0), 2.0);
-        /*
-         * kH (hue) weighting factor ( 0.0 <= kH <= 2.0)
-         * Modifying kH alters the emphasis on hue (color tint) differences.
-         * This is rarely used in practical applications due to the complexity of hue calculations and its potentially limited impact on perceived color changes in most contexts.
-         * */
-        const kh = Math.min(Math.max(options?.kH ?? 1.0, 0.0), 2.0);
-        const avgL = (l1 + l2) * 0.5;
-        const avgLm50 = avgL - 50;
-        const avgLm50Sq = avgLm50 * avgLm50;
-        const c1 = Math.sqrt(a1 * a1 + b1 * b1);
-        const c2 = Math.sqrt(a2 * a2 + b2 * b2);
-        const avgC = (c1 + c2) * 0.5;
-        const avgC2 = avgC * avgC;
-        const avgC4 = avgC2 * avgC2;
-        const avgC7 = avgC4 * avgC2 * avgC;
-        const g = (1 - Math.sqrt(avgC7 / (avgC7 + POW_25_7))) * 0.5;
-        const onePlusG = 1 + g;
-        const a1p = a1 * onePlusG;
-        const a2p = a2 * onePlusG;
-        const c1p = Math.sqrt(a1p * a1p + b1 * b1);
-        const c2p = Math.sqrt(a2p * a2p + b2 * b2);
-        const avgCp = (c1p + c2p) * 0.5;
-        let h1p = Math.atan2(b1, a1p) * RAD_TO_DEG;
-        if (h1p < 0)
-            h1p += 360;
-        let h2p = Math.atan2(b2, a2p) * RAD_TO_DEG;
-        if (h2p < 0)
-            h2p += 360;
-        const avghp = Math.abs(h1p - h2p) > 180 ? (h1p + h2p + 360) * 0.5 : (h1p + h2p) * 0.5;
-        const avghpRad = avghp * DEG_TO_RAD;
-        const t = 1
-            - 0.17 * Math.cos(avghpRad - 30 * DEG_TO_RAD)
-            + 0.24 * Math.cos(2 * avghpRad)
-            + 0.32 * Math.cos(3 * avghpRad + 6 * DEG_TO_RAD)
-            - 0.20 * Math.cos(4 * avghpRad - 63 * DEG_TO_RAD);
-        let deltahp = h2p - h1p;
-        if (Math.abs(deltahp) > 180) {
-            deltahp += h2p <= h1p ? 360 : -360;
-        }
-        const deltalp = l2 - l1;
-        const deltacp = c2p - c1p;
-        deltahp = 2 * Math.sqrt(c1p * c2p) * Math.sin(deltahp * DEG_TO_RAD * 0.5);
-        const sl = 1 + (0.015 * avgLm50Sq) / Math.sqrt(20 + avgLm50Sq);
-        const sc = 1 + 0.045 * avgCp;
-        const sh = 1 + 0.015 * avgCp * t;
-        const avgCp2 = avgCp * avgCp;
-        const avgCp4 = avgCp2 * avgCp2;
-        const avgCp7 = avgCp4 * avgCp2 * avgCp;
-        const deltaroArg = (avghp - 275) / 25;
-        const deltaro = 30 * Math.exp(-(deltaroArg * deltaroArg));
-        const rc = 2 * Math.sqrt(avgCp7 / (avgCp7 + POW_25_7));
-        const rt = -rc * Math.sin(2 * deltaro * DEG_TO_RAD);
-        const lTerm = deltalp / (kl * sl);
-        const cTerm = deltacp / (kc * sc);
-        const hTerm = deltahp / (kh * sh);
-        const lSq = lTerm * lTerm;
-        const cSq = cTerm * cTerm;
-        const hSq = hTerm * hTerm;
-        const rotation = rt * cTerm * hTerm;
-        const sumSq = lSq + cSq + hSq;
-        const deltaE = Math.sqrt(sumSq + rotation);
-        // Build the per-dimension breakdown. Shares are normalized against the sum
-        // of the three squared (orthogonal) terms; the rotation cross-term is
-        // reported separately. Guard against division by zero for identical colors.
-        let shareL = 0, shareC = 0, shareH = 0, rotationShare = 0;
-        let dominant = null;
-        if (sumSq > 0) {
-            shareL = lSq / sumSq;
-            shareC = cSq / sumSq;
-            shareH = hSq / sumSq;
-            rotationShare = rotation / sumSq;
-            dominant = shareL >= shareC && shareL >= shareH ? 'L'
-                : shareC >= shareH ? 'C'
-                    : 'H';
-        }
+    /**
+     * OKLab Euclidean distance (ΔEOK), as used by CSS Color 4 gamut mapping.
+     * Symmetric. On OKLab's native scale a just noticeable difference is ≈ 0.02;
+     * black <-> white is 1.
+     */
+    function deltaEOK(labA, labB) {
+        return Math.hypot(labA.L - labB.L, labA.a - labB.a, labA.b - labB.b);
+    }
+    deltaEOK.JND = 0.02;
+    deltaEOK.BLACK_WHITE = 1.0;
+    /** Tag known linear-light channels as `LinearRGB`. */
+    function linearRgb(r, g, b) {
+        return { r, g, b };
+    }
+    /** Gamma-encoded sRGB (0–1) -> linear light. */
+    function rgbToLinearRgb({ r, g, b }) {
+        return linearRgb(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
+    }
+    /**
+     * Linear light -> gamma-encoded sRGB. Each channel is CLIPPED to [0, 1]
+     * first, so the result is always a displayable colour. For a perceptually
+     * better way to bring an out-of-gamut colour in range, use `gamutMapOklch`.
+     */
+    function linearRgbToRgb({ r, g, b }) {
         return {
-            deltaE,
-            shares: { L: shareL, C: shareC, H: shareH },
-            dominant,
-            rotationShare,
+            r: linearToSrgb(clamp01(r)),
+            g: linearToSrgb(clamp01(g)),
+            b: linearToSrgb(clamp01(b)),
         };
     }
-    /**
-     * Called the Just Noticeable difference threshold.
-     * Represents the smallest color difference that a typical observer can perceive under specific viewing conditions.
-     * For Delta E 2000, a JND value of around 1 is generally accepted. This means a Delta E 2000 difference of 1 or
-     * less is often considered imperceptible to most people.
-     */
-    deltaE2000.JND = 1.0;
-    deltaE2000.IMPERCEPTIBLE = 1.0; // alias, reads better in some contexts
-    deltaE2000.PERCEPTIBLE = 2.0; // noticeable to most observers
-    deltaE2000.DISTINCT = 3.5; // readily apparent
-    deltaE2000.LARGE = 5.0; // clearly different colors
-    deltaE2000.MIN = 0.0;
-    deltaE2000.MAX = 100.0; // approximate; deltaE2000 has no strict upper bound but black↔white ≈ 100
-    deltaE2000.K_MIN = 0.0;
-    deltaE2000.K_MAX = 2.0;
-    deltaE2000.K_DEFAULT = 1.0;
-    function deltaE94Approximate(labA, labB) {
-        /**
-         * calculates the perceptual distance between colors in CIELAB
-         */
-        var deltaL = labA.L - labB.L;
-        var deltaA = labA.a - labB.a;
-        var deltaB = labA.b - labB.b;
-        var c1 = Math.sqrt(labA.a * labA.a + labA.b * labA.b);
-        var c2 = Math.sqrt(labB.a * labB.a + labB.b * labB.b);
-        var deltaC = c1 - c2;
-        var deltaH = deltaA * deltaA + deltaB * deltaB - deltaC * deltaC;
-        deltaH = deltaH < 0 ? 0 : Math.sqrt(deltaH);
-        var sc = 1.0 + 0.045 * c1;
-        var sh = 1.0 + 0.015 * c1;
-        var deltaLKlsl = deltaL / (1.0);
-        var deltaCkcsc = deltaC / (sc);
-        var deltaHkhsh = deltaH / (sh);
-        var i = deltaLKlsl * deltaLKlsl + deltaCkcsc * deltaCkcsc + deltaHkhsh * deltaHkhsh;
-        return i < 0 ? 0 : Math.sqrt(i);
+    /** Linear-light sRGB to OKLab. Out-of-gamut input is fine. */
+    function linearRgbToOklab({ r, g, b }) {
+        return linearToOklab(r, g, b);
     }
     /**
-     * CIE94 color-difference formula (1994).
+     * OKLab -> linear-light sRGB. NOT clamped: colours outside the sRGB gamut
+     * come back with channels below 0 or above 1 (see `isInGamut`).
+     */
+    function oklabToLinearRgb({ L, a, b }) {
+        const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
+        const m_ = L - 0.1055613458 * a - 0.0638541728 * b;
+        const s_ = L - 0.0894841775 * a - 1.291485548 * b;
+        const l = l_ * l_ * l_;
+        const m = m_ * m_ * m_;
+        const s = s_ * s_ * s_;
+        return linearRgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
+    }
+    /** OKLab -> sRGB (0–1), channels CLIPPED. See `oklchToRgb` for gamut mapping. */
+    function oklabToRgb(lab) {
+        return linearRgbToRgb(oklabToLinearRgb(lab));
+    }
+    /** OKLCh (hue in radians) -> OKLab. */
+    function oklchToOklab({ L, C, h }) {
+        return { L, a: C * Math.cos(h), b: C * Math.sin(h) };
+    }
+    /** OKLCh -> linear-light sRGB, NOT clamped (see `oklabToLinearRgb`). */
+    function oklchToLinearRgb(lch) {
+        return oklabToLinearRgb(oklchToOklab(lch));
+    }
+    function clamp01(v) {
+        return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    /**
+     * True when every linear channel lies in [-epsilon, 1 + epsilon]. The default
+     * epsilon absorbs the rounding in the OKLab matrices, so a colour that was
+     * made from an sRGB value passes.
+     */
+    function isInGamut({ r, g, b }, epsilon = 1e-6) {
+        const lo = -epsilon;
+        const hi = 1 + epsilon;
+        return r >= lo && r <= hi && g >= lo && g <= hi && b >= lo && b <= hi;
+    }
+    /**
+     * Gamut-map an OKLCh colour into sRGB by reducing chroma at constant
+     * lightness and hue, following the CSS Color Module 4 algorithm: binary
+     * search for the largest chroma whose simple channel clip stays within one
+     * just-noticeable difference (`deltaEOK.JND`) of the unclipped colour.
      *
-     * Simpler and faster than CIE2000, with better perceptual uniformity than
-     * CIE76. Asymmetric by design — the SC/SH weighting uses C1 (the first
-     * argument's chroma), so dE94(A, B) ≠ dE94(B, A) in general. The convention
-     * is to pass the reference color first.
+     * Much kinder than clipping channels, which shifts hue. Returns the clipped
+     * LINEAR result so callers that keep working in linear light (averaging dabs)
+     * do not pay for a needless gamma round trip. In-gamut input is returned
+     * unchanged.
+     */
+    function gamutMapToLinearRgb(color) {
+        const { L, h } = color;
+        if (L >= 1)
+            return linearRgb(1, 1, 1);
+        if (L <= 0)
+            return linearRgb(0, 0, 0);
+        const origin = oklchToLinearRgb(color);
+        if (isInGamut(origin))
+            return origin;
+        const epsilon = 0.0001;
+        const jnd = deltaEOK.JND;
+        const clip = (lin) => linearRgb(clamp01(lin.r), clamp01(lin.g), clamp01(lin.b));
+        const errorOf = (lin, c) => {
+            const clipped = clip(lin);
+            return { clipped, e: deltaEOK(linearRgbToOklab(clipped), oklchToOklab({ L, C: c, h })) };
+        };
+        let { clipped, e } = errorOf(origin, color.C);
+        if (e < jnd)
+            return clipped;
+        let min = 0;
+        let max = color.C;
+        let minInGamut = true;
+        while (max - min > epsilon) {
+            const chroma = (min + max) / 2;
+            const current = oklchToLinearRgb({ L, C: chroma, h });
+            if (minInGamut && isInGamut(current)) {
+                min = chroma;
+                continue;
+            }
+            ({ clipped, e } = errorOf(current, chroma));
+            if (e < jnd) {
+                if (jnd - e < epsilon)
+                    return clipped;
+                minInGamut = false;
+                min = chroma;
+            }
+            else {
+                max = chroma;
+            }
+        }
+        return clipped;
+    }
+    /** `gamutMapToLinearRgb` back in OKLCh form (hue is 0 when the result is achromatic). */
+    function gamutMapOklch(color) {
+        return oklabToOklch(linearRgbToOklab(gamutMapToLinearRgb(color)));
+    }
+    /** OKLCh -> sRGB (0–1), gamut mapped by chroma reduction. Always displayable. */
+    function oklchToRgb(color) {
+        return linearRgbToRgb(gamutMapToLinearRgb(color));
+    }
+    /** Tag known CIELAB coordinates as `CIELab`. */
+    function cielab(L, a, b) {
+        return { L, a, b };
+    }
+    /** D65 reference white (2° observer), Y normalised to 1. */
+    const D65 = { X: 0.95047, Y: 1.0, Z: 1.08883 };
+    const LAB_EPSILON = 216 / 24389; // (6/29)^3
+    const LAB_KAPPA = 24389 / 27; // (29/3)^3
+    function labF(t) {
+        return t > LAB_EPSILON ? Math.cbrt(t) : (LAB_KAPPA * t + 16) / 116;
+    }
+    /** Convert sRGB (0–1) to CIELAB (D65). */
+    function rgbToCielab({ r, g, b }) {
+        const lr = srgbToLinear(r);
+        const lg = srgbToLinear(g);
+        const lb = srgbToLinear(b);
+        // Linear sRGB -> XYZ (D65), then normalise by the white point.
+        const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / D65.X;
+        const y = (0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb) / D65.Y;
+        const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / D65.Z;
+        const fx = labF(x);
+        const fy = labF(y);
+        const fz = labF(z);
+        return cielab(116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz));
+    }
+    function factor(name, value) {
+        const k = value ?? 1;
+        if (!Number.isFinite(k) || k <= 0) {
+            throw new RangeError(`${name} must be a finite number > 0 (got ${k})`);
+        }
+        return k;
+    }
+    // ---------------------------------------------------------------------------
+    // CIE76
+    // ---------------------------------------------------------------------------
+    /** CIE76: Euclidean distance in CIELAB. Symmetric. */
+    function deltaE76(labA, labB) {
+        return Math.hypot(labA.L - labB.L, labA.a - labB.a, labA.b - labB.b);
+    }
+    /** Just noticeable difference ≈ 2.3 (https://en.wikipedia.org/wiki/Color_difference#CIE76). */
+    deltaE76.JND = 2.3;
+    /**
+     * CIE94 colour difference (CIE Publication 116-1995).
      *
-     * Reference: CIE Publication 116-1995, "Industrial Colour-Difference Evaluation."
+     * Cheaper than CIEDE2000 and more uniform than CIE76. Asymmetric by design:
+     * SC and SH use C1, the first argument's chroma, so dE94(A, B) ≠ dE94(B, A)
+     * in general. Pass the reference colour first. SL is always 1 in CIE94; the
+     * textiles variant differs only in kL, K1 and K2 (see `deltaE94.TEXTILES`).
+     *
      * Formula: https://en.wikipedia.org/wiki/Color_difference#CIE94
      */
-    function deltaE94(labA, labB, options = {}) {
-        const kL = Math.min(Math.max(options.kL ?? 1.0, 0.0), 2.0);
-        const kC = Math.min(Math.max(options.kC ?? 1.0, 0.0), 2.0);
-        const kH = Math.min(Math.max(options.kH ?? 1.0, 0.0), 2.0);
+    function deltaE94(reference, sample, options = {}) {
+        const kL = factor("kL", options.kL);
+        const kC = factor("kC", options.kC);
+        const kH = factor("kH", options.kH);
         const K1 = options.K1 ?? 0.045;
         const K2 = options.K2 ?? 0.015;
-        const dL = labA.L - labB.L;
-        const da = labA.a - labB.a;
-        const db = labA.b - labB.b;
-        const C1 = Math.sqrt(labA.a * labA.a + labA.b * labA.b);
-        const C2 = Math.sqrt(labB.a * labB.a + labB.b * labB.b);
+        const dL = reference.L - sample.L;
+        const da = reference.a - sample.a;
+        const db = reference.b - sample.b;
+        const C1 = Math.hypot(reference.a, reference.b);
+        const C2 = Math.hypot(sample.a, sample.b);
         const dC = C1 - C2;
-        // ΔH² = Δa² + Δb² − ΔC². Clamp to zero to absorb floating-point underflow
-        // when two colors share a hue but differ only in chroma — the subtraction
-        // can produce a tiny negative number, and sqrt of that is NaN.
-        const dH2 = Math.max(0, da * da + db * db - dC * dC);
-        const dH = Math.sqrt(dH2);
-        // SL = 1 in graphic-arts mode. Kept explicit so a future textiles-mode
-        // variant (SL depending on L*) is a one-line change.
-        const SL = 1;
+        // ΔH^2 = Δa^2 + Δb^2 − ΔC^2. Clamp to zero: when two colours share a hue
+        // the subtraction can go slightly negative from rounding, and sqrt -> NaN.
+        const dH = Math.sqrt(Math.max(0, da * da + db * db - dC * dC));
         const SC = 1 + K1 * C1;
         const SH = 1 + K2 * C1;
-        const termL = dL / (kL * SL);
-        const termC = dC / (kC * SC);
-        const termH = dH / (kH * SH);
-        return Math.sqrt(termL * termL + termC * termC + termH * termH);
+        return Math.hypot(dL / kL, dC / (kC * SC), dH / (kH * SH));
     }
-    /**
-     * Just Noticeable Difference threshold for CIE94. ~1.0 in graphic-arts mode
-     * (the formula was calibrated against CIE76's JND of 2.3 by deflating it).
-     */
+    /** Just noticeable difference ≈ 1 in graphic-arts mode. */
     deltaE94.JND = 1.0;
     deltaE94.GRAPHIC_ARTS = { K1: 0.045, K2: 0.015, kL: 1 };
     deltaE94.TEXTILES = { K1: 0.048, K2: 0.014, kL: 2 };
-    function deltaE74(labA, labB) {
-        let sum = 0.0;
-        sum += Math.pow(labB.L - labA.L, 2.0);
-        sum += Math.pow(labB.a - labA.a, 2.0);
-        sum += Math.pow(labB.b - labA.b, 2.0);
-        return Math.sqrt(sum);
+    // ---------------------------------------------------------------------------
+    // CIEDE2000
+    // ---------------------------------------------------------------------------
+    const POW_25_7 = 6103515625; // 25^7
+    const DEG = Math.PI / 180;
+    /**
+     * CIEDE2000 colour difference. Symmetric.
+     *
+     * Follows Sharma, Wu & Dalal (2005), "The CIEDE2000 Color-Difference Formula:
+     * Implementation Notes, Supplementary Test Data, and Mathematical
+     * Observations", including the special cases for achromatic colours and the
+     * hue-mean wrap-around. Also: http://www.brucelindbloom.com/Eqn_DeltaE_CIE2000.html
+     *
+     * Rough interpretation (see the threshold constants on this function):
+     *   < 1     imperceptible to most observers
+     *   1–2     noticeable on close inspection / to trained observers
+     *   2–3.5   noticeable to most observers
+     *   3.5–5   readily apparent
+     *   > 5     clearly different colours
+     */
+    function deltaE2000$1(labA, labB, options = {}) {
+        const kL = factor("kL", options.kL);
+        const kC = factor("kC", options.kC);
+        const kH = factor("kH", options.kH);
+        const { L: L1, a: a1, b: b1 } = labA;
+        const { L: L2, a: a2, b: b2 } = labB;
+        // Step 1: a' (a stretched by G for near-neutral colours), C', h'.
+        const C1 = Math.hypot(a1, b1);
+        const C2 = Math.hypot(a2, b2);
+        const Cbar7 = ((C1 + C2) / 2) ** 7;
+        const G = 0.5 * (1 - Math.sqrt(Cbar7 / (Cbar7 + POW_25_7)));
+        const a1p = a1 * (1 + G);
+        const a2p = a2 * (1 + G);
+        const C1p = Math.hypot(a1p, b1);
+        const C2p = Math.hypot(a2p, b2);
+        const h1p = hueDeg(b1, a1p);
+        const h2p = hueDeg(b2, a2p);
+        // Step 2: ΔL', ΔC', Δh', ΔH'.
+        const dLp = L2 - L1;
+        const dCp = C2p - C1p;
+        const chromaProduct = C1p * C2p;
+        let dhp;
+        if (chromaProduct === 0) {
+            dhp = 0; // hue undefined for an achromatic colour
+        }
+        else {
+            dhp = h2p - h1p;
+            if (dhp > 180)
+                dhp -= 360;
+            else if (dhp < -180)
+                dhp += 360;
+        }
+        const dHp = 2 * Math.sqrt(chromaProduct) * Math.sin((dhp * DEG) / 2);
+        // Step 3: means, weighting functions, rotation term.
+        const Lbarp = (L1 + L2) / 2;
+        const Cbarp = (C1p + C2p) / 2;
+        let hbarp;
+        if (chromaProduct === 0) {
+            hbarp = h1p + h2p;
+        }
+        else if (Math.abs(h1p - h2p) <= 180) {
+            hbarp = (h1p + h2p) / 2;
+        }
+        else if (h1p + h2p < 360) {
+            hbarp = (h1p + h2p + 360) / 2;
+        }
+        else {
+            hbarp = (h1p + h2p - 360) / 2;
+        }
+        const T = 1 -
+            0.17 * Math.cos((hbarp - 30) * DEG) +
+            0.24 * Math.cos(2 * hbarp * DEG) +
+            0.32 * Math.cos((3 * hbarp + 6) * DEG) -
+            0.2 * Math.cos((4 * hbarp - 63) * DEG);
+        const Lm50sq = (Lbarp - 50) ** 2;
+        const SL = 1 + (0.015 * Lm50sq) / Math.sqrt(20 + Lm50sq);
+        const SC = 1 + 0.045 * Cbarp;
+        const SH = 1 + 0.015 * Cbarp * T;
+        const dTheta = 30 * Math.exp(-(((hbarp - 275) / 25) ** 2));
+        const Cbarp7 = Cbarp ** 7;
+        const RC = 2 * Math.sqrt(Cbarp7 / (Cbarp7 + POW_25_7));
+        const RT = -Math.sin(2 * dTheta * DEG) * RC;
+        // Step 4: combine, with a per-dimension breakdown.
+        const lTerm = dLp / (kL * SL);
+        const cTerm = dCp / (kC * SC);
+        const hTerm = dHp / (kH * SH);
+        const lSq = lTerm * lTerm;
+        const cSq = cTerm * cTerm;
+        const hSq = hTerm * hTerm;
+        const rotation = RT * cTerm * hTerm;
+        const sumSq = lSq + cSq + hSq;
+        // |RT| ≤ 2 and 2|c||h| ≤ c² + h², so sumSq + rotation ≥ lSq ≥ 0;
+        // the max() only absorbs rounding error.
+        const deltaE = Math.sqrt(Math.max(0, sumSq + rotation));
+        if (sumSq === 0) {
+            return { deltaE, shares: { L: 0, C: 0, H: 0 }, dominant: null, rotationShare: 0 };
+        }
+        const shares = { L: lSq / sumSq, C: cSq / sumSq, H: hSq / sumSq };
+        const dominant = shares.L >= shares.C && shares.L >= shares.H ? "L" : shares.C >= shares.H ? "C" : "H";
+        return { deltaE, shares, dominant, rotationShare: rotation / sumSq };
+    }
+    /** Hue angle in degrees, [0, 360). atan2(0, 0) gives 0 for achromatic input. */
+    function hueDeg(b, a) {
+        const h = Math.atan2(b, a) / DEG;
+        return h < 0 ? h + 360 : h;
     }
     /**
-     * Just Noticeable Difference (JND) threshold
-     * defined at 2.3 on
-     * https://en.wikipedia.org/wiki/Color_difference#CIE76
-     * */
-    deltaE74.JND = 2.3;
+     * Thresholds are lower bounds of the bands in the deltaE2000 doc comment.
+     * They are rules of thumb; real tolerances depend on viewing conditions.
+     */
+    /** Just noticeable difference: below this, imperceptible to most observers. */
+    deltaE2000$1.JND = 1.0;
+    /** From here up, noticeable to most observers. */
+    deltaE2000$1.PERCEPTIBLE = 2.0;
+    /** From here up, readily apparent. */
+    deltaE2000$1.DISTINCT = 3.5;
+    /** From here up, clearly different colours. */
+    deltaE2000$1.LARGE = 5.0;
+    /** Black <-> white. Not a strict upper bound. */
+    deltaE2000$1.BLACK_WHITE = 100.0;
+    /**
+     * HyAB colour difference (Abasi, Amani Tehran & Fairchild, 2020):
+     *
+     *   ΔE_HyAB = kL * |ΔL| + kAB * sqrt(Δa^2 + Δb^2)
+     *
+     * City-block distance on lightness plus Euclidean distance on the chromatic
+     * plane. Designed for large differences, where CIEDE2000 (fitted to
+     * near-threshold data) is unreliable, which makes it the better fit for
+     * visual-weight and contrast work. Here kL and kAB MULTIPLY their terms, so
+     * larger means more important (the opposite of CIE94/CIEDE2000). Symmetric.
+     */
+    function hyab(labA, labB, options = {}) {
+        const kL = options.kL ?? 1.0;
+        const kAB = options.kAB ?? 1.0;
+        return (kL * Math.abs(labA.L - labB.L) + kAB * Math.hypot(labA.a - labB.a, labA.b - labB.b));
+    }
+    /** Black <-> white. Chromatic pairs can exceed this (blue <-> yellow ≈ 290). */
+    hyab.BLACK_WHITE = 100.0;
+    // ---------------------------------------------------------------------------
+    // Keys
+    // ---------------------------------------------------------------------------
+    /**
+     * Quantise a 0–1 channel to an 8-bit integer (0–255). Out-of-range values
+     * (e.g. 1.002 after a conversion round-trip) are clamped, not wrapped.
+     */
+    function q8(v) {
+        if (Number.isNaN(v))
+            throw new RangeError("Cannot quantise NaN colour channel");
+        return Math.min(255, Math.max(0, Math.round(v * 255)));
+    }
+    /**
+     * Maps an RGB colour to a unique 24-bit integer key (0–16 777 215).
+     * Suitable as a `keyFn` for `CardinalityAwareTransformer`.
+     *
+     *   bits 23–16 -> red
+     *   bits 15–8  -> green
+     *   bits  7–0  -> blue
+     */
+    function rgbKey(rgb) {
+        return (q8(rgb.r) << 16) | (q8(rgb.g) << 8) | q8(rgb.b);
+    }
 
-    var color = /*#__PURE__*/Object.freeze({
+    var color$1 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        deltaE2000: deltaE2000,
-        deltaE74: deltaE74,
+        cielab: cielab,
+        deltaE2000: deltaE2000$1,
+        deltaE76: deltaE76,
         deltaE94: deltaE94,
-        deltaE94Approximate: deltaE94Approximate,
+        deltaEOK: deltaEOK,
+        gamutMapOklch: gamutMapOklch,
+        gamutMapToLinearRgb: gamutMapToLinearRgb,
+        hyab: hyab,
+        isInGamut: isInGamut,
+        linearRgb: linearRgb,
+        linearRgbToOklab: linearRgbToOklab,
+        linearRgbToRgb: linearRgbToRgb,
+        linearToSrgb: linearToSrgb,
+        oklabToLinearRgb: oklabToLinearRgb,
         oklabToOklch: oklabToOklch,
+        oklabToRgb: oklabToRgb,
+        oklchToLinearRgb: oklchToLinearRgb,
+        oklchToOklab: oklchToOklab,
+        oklchToRgb: oklchToRgb,
+        rgbKey: rgbKey,
+        rgbToCielab: rgbToCielab,
+        rgbToLinearRgb: rgbToLinearRgb,
         rgbToOklab: rgbToOklab,
-        rgbToOklch: rgbToOklch
+        rgbToOklch: rgbToOklch,
+        srgbToLinear: srgbToLinear
     });
 
     /**
@@ -763,11 +948,43 @@
         /**
          * Element-wise (Hadamard) product with another vector of the same dimension.
          */
-        hadamard(other) {
+        hadamardProduct(other) {
             Vector.ensureSameDimension(this, other, 'hadamard');
             const result = new Float64Array(this.coords.length);
             for (let i = 0; i < this.coords.length; i++) {
                 result[i] = this.coords[i] * other.get(i);
+            }
+            return new this.constructor(result);
+        }
+        /**
+         * General-purpose element-wise combinator. Pairs up this vector's
+         * components with `other`'s component-by-component and applies `fn` to
+         * each pair, producing a new vector of the same dimension.
+         *
+         * Use this to vectorize any binary operation that doesn't already have a
+         * dedicated `hadamardX` method.
+         *
+         * @param other - The vector to pair with, same dimension as this one
+         * @param fn - Combinator applied to each (this[i], other[i], i) triple
+         * @returns A new vector where result[i] = fn(this[i], other[i], i)
+         * @throws {Error} If vectors have different dimensions
+         *
+         * @example
+         * ```typescript
+         * const a = new Vector3D([1, 2, 3]);
+         * const b = new Vector3D([4, 5, 6]);
+         *
+         * a.hadamardOp(b, (x, y) => x * y);              // same as a.hadamard(b)
+         * a.hadamardOp(b, (x, y) => Math.atan2(y, x));    // per-component angle
+         * a.hadamardOp(b, (x, y) => (x + y) / 2);         // element-wise average
+         * a.hadamardOp(b, (x, y, i) => i % 2 === 0 ? x : y); // alternate sources
+         * ```
+         */
+        hadamardOp(other, fn) {
+            Vector.ensureSameDimension(this, other, 'hadamardOp');
+            const result = new Float64Array(this.coords.length);
+            for (let i = 0; i < this.coords.length; i++) {
+                result[i] = fn(this.coords[i], other.get(i), i);
             }
             return new this.constructor(result);
         }
@@ -1556,9 +1773,171 @@
         }
     }
 
-    var types = /*#__PURE__*/Object.freeze({
+    var vector = /*#__PURE__*/Object.freeze({
         __proto__: null,
         Vector: Vector
+    });
+
+    /**
+     * Default sampling strategy: selects evenly-spaced elements from `items` so
+     * that exactly `sampleSize` elements are returned (or fewer if the array is
+     * shorter than `sampleSize`).
+     *
+     * The step size is `floor(items.length / sampleSize)`, clamped to a minimum
+     * of `1` so the function never skips every element.
+     *
+     * @typeParam T - The element type of the input array.
+     * @param items - The full array to sample from.
+     * @param sampleSize - The desired number of samples.
+     * @returns A read-only sub-array of `items` with at most `sampleSize` elements.
+     */
+    function defaultSampleFn(items, sampleSize) {
+        const step = Math.max(1, Math.floor(items.length / sampleSize));
+        const sample = [];
+        for (let i = 0; i < items.length; i += step)
+            sample.push(items[i]);
+        return sample;
+    }
+    /**
+     * A {@link Transformer} that adapts its processing strategy based on the
+     * estimated key-cardinality of each incoming batch.
+     *
+     * ### Strategy selection
+     *
+     * Before processing, the transformer samples the batch and computes a
+     * *duplication ratio* — the fraction of **unique** keys in the sample:
+     *
+     * ```
+     * ratio = uniqueKeysInSample / sampleSize
+     * ```
+     *
+     * | Condition | Strategy |
+     * |-----------|----------|
+     * | `ratio ≤ dedupRatioThreshold` | Deduplicate -> call `op` on unique items only → fan results back out |
+     * | `ratio > threshold` **and** `items.length >= heavySizeThreshold` **and** `heavyOp` provided | Call `heavyOp` |
+     * | Otherwise | Call `op` directly |
+     *
+     * ### Example
+     *
+     * ```ts
+     * const transformer = new CardinalityAwareTransformer({
+     *   keyFn: (user) => user.id,
+     *   op: async (users) => fetchProfiles(users),
+     *   heavyOp: async (users) => bulkFetchProfiles(users),
+     *   dedupRatioThreshold: 0.4,
+     *   heavySizeThreshold: 500_000,
+     * });
+     *
+     * const profiles = await transformer.transform(userBatch);
+     * ```
+     *
+     * @typeParam T - The type of the input items.
+     * @typeParam R - The type of the transformed output items.
+     */
+    class CardinalityAwareTransformer {
+        options;
+        /** Unique-key ratio at or below which deduplication is applied. */
+        dedupRatioThreshold;
+        /**
+         * Minimum batch size required to trigger {@link CardinalityAwareTransformerOptions.heavyOp}
+         * when the duplication ratio is above the threshold.
+         */
+        heavySizeThreshold;
+        /** Maximum number of items drawn from the batch to estimate the duplication ratio. */
+        sampleSize;
+        /** Strategy used to draw a representative sample from the batch. */
+        sampleFn;
+        /**
+         * @param options - Configuration for key extraction, batch operations, and
+         *   tuning parameters. See {@link CardinalityAwareTransformerOptions}.
+         */
+        constructor(options) {
+            this.options = options;
+            this.dedupRatioThreshold = options.dedupRatioThreshold ?? 0.5;
+            this.heavySizeThreshold = options.heavySizeThreshold ?? 1_000_000;
+            this.sampleSize = options.sampleSize ?? 2000;
+            this.sampleFn = options.sampleFn ?? defaultSampleFn;
+        }
+        /**
+         * Transforms a batch of items, automatically selecting the most efficient
+         * processing strategy for the detected duplication level.
+         *
+         * The output array is always the same length as `items`, with each position
+         * holding the result that corresponds to the input at the same index.
+         *
+         * @param items - The batch of items to transform. Order is preserved.
+         * @returns A promise that resolves to a read-only array of transformed
+         *   results, index-aligned with `items`.
+         */
+        async transform(items) {
+            const { keyFn, op, heavyOp } = this.options;
+            if (items.length === 0)
+                return [];
+            const ratio = this.estimateDuplicationRatio(items, keyFn);
+            if (ratio <= this.dedupRatioThreshold) {
+                return this.dedupApply(items, keyFn, op);
+            }
+            if (heavyOp && items.length >= this.heavySizeThreshold) {
+                return heavyOp(items);
+            }
+            return op(items);
+        }
+        /**
+         * Estimates the fraction of unique keys in `items` by sampling.
+         *
+         * A ratio of `1.0` means every sampled item had a distinct key (no
+         * duplicates observed). A ratio approaching `0.0` means nearly all sampled
+         * items share the same key (very high duplication).
+         *
+         * @param items - The full input batch.
+         * @param keyFn - Extracts a comparable {@link Key} from each item.
+         * @returns The ratio of unique keys to total sampled items, in `[0, 1]`.
+         */
+        estimateDuplicationRatio(items, keyFn) {
+            const sample = this.sampleFn(items, Math.min(items.length, this.sampleSize));
+            const seen = new Set();
+            for (const item of sample)
+                seen.add(keyFn(item));
+            return seen.size / sample.length;
+        }
+        /**
+         * Deduplicates `items` by key, applies `op` to the unique subset, then
+         * reconstructs a result array that is index-aligned with the original `items`.
+         *
+         * Items that share a key receive **the same result object** — the one
+         * returned by `op` for the first occurrence of that key.
+         *
+         * @param items - The original (potentially duplicate-heavy) input batch.
+         * @param keyFn - Extracts a comparable {@link Key} from each item.
+         * @param op - The batch operation to run on the deduplicated subset.
+         * @returns A promise resolving to results aligned with the original `items`.
+         */
+        async dedupApply(items, keyFn, op) {
+            const keyToIndex = new Map();
+            const unique = [];
+            const indexOf = new Array(items.length);
+            for (let i = 0; i < items.length; i++) {
+                const k = keyFn(items[i]);
+                let idx = keyToIndex.get(k);
+                if (idx === undefined) {
+                    idx = unique.length;
+                    keyToIndex.set(k, idx);
+                    unique.push(items[i]);
+                }
+                indexOf[i] = idx;
+            }
+            const uniqueResults = await op(unique);
+            const results = new Array(items.length);
+            for (let i = 0; i < items.length; i++) {
+                results[i] = uniqueResults[indexOf[i]];
+            }
+            return results;
+        }
+    }
+
+    var conversion = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        CardinalityAwareTransformer: CardinalityAwareTransformer
     });
 
     // Implementation of linear mapping with strong typing
@@ -4182,7 +4561,7 @@
         }
     }
 
-    var index$p = /*#__PURE__*/Object.freeze({
+    var index$v = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinarySplitStrategy: BinarySplitStrategy,
         FibonacciSplitStrategy: FibonacciSplitStrategy,
@@ -4190,6 +4569,124 @@
         KDTree: KDTree,
         Quadtree: Quadtree
     });
+
+    /**
+     * Builds a flat, deduplicated, weighted edge list over a 2D grid.
+     *
+     * This is the shared graph-construction step for grid-based segmentation
+     * algorithms (Felzenszwalb-Huttenlocher, region-adjacency-graph merging,
+     * CCL with a barrier predicate, etc.) — none of them need a general graph
+     * ADT, just a flat `{a, b, weight}` array over pixel/cell indices.
+     *
+     * Design notes:
+     *   - Pixels are addressed by flat index `y * width + x`, consistent with
+     *     `IndexedUnionFind`'s dense integer indexing — the output of this
+     *     function is meant to be consumed directly as union-find operands.
+     *   - Each undirected edge is emitted exactly once. Rather than generating
+     *     all neighbor pairs and deduping, every pixel only looks at a
+     *     "canonical forward" neighbor set (right / down / down-left /
+     *     down-right), which visits every edge in the grid exactly once during
+     *     a single raster scan. No dedup pass, no Set of seen pairs.
+     *   - `weightFn(i, j)` is caller-supplied so this stays agnostic to how
+     *     dissimilarity is computed — RGB Euclidean distance, deltaE2000/94 in
+     *     Lab space, gradient magnitude, etc. It receives flat indices, not
+     *     colors, so it can close over whatever pixel buffer it needs.
+     */
+    /**
+     * Canonical forward offsets, keyed by connectivity. Only "forward" (right /
+     * down-ish) directions are listed: since every pixel in the grid eventually
+     * plays the role of "current pixel" during the raster scan, listing only
+     * forward neighbors still visits every undirected edge exactly once —
+     * backward neighbors of pixel P were already emitted as forward neighbors
+     * of some earlier pixel.
+     */
+    const FORWARD_OFFSETS = {
+        4: [
+            [1, 0], // right
+            [0, 1], // down
+        ],
+        8: [
+            [1, 0], // right
+            [0, 1], // down
+            [-1, 1], // down-left
+            [1, 1], // down-right
+        ],
+    };
+    /**
+     * Wraps a coordinate into `[0, extent)`. Only called when `wrapEdges` is
+     * true; the non-wrapping path never needs this since it just bounds-checks
+     * and skips.
+     */
+    function wrap(coord, extent) {
+        return ((coord % extent) + extent) % extent;
+    }
+    /**
+     * Builds the grid's weighted edge list.
+     *
+     * @param width Grid width in cells.
+     * @param height Grid height in cells.
+     * @param weightFn Called once per emitted edge as `weightFn(a, b)`, where
+     *   `a` and `b` are flat pixel indices. Should be symmetric
+     *   (`weightFn(a, b) === weightFn(b, a)`) since each edge is only computed
+     *   once, in whichever direction it was discovered.
+     * @param options See `GridEdgeOptions`.
+     */
+    function buildGridEdges(width, height, weightFn, options = {}) {
+        if (!Number.isInteger(width) || width < 0) {
+            throw new Error(`width must be a non-negative integer, got ${width}`);
+        }
+        if (!Number.isInteger(height) || height < 0) {
+            throw new Error(`height must be a non-negative integer, got ${height}`);
+        }
+        const connectivity = options.connectivity ?? 8;
+        const wrapEdges = options.wrapEdges ?? false;
+        const offsets = FORWARD_OFFSETS[connectivity];
+        if (offsets === undefined) {
+            throw new Error(`connectivity must be 4 or 8, got ${connectivity}`);
+        }
+        // Rough upper-bound preallocation: interior pixels contribute
+        // `offsets.length` edges each; border pixels contribute fewer when not
+        // wrapping. Overallocating slightly and trimming via `.length` at the
+        // end is cheaper than growing a plain array via `push` for large grids.
+        const maxEdges = width * height * offsets.length;
+        const edgesA = new Int32Array(maxEdges);
+        const edgesB = new Int32Array(maxEdges);
+        const edgesW = new Float64Array(maxEdges);
+        let count = 0;
+        for (let y = 0; y < height; y++) {
+            for (let x = 0; x < width; x++) {
+                const a = y * width + x;
+                for (const [dx, dy] of offsets) {
+                    let nx = x + dx;
+                    let ny = y + dy;
+                    if (wrapEdges) {
+                        nx = wrap(nx, width);
+                        ny = wrap(ny, height);
+                    }
+                    else {
+                        if (nx < 0 || nx >= width || ny < 0 || ny >= height)
+                            continue;
+                    }
+                    const b = ny * width + nx;
+                    // Degenerate case: a 1-wide or 1-tall wrapped grid can make a
+                    // neighbor wrap back onto itself (e.g. width=1 wrapping the
+                    // "right" offset to the same column). Skip self-edges rather
+                    // than emitting a zero-weight loop.
+                    if (b === a)
+                        continue;
+                    edgesA[count] = a;
+                    edgesB[count] = b;
+                    edgesW[count] = weightFn(a, b);
+                    count++;
+                }
+            }
+        }
+        const result = new Array(count);
+        for (let i = 0; i < count; i++) {
+            result[i] = { a: edgesA[i], b: edgesB[i], weight: edgesW[i] };
+        }
+        return result;
+    }
 
     /**
      * Disjoint-Set / Union-Find.
@@ -4522,21 +5019,1378 @@
                 yield bucket;
         }
     }
+    /**
+     * `IndexedUnionFind` augmented with a per-component auxiliary value `T`,
+     * maintained across unions.
+     *
+     * Motivating case: Felzenszwalb-Huttenlocher segmentation needs `Int(C)`,
+     * the maximum edge weight inside a component's MST, to decide whether an
+     * edge should merge two components. Plain `IndexedUnionFind` tracks size,
+     * not this. Region-merge trees have the same shape of need with different
+     * payloads (e.g. accumulated color, bounding box, edge-history). Rather
+     * than special-case each one, this wraps the existing union-find and lets
+     * the caller supply how two components' values combine into one.
+     *
+     * Design notes:
+     *   - Built via composition over `IndexedUnionFind`, not by reimplementing
+     *     union-by-rank. We don't need access to its private `parent`/`rank`
+     *     arrays to know which root survives a union — `find(a)` before and
+     *     after tells us that already, since union-by-rank is deterministic.
+     *   - `value` is only meaningful on roots, mirroring how `_size` behaves
+     *     in `IndexedUnionFind`. Querying a non-root's value resolves through
+     *     `find` first.
+     *   - `combine` is the default merge rule (called as `combine(a, b)`,
+     *     where `a` is the surviving root's current value and `b` is the
+     *     absorbed component's value — order matters if your combine isn't
+     *     commutative, e.g. "keep the earlier timestamp"). Some algorithms
+     *     don't want a combine of the two old values at all: F-H's `Int(C)`
+     *     after a merge is just the triggering edge's weight, not a function
+     *     of the two prior `Int` values. `union` accepts an optional
+     *     `overrideValue` for exactly this case, bypassing `combine`.
+     */
+    class AggregatedIndexedUnionFind {
+        uf;
+        value_;
+        combine;
+        /**
+         * @param n Number of elements, same as `IndexedUnionFind`.
+         * @param initial Per-index initial value, either a fixed array (length
+         *   `n`) or a factory `(i) => T`. Factory form avoids sharing a single
+         *   mutable object across singleton components when `T` is an object.
+         * @param combine How two components' values merge when neither side
+         *   supplies an explicit `overrideValue` at `union` time.
+         */
+        constructor(n, initial, combine) {
+            this.uf = new IndexedUnionFind(n);
+            this.combine = combine;
+            if (Array.isArray(initial)) {
+                if (initial.length !== n) {
+                    throw new Error(`initial values length ${initial.length} does not match n=${n}`);
+                }
+                this.value_ = initial.slice();
+            }
+            else {
+                this.value_ = new Array(n);
+                for (let i = 0; i < n; i++)
+                    this.value_[i] = initial(i);
+            }
+        }
+        get size() {
+            return this.uf.size;
+        }
+        get componentCount() {
+            return this.uf.componentCount;
+        }
+        find(i) {
+            return this.uf.find(i);
+        }
+        connected(a, b) {
+            return this.uf.connected(a, b);
+        }
+        componentSize(i) {
+            return this.uf.componentSize(i);
+        }
+        componentOf(i) {
+            return this.uf.componentOf(i);
+        }
+        components() {
+            return this.uf.components();
+        }
+        labels() {
+            return this.uf.labels();
+        }
+        /** Current auxiliary value for `i`'s component. Resolves through `find`. */
+        valueOf(i) {
+            return this.value_[this.uf.find(i)];
+        }
+        /**
+         * Overwrite the auxiliary value for `i`'s component directly, without
+         * going through a union. Useful for seeding or for algorithms that
+         * need to patch a component's value outside the merge path.
+         */
+        setValue(i, value) {
+            this.value_[this.uf.find(i)] = value;
+        }
+        /**
+         * Union `a` and `b`. If they're already connected, this is a no-op and
+         * returns `false`, same contract as `IndexedUnionFind.union`.
+         *
+         * On an actual merge, the surviving root's value becomes either:
+         *   - `overrideValue`, if supplied (e.g. F-H's triggering edge weight), or
+         *   - `combine(survivingValue, absorbedValue)` otherwise.
+         */
+        union(a, b, overrideValue) {
+            const ra = this.uf.find(a);
+            const rb = this.uf.find(b);
+            if (ra === rb)
+                return false;
+            const changed = this.uf.union(a, b);
+            // changed is always true here since ra !== rb, but keep the check
+            // in case IndexedUnionFind's contract ever changes underfoot.
+            if (!changed)
+                return false;
+            const survivingRoot = this.uf.find(a); // re-resolve post-union
+            const [survivorOldRoot, absorbedOldRoot] = survivingRoot === ra ? [ra, rb] : [rb, ra];
+            this.value_[survivingRoot] =
+                overrideValue !== undefined ? overrideValue : this.combine(this.value_[survivorOldRoot], this.value_[absorbedOldRoot]);
+            return true;
+        }
+    }
 
-    var index$o = /*#__PURE__*/Object.freeze({
+    /**
+     * Felzenszwalb-Huttenlocher graph-based segmentation.
+     *
+     * Reference: Felzenszwalb, P. F., & Huttenlocher, D. P. (2004). "Efficient
+     * Graph-Based Image Segmentation." IJCV, 59(2), 167-181.
+     *
+     * The algorithm processes a sorted-by-weight edge list once, greedily
+     * merging two components whenever the connecting edge is "cheap enough"
+     * relative to how internally varied each component already is. That
+     * predicate is what makes this adaptive rather than a fixed threshold: a
+     * component that's already fairly uniform (`Int(C)` low) resists merging
+     * across a strong edge, while a component that's already varied tolerates
+     * absorbing a somewhat-costly neighbor.
+     *
+     * `segmentGraph` is graph-generic — it takes any node count and edge list,
+     * not specifically a grid — so it composes with any weighted-edge source:
+     * `buildGridEdges` for images, or an edge list built from some other
+     * adjacency notion entirely (e.g. a already-CCL'd region-adjacency graph,
+     * if you want to re-segment at a coarser scale). `segmentGrid` is the
+     * grid-specific convenience wrapper most callers will actually reach for.
+     */
+    /**
+     * Segments an arbitrary weighted graph. `numNodes` must match the index
+     * space used by `edges` (i.e. `buildGridEdges`'s flat `y * width + x`
+     * indexing, or whatever indexing scheme produced `edges`).
+     */
+    function segmentGraph(numNodes, edges, options) {
+        if (!Number.isInteger(numNodes) || numNodes < 0) {
+            throw new Error(`numNodes must be a non-negative integer, got ${numNodes}`);
+        }
+        const { k, minSize = 0 } = options;
+        if (numNodes === 0) {
+            return { labels: new Int32Array(0), componentCount: 0 };
+        }
+        // Int(C) starts at 0 for every singleton: a one-node component has no
+        // internal edges, so its MST-max is vacuously 0. `combine` is never
+        // actually invoked in either pass below (both always supply an explicit
+        // `overrideValue`), but `AggregatedIndexedUnionFind` requires one; Math.max
+        // is a reasonable, harmless default should that ever change.
+        const uf = new AggregatedIndexedUnionFind(numNodes, () => 0, Math.max);
+        // Sort ascending by weight. Copy first — `edges` is the caller's array
+        // and sorting in place would be a surprising side effect for something
+        // they might reuse (e.g. re-segmenting the same grid at a different k).
+        const sorted = edges.slice().sort((e1, e2) => e1.weight - e2.weight);
+        // --- Main pass: F-H's adaptive merge predicate ---
+        for (const { a, b, weight } of sorted) {
+            const ra = uf.find(a);
+            const rb = uf.find(b);
+            if (ra === rb)
+                continue;
+            const intA = uf.valueOf(a);
+            const intB = uf.valueOf(b);
+            const tauA = k / uf.componentSize(a);
+            const tauB = k / uf.componentSize(b);
+            if (weight <= Math.min(intA + tauA, intB + tauB)) {
+                // Int(C) after the merge is exactly this edge's weight: since
+                // edges are processed in ascending order, `weight` is the
+                // largest edge included in either component's MST so far,
+                // including the one that just joined them — that's the
+                // definition of Int(C), not a function of the two prior values.
+                uf.union(a, b, weight);
+            }
+        }
+        // --- Cleanup pass: enforce minimum component size ---
+        // Same sorted edge list, same union-find, cheaper predicate: merge
+        // regardless of Int(C) whenever either side is still under-size. Values
+        // (Int(C)) are irrelevant from here on since only `labels()` is read
+        // afterward, so this pass lets `union` fall back to `combine`.
+        if (minSize > 0) {
+            for (const { a, b } of sorted) {
+                const ra = uf.find(a);
+                const rb = uf.find(b);
+                if (ra === rb)
+                    continue;
+                if (uf.componentSize(a) < minSize || uf.componentSize(b) < minSize) {
+                    uf.union(a, b);
+                }
+            }
+        }
+        return { labels: uf.labels(), componentCount: uf.componentCount };
+    }
+    /**
+     * Convenience wrapper: builds the grid's edge list and segments it in one
+     * call. Equivalent to `segmentGraph(width * height, buildGridEdges(...), ...)`.
+     */
+    function segmentGrid(width, height, weightFn, options) {
+        const edges = buildGridEdges(width, height, weightFn, options);
+        return segmentGraph(width * height, edges, options);
+    }
+    /**
+     * Remaps arbitrary (e.g. root-index) labels to a dense `[0, count)` range.
+     *
+     * Default ordering is first appearance in `labels` (i.e. raster order, for
+     * grid-derived labels) — cheap (one pass, one `Map`) and deterministic for
+     * a given input, though not meaningful beyond "some consistent ordering."
+     * Pass `options.sizeOf` for size-descending order instead; see
+     * `RemapOptions`.
+     */
+    function remapLabelsDense(labels, options = {}) {
+        const n = labels.length;
+        const firstAppearanceIds = new Int32Array(n);
+        const seen = new Map(); // original label -> first-appearance dense id
+        const originalList = [];
+        for (let i = 0; i < n; i++) {
+            const original = labels[i];
+            let id = seen.get(original);
+            if (id === undefined) {
+                id = seen.size;
+                seen.set(original, id);
+                originalList.push(original);
+            }
+            firstAppearanceIds[i] = id;
+        }
+        if (options.sizeOf === undefined) {
+            return {
+                labels: firstAppearanceIds,
+                count: originalList.length,
+                originalLabels: Int32Array.from(originalList),
+            };
+        }
+        // Sort first-appearance IDs by descending size, stable on ties (Array#sort
+        // is a stable sort per spec, so equal-size components keep their original
+        // first-appearance relative order).
+        const { sizeOf } = options;
+        const order = originalList.map((_, id) => id);
+        order.sort((idA, idB) => sizeOf(originalList[idB]) - sizeOf(originalList[idA]));
+        // permutation[oldFirstAppearanceId] = newSizeSortedId
+        const permutation = new Int32Array(order.length);
+        for (let newId = 0; newId < order.length; newId++) {
+            permutation[order[newId]] = newId;
+        }
+        const out = new Int32Array(n);
+        for (let i = 0; i < n; i++) {
+            out[i] = permutation[firstAppearanceIds[i]];
+        }
+        const reorderedOriginalLabels = new Int32Array(order.length);
+        for (let newId = 0; newId < order.length; newId++) {
+            reorderedOriginalLabels[newId] = originalList[order[newId]];
+        }
+        return {
+            labels: out,
+            count: originalList.length,
+            originalLabels: reorderedOriginalLabels,
+        };
+    }
+
+    var index$u = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        buildGridEdges: buildGridEdges,
+        remapLabelsDense: remapLabelsDense,
+        segmentGraph: segmentGraph,
+        segmentGrid: segmentGrid
+    });
+
+    var index$t = /*#__PURE__*/Object.freeze({
         __proto__: null,
         IndexedUnionFind: IndexedUnionFind,
         KeyedUnionFind: KeyedUnionFind,
         SpatialHash: SpatialHash,
+        conversion: conversion,
+        felzenszwalbHuttenlocher: index$u,
         mapping: mapping,
-        trees: index$p
+        trees: index$v
     });
 
-    var index$n = /*#__PURE__*/Object.freeze({
+    var index$s = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        color: color,
-        types: types,
-        utils: index$o
+        color: color$1,
+        types: vector,
+        utils: index$t
+    });
+
+    /**
+     * @fileoverview K-means, X-means and e-means clustering.
+     *
+     * Nearest-centroid lookups in KMeans and XMeans can use the shared
+     * self-balancing `KDTree` (./kd-tree.ts) instead of a linear scan; turn this
+     * on with the `kDTree` option.
+     * @module clustering
+     */
+    // ---------------------------------------------------------------------------
+    // KD-tree adapter
+    // ---------------------------------------------------------------------------
+    /**
+     * Wraps a plain array in the `Vector` type that the KD-tree stores. If your
+     * `Vector` constructor takes something other than an array of numbers, this
+     * is the only line to change.
+     */
+    function toVector(values) {
+        return new Vector(values);
+    }
+    /**
+     * Finds the nearest centroid with a KD-tree built over the centroids.
+     *
+     * The clustering code works on plain arrays and its metrics take arrays, but
+     * the tree works on `Vector`s. Each vector created here is mapped back to
+     * the array it came from, so the user's metric is called on the original
+     * arrays without copying anything out of the vectors.
+     */
+    class CentroidIndex {
+        source = new WeakMap();
+        tree;
+        constructor(centroids, metric, squaredMetric) {
+            const onArrays = (a, b) => metric(this.source.get(a), this.source.get(b));
+            const options = squaredMetric
+                ? { distanceFn: (a, b) => Math.sqrt(onArrays(a, b)), squaredDistanceFn: onArrays }
+                : { distanceFn: onArrays };
+            this.tree = KDTree.build(centroids.map(c => this.wrap(c)), centroids.map((_, i) => i), options);
+        }
+        /** Index of the centroid nearest to `point`. */
+        nearest(point) {
+            return this.tree.nearestNeighbors(this.wrap(point), 1)[0].id;
+        }
+        wrap(values) {
+            const v = toVector(values);
+            this.source.set(v, values);
+            return v;
+        }
+    }
+    // ---------------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------------
+    function arraysEqual(a, b) {
+        if (a.length !== b.length)
+            return false;
+        for (let i = 0; i < a.length; i++) {
+            if (a[i] !== b[i])
+                return false;
+        }
+        return true;
+    }
+    function indices(n) {
+        return Array.from({ length: n }, (_, i) => i);
+    }
+    // ---------------------------------------------------------------------------
+    // KMeans
+    // ---------------------------------------------------------------------------
+    /** A configurable implementation of the k-means clustering algorithm. */
+    class KMeans {
+        minK;
+        distanceMetric;
+        distanceThreshold;
+        maxIterations;
+        meanFunc;
+        kDTree;
+        squaredMetric;
+        /**
+         * @param minK Number of clusters (the minimum, for XMeans).
+         * @param distanceMetric Distance between two points.
+         */
+        constructor(minK, distanceMetric, options = {}) {
+            if (!Number.isInteger(minK) || minK < 1) {
+                throw new RangeError('k must be a positive integer');
+            }
+            if (typeof distanceMetric !== 'function') {
+                throw new TypeError('distanceMetric must be a function');
+            }
+            this.minK = minK;
+            this.distanceMetric = distanceMetric;
+            this.distanceThreshold = options.distanceThreshold ?? 0;
+            this.maxIterations = options.maxIterations ?? Number.MAX_SAFE_INTEGER;
+            this.meanFunc = options.meanFunc ?? KMeans.arithmeticMean;
+            this.kDTree = options.kDTree ?? false;
+            this.squaredMetric = options.squaredMetric ?? false;
+        }
+        /** The default `meanFunc`: the per-feature arithmetic mean. */
+        static arithmeticMean(points) {
+            const total = points.length;
+            const means = new Array(points[0].length).fill(0);
+            for (const point of points) {
+                for (let j = 0; j < point.length; j++) {
+                    means[j] += point[j] / total;
+                }
+            }
+            return means;
+        }
+        /** @throws Error if the dataset can't be clustered into `minK` clusters. */
+        validateDataset(dataset) {
+            if (!Array.isArray(dataset) || !dataset.length) {
+                throw new Error('dataset must be a non-empty array');
+            }
+            if (dataset.length <= this.minK) {
+                throw new Error(`dataset must have more than ${this.minK} data points`);
+            }
+            const d = Array.isArray(dataset[0]) ? dataset[0].length : 0;
+            for (let i = 0; i < dataset.length; i++) {
+                if (!Array.isArray(dataset[i])) {
+                    throw new Error(`dataset point ${i} must be an array`);
+                }
+                if (!dataset[i].length) {
+                    throw new Error(`dataset point ${i} must be a non-empty array`);
+                }
+                if (dataset[i].length !== d) {
+                    throw new Error(`dataset point ${i} has dimension ${dataset[i].length}, expected ${d}`);
+                }
+            }
+            return true;
+        }
+        /** Runs k-means on `dataset`. */
+        transform(dataset, options = {}) {
+            const useKDTree = options.kDTree ?? this.kDTree;
+            if (options.validate ?? true) {
+                this.validateDataset(dataset);
+            }
+            let centroids = this._initialCentroids(dataset, options);
+            let oldCentroids;
+            let labels = [];
+            let iterations = 0;
+            let converged = false;
+            while (iterations < this.maxIterations) {
+                oldCentroids = centroids;
+                iterations++;
+                labels = this._getLabels(dataset, centroids, useKDTree);
+                centroids = this._recalculateCentroids(dataset, labels);
+                if (this._hasConverged(oldCentroids, centroids)) {
+                    converged = true;
+                    break;
+                }
+            }
+            return { clusters: labels, centroids, iterations, converged };
+        }
+        _initialCentroids(dataset, options) {
+            return (options.useNaiveSharding ?? true)
+                ? this._getRandomCentroidsNaiveSharding(dataset)
+                : this._getRandomCentroids(dataset);
+        }
+        /** Assigns every point to its nearest centroid. */
+        _getLabels(dataset, centroids, useKDTree) {
+            const labels = centroids.map(centroid => ({ points: [], centroid }));
+            if (useKDTree) {
+                const index = new CentroidIndex(centroids, this.distanceMetric, this.squaredMetric);
+                for (const point of dataset) {
+                    labels[index.nearest(point)].points.push(point);
+                }
+                return labels;
+            }
+            for (const point of dataset) {
+                let best = 0;
+                let bestDistance = this.distanceMetric(point, centroids[0]);
+                for (let j = 1; j < centroids.length; j++) {
+                    const distance = this.distanceMetric(point, centroids[j]);
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                        best = j;
+                    }
+                }
+                labels[best].points.push(point);
+            }
+            return labels;
+        }
+        /** True once no centroid moved more than `distanceThreshold`. */
+        _hasConverged(oldCentroids, centroids) {
+            if (!oldCentroids || oldCentroids.length !== centroids.length) {
+                return false;
+            }
+            let maxMovement = 0;
+            for (let i = 0; i < centroids.length; i++) {
+                maxMovement = Math.max(maxMovement, this.distanceMetric(centroids[i], oldCentroids[i]));
+            }
+            if (maxMovement <= this.distanceThreshold) {
+                return true;
+            }
+            return centroids.every((c, i) => arraysEqual(c, oldCentroids[i]));
+        }
+        /** Picks `count` distinct random points from the dataset as centroids. */
+        _getRandomCentroids(dataset, count = this.minK) {
+            const chosen = new Set();
+            while (chosen.size < count) {
+                chosen.add(this._randomBetween(0, dataset.length));
+            }
+            return [...chosen].map(i => [...dataset[i]]);
+        }
+        /**
+         * A variant of naive-sharding initialisation: split the dataset into
+         * `minK` contiguous shards and use each shard's mean.
+         */
+        _getRandomCentroidsNaiveSharding(dataset) {
+            const n = dataset.length;
+            const step = Math.floor(n / this.minK);
+            const centroids = [];
+            for (let i = 0; i < this.minK; i++) {
+                const start = step * i;
+                const end = i + 1 === this.minK ? n : step * (i + 1);
+                centroids.push(this._calcMeanCentroid(dataset, start, end));
+            }
+            return centroids;
+        }
+        _calcMeanCentroid(dataset, start, end) {
+            const n = end - start;
+            const mean = new Array(dataset[0].length).fill(0);
+            for (let i = start; i < end; i++) {
+                for (let j = 0; j < mean.length; j++) {
+                    mean[j] += dataset[i][j] / n;
+                }
+            }
+            return mean;
+        }
+        /**
+         * Each new centroid is `meanFunc` of the points labelled with it. A
+         * centroid with no points is re-seeded from a random data point.
+         */
+        _recalculateCentroids(dataset, labels) {
+            return labels.map(group => group.points.length > 0
+                ? this.meanFunc(group.points)
+                : this._getRandomCentroids(dataset, 1)[0]);
+        }
+        _randomBetween(min, max) {
+            return Math.floor(Math.random() * (max - min) + min);
+        }
+        // ---- evaluation ----------------------------------------------------------
+        /**
+         * Silhouette coefficient of every point in `dataset`, in dataset order.
+         *
+         * s(i) = (b - a) / max(a, b), where a is the mean distance from the point
+         * to the other points of its own cluster and b is the smallest mean
+         * distance to the points of another cluster. A point alone in its cluster
+         * scores 0. Points are matched to clusters by reference, so pass the same
+         * arrays that went into `transform`.
+         */
+        silhouetteCoefficient(dataset, clusters) {
+            const clusterOf = new Map();
+            clusters.forEach((c, k) => c.points.forEach(p => clusterOf.set(p, k)));
+            return dataset.map(point => {
+                const own = clusterOf.get(point);
+                if (own === undefined) {
+                    throw new Error('point not found in any cluster');
+                }
+                const ownPoints = clusters[own].points;
+                if (ownPoints.length <= 1)
+                    return 0;
+                // The point's distance to itself is 0, so the sum over the whole
+                // cluster divided by (size - 1) is the mean over the *other* points.
+                const a = this._sumDistanceToPoints(point, ownPoints) / (ownPoints.length - 1);
+                let b = Infinity;
+                clusters.forEach((c, k) => {
+                    if (k !== own && c.points.length > 0) {
+                        b = Math.min(b, this._avgDistanceToPoints(point, c.points));
+                    }
+                });
+                if (b === Infinity)
+                    return 0;
+                const denom = Math.max(a, b);
+                return denom === 0 ? 0 : (b - a) / denom;
+            });
+        }
+        _sumDistanceToPoints(point, points) {
+            let total = 0;
+            for (const other of points)
+                total += this.distanceMetric(point, other);
+            return total;
+        }
+        _avgDistanceToPoints(point, points) {
+            return this._sumDistanceToPoints(point, points) / points.length;
+        }
+        /**
+         * Davies-Bouldin score of each cluster: the worst-case ratio
+         * (s_i + s_j) / d(c_i, c_j) over the other clusters j, where s is the mean
+         * distance from a cluster's points to its centroid. Lower is better; take
+         * the mean of the array for the usual single index.
+         */
+        daviesBouldinIndex(results) {
+            const { clusters, centroids } = results;
+            const scatter = clusters.map((c, i) => this._avgDistanceToPoints(centroids[i], c.points));
+            return clusters.map((_, i) => {
+                let maxScore = -Infinity;
+                for (let j = 0; j < clusters.length; j++) {
+                    if (i !== j) {
+                        const between = this.distanceMetric(centroids[i], centroids[j]);
+                        maxScore = Math.max(maxScore, (scatter[i] + scatter[j]) / between);
+                    }
+                }
+                return maxScore;
+            });
+        }
+        /**
+         * Calinski-Harabasz index (variance ratio criterion): between-cluster
+         * dispersion over within-cluster dispersion. Higher is better.
+         *
+         * Dispersion is summed with `distanceMetric` directly, so pass a squared
+         * distance (e.g. squared Euclidean) for the textbook definition.
+         *
+         * Calinski, T., & Harabasz, J. (1974). A dendrite method for cluster
+         * analysis. Communications in Statistics, 3(1), 1-27.
+         */
+        calinskiHarabaszIndex(dataset, results) {
+            const numClusters = results.clusters.length;
+            const overall = this._calculateCentroid(dataset);
+            let ssb = 0;
+            let ssw = 0;
+            for (let i = 0; i < numClusters; i++) {
+                const { points } = results.clusters[i];
+                const centroid = results.centroids[i];
+                ssb += points.length * this.distanceMetric(centroid, overall);
+                for (const p of points)
+                    ssw += this.distanceMetric(p, centroid);
+            }
+            return (ssb / (numClusters - 1)) / (ssw / (dataset.length - numClusters));
+        }
+        _calculateCentroid(points) {
+            const centroid = new Array(points[0].length).fill(0);
+            for (const p of points) {
+                for (let j = 0; j < centroid.length; j++)
+                    centroid[j] += p[j];
+            }
+            return centroid.map(v => v / points.length);
+        }
+        /** Mean distance from each cluster's centroid to all centroids (itself included). */
+        meanDistanceBetweenCentroids(clusters) {
+            const centroids = clusters.map(c => c.centroid);
+            return clusters.map(c => this._avgDistanceToPoints(c.centroid, centroids));
+        }
+        /** Mean distance from each cluster's centroid to its own points. */
+        meanDistanceWithinClusters(clusters) {
+            return clusters.map(c => this._avgDistanceToPoints(c.centroid, c.points));
+        }
+    }
+    // ---------------------------------------------------------------------------
+    // XMeans
+    // ---------------------------------------------------------------------------
+    /**
+     * X-means: k-means that grows from `minK` up to `maxK` clusters by splitting
+     * the cluster with the highest BIC in two, keeping the split only when it
+     * improves (lowers) the model's BIC. With `minK === maxK` it behaves like
+     * KMeans.
+     */
+    class XMeans extends KMeans {
+        maxK;
+        splitThreshold;
+        bicThreshold;
+        constructor(minK, maxK, distanceMetric, options = {}) {
+            super(minK, distanceMetric, options);
+            if (minK > maxK) {
+                throw new RangeError('maxK must be greater than or equal to minK');
+            }
+            this.maxK = maxK;
+            this.splitThreshold = options.splitThreshold ?? 0;
+            this.bicThreshold = options.bicThreshold ?? 0;
+        }
+        transform(dataset, options = {}) {
+            const useKDTree = options.kDTree ?? this.kDTree;
+            if (options.validate ?? true) {
+                this.validateDataset(dataset);
+            }
+            let centroids = this._initialCentroids(dataset, options);
+            let labels = this._getLabels(dataset, centroids, useKDTree);
+            let oldCentroids;
+            let oldBIC = Number.MAX_SAFE_INTEGER;
+            let currentBIC = this._calculateBIC(dataset, labels, indices(centroids.length));
+            let currentK = this.minK;
+            let iterations = 0;
+            let converged = false;
+            while (true) {
+                if (!this._isImprovedBIC(oldBIC, currentBIC, this.bicThreshold)) {
+                    converged = true;
+                    break;
+                }
+                if (iterations >= this.maxIterations)
+                    break;
+                if (this._hasConverged(oldCentroids, centroids)) {
+                    converged = true;
+                    break;
+                }
+                oldCentroids = centroids;
+                iterations++;
+                labels = this._getLabels(dataset, centroids, useKDTree);
+                centroids = this._recalculateCentroids(dataset, labels);
+                if (currentK >= this.maxK)
+                    continue;
+                // Candidate clusters, highest BIC first. A cluster needs at least 3
+                // points for the inner 2-means to run, so skip smaller ones.
+                const candidate = labels
+                    .map((cluster, i) => ({ i, cluster, bic: this._calculateBIC(dataset, labels, [i]) }))
+                    .sort((a, b) => b.bic - a.bic)
+                    .find(c => c.cluster.points.length > 2);
+                if (!candidate)
+                    continue;
+                const split = this._splitCluster(candidate.cluster, useKDTree);
+                const splitCentroids = centroids
+                    .filter((_, i) => i !== candidate.i)
+                    .concat(split.centroids);
+                const splitLabels = this._getLabels(dataset, splitCentroids, useKDTree);
+                const splitBIC = this._calculateBIC(dataset, splitLabels, indices(splitCentroids.length));
+                if (this._isImprovedBIC(currentBIC, splitBIC, this.splitThreshold)) {
+                    centroids = splitCentroids;
+                    labels = splitLabels;
+                    currentK++;
+                    oldBIC = currentBIC;
+                    currentBIC = splitBIC;
+                }
+            }
+            return { clusters: labels, centroids, iterations, converged };
+        }
+        /**
+         * True if `newBIC` is lower than `currentBIC` by more than `threshold`.
+         * A threshold in (0, 1) is read as a fraction of `currentBIC`.
+         */
+        _isImprovedBIC(currentBIC, newBIC, threshold) {
+            if (threshold > 0 && threshold < 1) {
+                threshold *= currentBIC;
+            }
+            return currentBIC - newBIC > threshold;
+        }
+        /** Splits one cluster in two with 2-means, using this model's settings. */
+        _splitCluster(cluster, useKDTree) {
+            const kmeans = new KMeans(2, this.distanceMetric, {
+                distanceThreshold: this.distanceThreshold,
+                maxIterations: this.maxIterations,
+                meanFunc: this.meanFunc,
+                kDTree: useKDTree,
+                squaredMetric: this.squaredMetric,
+            });
+            return kmeans.transform(cluster.points);
+        }
+        /**
+         * BIC of the clusters at `clusterIndices`:
+         * n * ln(W / n) + k * ln(n), where W sums `distanceMetric` from each point
+         * to its centroid (pass a squared distance for within-cluster variance).
+         */
+        _calculateBIC(dataset, labels, clusterIndices) {
+            const n = dataset.length;
+            const k = clusterIndices.length;
+            let within = 0;
+            for (const idx of clusterIndices) {
+                const { centroid, points } = labels[idx];
+                for (const p of points)
+                    within += this.distanceMetric(p, centroid);
+            }
+            return n * Math.log(within / n) + k * Math.log(n);
+        }
+    }
+    // ---------------------------------------------------------------------------
+    // EMeans
+    // ---------------------------------------------------------------------------
+    /**
+     * e-means: mini-batch k-means with exponential-moving-average (EMA) centroid
+     * updates (Bessa et al., "e-means: outperforming k-means (in one-tenth the
+     * epochs)").
+     *
+     * Compared to Lloyd's algorithm, e-means typically reaches the same (or a
+     * lower) squared error in 1.5-3 passes over the data instead of 25. The batch
+     * size and the EMA step are set automatically from (n, k, epochs) with the
+     * paper's fitted scaling laws (Table 2), so no hyper-parameter sweep is needed.
+     *
+     * Ingredients (Algorithm 1):
+     *  - random initialisation from k distinct data points
+     *  - EMA update of per-cluster counts N_j and sums S_j with decay gamma
+     *  - cosine-annealed step alpha = 1 - gamma, from alpha0 down to 0.1 * alpha0
+     *  - dead-cluster revival every 5 batches by splitting a count-weighted donor
+     *  - finalisation: centroids = mean of the points assigned during the last epoch
+     *
+     * Implementation note: S_j is never stored, only N_j and c_j = S_j / N_j,
+     * since S_j = N_j * c_j. A cluster that receives no point in a batch only has
+     * N_j decayed (its centroid is mathematically unchanged), which keeps an
+     * update O(B*k*d + k).
+     *
+     * The EMA is a mean, so this algorithm is defined for squared Euclidean
+     * distance. Assignment always uses squared Euclidean distance through a
+     * dot-product scan over flat typed arrays (centroids move every batch, so a
+     * KD-tree would be rebuilt every batch and is not used here).
+     * `distanceMetric` is only used by the inherited evaluation helpers.
+     */
+    class EMeans extends KMeans {
+        k;
+        epochs;
+        batchSize;
+        alpha0;
+        revivalThreshold;
+        revivalPeriod;
+        finalize;
+        reassign;
+        seed;
+        constructor(k, distanceMetric, options = {}) {
+            super(k, distanceMetric ?? EMeans.squaredEuclidean, options);
+            this.k = k;
+            this.epochs = options.epochs ?? 5;
+            this.batchSize = options.batchSize || null;
+            this.alpha0 = options.alpha0 || null;
+            this.revivalThreshold = options.revivalThreshold ?? 0.1;
+            this.revivalPeriod = options.revivalPeriod || 5;
+            this.finalize = options.finalize ?? 'lastEpochMean';
+            this.reassign = options.reassign ?? false;
+            this.seed = options.seed;
+        }
+        static squaredEuclidean(a, b) {
+            let s = 0;
+            for (let i = 0; i < a.length; i++) {
+                const diff = a[i] - b[i];
+                s += diff * diff;
+            }
+            return s;
+        }
+        /**
+         * Batch-size law (paper Eq. 7, Table 2): B = c * k^0.13 * n^0.88 * T^0.81,
+         * rounded to the nearest power of two and capped at n. The constant c is
+         * divided by 8 for n > 2M, as in the paper.
+         */
+        static batchSizeLaw(n, k, epochs) {
+            const c = n > 2e6 ? 0.035 / 8 : 0.035;
+            const raw = c * Math.pow(k, 0.13) * Math.pow(n, 0.88) * Math.pow(epochs, 0.81);
+            const pow2 = Math.pow(2, Math.round(Math.log2(raw)));
+            return Math.max(1, Math.min(n, pow2));
+        }
+        /**
+         * Peak-step law (paper Eq. 6, Table 2):
+         * alpha0 = min(0.824 * k^-0.46 * B^0.90 * n^-0.45 * T^-0.11, 1)
+         */
+        static peakStepLaw(n, k, batchSize, epochs) {
+            const a = 0.824 * Math.pow(k, -0.46) * Math.pow(batchSize, 0.90) *
+                Math.pow(n, -0.45) * Math.pow(epochs, -0.11);
+            return Math.min(a, 1);
+        }
+        static _mulberry32(seed) {
+            let a = seed >>> 0;
+            return function () {
+                a = (a + 0x6D2B79F5) >>> 0;
+                let t = a;
+                t = Math.imul(t ^ (t >>> 15), t | 1);
+                t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+        /**
+         * Runs e-means on the dataset. Returns the same shape as KMeans.transform
+         * plus `labels`, `mse`, `epochs`, `batchSize` and `alpha0`.
+         *
+         * `iterations` is the number of mini-batch updates. The run uses a fixed
+         * budget, so `converged` is always true. `mse` is the training MSE of the
+         * returned labels against the returned centroids.
+         *
+         * Per-call options override constructor options: epochs, batchSize, alpha0, seed.
+         */
+        transform(dataset, options = {}) {
+            if (options.validate ?? true) {
+                this.validateDataset(dataset);
+            }
+            const n = dataset.length;
+            const d = dataset[0].length;
+            const k = this.k;
+            const T = options.epochs ?? this.epochs;
+            if (!(T > 0)) {
+                throw new RangeError('epochs must be positive');
+            }
+            // Flatten the dataset into a typed array for speed.
+            const X = new Float64Array(n * d);
+            for (let i = 0; i < n; i++) {
+                const row = dataset[i];
+                if (row.length !== d) {
+                    throw new Error('all dataset points must have the same dimension');
+                }
+                X.set(row, i * d);
+            }
+            // Hyper-parameters from the scaling laws unless overridden.
+            let B = options.batchSize || this.batchSize || EMeans.batchSizeLaw(n, k, T);
+            B = Math.max(1, Math.min(n, Math.floor(B)));
+            const alpha0 = options.alpha0 || this.alpha0 || EMeans.peakStepLaw(n, k, B, T);
+            const EPS = 0.1; // cosine floor, Eq. 5
+            const batchesPerEpoch = Math.floor(n / B);
+            const M = Math.max(1, Math.round(T * batchesPerEpoch)); // number of updates
+            const seed = options.seed ?? this.seed;
+            const rand = seed !== undefined ? EMeans._mulberry32(seed) : Math.random;
+            // Random initialisation from k distinct points (partial Fisher-Yates).
+            const perm = new Int32Array(n);
+            for (let i = 0; i < n; i++)
+                perm[i] = i;
+            for (let i = 0; i < k; i++) {
+                const j = i + Math.floor(rand() * (n - i));
+                const tmp = perm[i];
+                perm[i] = perm[j];
+                perm[j] = tmp;
+            }
+            const C = new Float64Array(k * d); // centroids c_j = S_j / N_j
+            const N = new Float64Array(k).fill(1e-10); // EMA counts N_j
+            const cNorm = new Float64Array(k); // ||c_j||^2
+            for (let j = 0; j < k; j++) {
+                let s = 0;
+                for (let l = 0; l < d; l++) {
+                    const v = X[perm[j] * d + l];
+                    C[j * d + l] = v;
+                    s += v * v;
+                }
+                cNorm[j] = s;
+            }
+            const bn = new Float64Array(k); // batch counts n_j
+            const bs = new Float64Array(k * d); // batch sums s_j
+            const lastAssign = new Int32Array(n);
+            const stamp = new Int32Array(n).fill(-1); // pass in which a point was last assigned
+            let pass = -1;
+            let pos = n; // forces a shuffle before the first batch
+            for (let t = 0; t < M; t++) {
+                if (pos + B > n) { // start of a new epoch: fresh shuffle
+                    this._shuffle(perm, rand);
+                    pos = 0;
+                    pass++;
+                }
+                const alpha = alpha0 * (EPS + (1 - EPS) * 0.5 * (1 + Math.cos(Math.PI * t / M)));
+                const gamma = 1 - alpha;
+                // Assign the batch to its nearest centroids and accumulate n_j, s_j.
+                for (let b = 0; b < B; b++) {
+                    const i = perm[pos + b];
+                    const off = i * d;
+                    const j = this._nearestCentroid(X, off, d, C, cNorm, k);
+                    lastAssign[i] = j;
+                    stamp[i] = pass;
+                    bn[j] += 1;
+                    const so = j * d;
+                    for (let l = 0; l < d; l++) {
+                        bs[so + l] += X[off + l];
+                    }
+                }
+                pos += B;
+                // EMA update (Eq. 2) and centroid read-off (Eq. 4).
+                for (let j = 0; j < k; j++) {
+                    const nj = bn[j];
+                    if (nj > 0) {
+                        const oldN = N[j];
+                        const newN = gamma * oldN + alpha * nj;
+                        const o = j * d;
+                        let s = 0;
+                        for (let l = 0; l < d; l++) {
+                            const v = (gamma * oldN * C[o + l] + alpha * bs[o + l]) / newN;
+                            C[o + l] = v;
+                            s += v * v;
+                            bs[o + l] = 0;
+                        }
+                        cNorm[j] = s;
+                        N[j] = newN;
+                        bn[j] = 0;
+                    }
+                    else {
+                        N[j] *= gamma; // centroid unchanged: S_j and N_j decay together
+                    }
+                }
+                if (this.revivalThreshold > 0 && (t + 1) % this.revivalPeriod === 0) {
+                    this._reviveDeadClusters(C, cNorm, N, k, d, this.revivalThreshold, rand);
+                }
+            }
+            // Finalisation.
+            let labels;
+            if (this.finalize === 'lastEpochMean') {
+                // Points not assigned during the last pass (remainder of the shuffle, or
+                // a fractional epoch budget) get a nearest-centroid label with the
+                // current centroids.
+                for (let i = 0; i < n; i++) {
+                    if (stamp[i] !== pass) {
+                        lastAssign[i] = this._nearestCentroid(X, i * d, d, C, cNorm, k);
+                    }
+                }
+                const sums = new Float64Array(k * d);
+                const counts = new Float64Array(k);
+                for (let i = 0; i < n; i++) {
+                    const j = lastAssign[i];
+                    counts[j] += 1;
+                    for (let l = 0; l < d; l++) {
+                        sums[j * d + l] += X[i * d + l];
+                    }
+                }
+                for (let j = 0; j < k; j++) {
+                    if (counts[j] > 0) { // empty clusters keep their EMA centroid
+                        for (let l = 0; l < d; l++) {
+                            C[j * d + l] = sums[j * d + l] / counts[j];
+                        }
+                    }
+                }
+                labels = lastAssign;
+            }
+            else if (this.finalize === 'none') {
+                labels = null;
+            }
+            else {
+                throw new Error("finalize must be 'lastEpochMean' or 'none'");
+            }
+            if (labels === null || this.reassign) {
+                for (let j = 0; j < k; j++) {
+                    let s = 0;
+                    for (let l = 0; l < d; l++)
+                        s += C[j * d + l] * C[j * d + l];
+                    cNorm[j] = s;
+                }
+                labels = new Int32Array(n);
+                for (let i = 0; i < n; i++) {
+                    labels[i] = this._nearestCentroid(X, i * d, d, C, cNorm, k);
+                }
+            }
+            // Build the result in the same shape as KMeans/XMeans.
+            const centroids = [];
+            const clusters = [];
+            for (let j = 0; j < k; j++) {
+                const centroid = Array.from(C.subarray(j * d, (j + 1) * d));
+                centroids.push(centroid);
+                clusters.push({ points: [], centroid });
+            }
+            let sse = 0;
+            for (let i = 0; i < n; i++) {
+                const j = labels[i];
+                clusters[j].points.push(dataset[i]);
+                for (let l = 0; l < d; l++) {
+                    const diff = X[i * d + l] - C[j * d + l];
+                    sse += diff * diff;
+                }
+            }
+            return {
+                clusters,
+                centroids,
+                iterations: M,
+                converged: true,
+                labels,
+                mse: sse / n,
+                epochs: T,
+                batchSize: B,
+                alpha0,
+            };
+        }
+        /**
+         * Index of the centroid minimising ||x - c||^2, computed as ||c||^2 - 2 x.c
+         * (||x||^2 is constant across centroids).
+         */
+        _nearestCentroid(X, off, d, C, cNorm, k) {
+            let best = Infinity;
+            let bestJ = 0;
+            for (let j = 0, co = 0; j < k; j++, co += d) {
+                let dot = 0;
+                for (let l = 0; l < d; l++) {
+                    dot += X[off + l] * C[co + l];
+                }
+                const v = cNorm[j] - 2 * dot;
+                if (v < best) {
+                    best = v;
+                    bestJ = j;
+                }
+            }
+            return bestJ;
+        }
+        _shuffle(arr, rand) {
+            for (let i = arr.length - 1; i > 0; i--) {
+                const j = Math.floor(rand() * (i + 1));
+                const tmp = arr[i];
+                arr[i] = arr[j];
+                arr[j] = tmp;
+            }
+        }
+        /**
+         * Dead-cluster revival (paper Section 3.1 / Appendix H). Clusters whose EMA
+         * count fell below tau * mean(N) are re-seeded by splitting donor clusters
+         * drawn without replacement with probability proportional to their count.
+         * The donor centroid is perturbed multiplicatively by [1+d, 1-d, 1+d, ...]
+         * and [1-d, 1+d, 1-d, ...] to make the two children, and the donor's count
+         * is halved between them. d is the BF16 machine epsilon (2^-7), as in the
+         * paper.
+         * @returns Number of clusters revived.
+         */
+        _reviveDeadClusters(C, cNorm, N, k, d, tau, rand) {
+            let total = 0;
+            for (let j = 0; j < k; j++)
+                total += N[j];
+            const threshold = tau * total / k;
+            const dead = [];
+            const donors = [];
+            for (let j = 0; j < k; j++) {
+                if (N[j] < threshold) {
+                    dead.push(j);
+                }
+                else {
+                    donors.push({ j, key: Math.log(rand() || 1e-300) / N[j] });
+                }
+            }
+            if (dead.length === 0 || donors.length === 0) {
+                return 0;
+            }
+            // Efraimidis-Spirakis weighted sampling without replacement: keep the largest keys.
+            donors.sort((a, b) => b.key - a.key);
+            const delta = Math.pow(2, -7);
+            const m = Math.min(dead.length, donors.length);
+            for (let r = 0; r < m; r++) {
+                const donor = donors[r].j;
+                const target = dead[r];
+                let sDonor = 0;
+                let sTarget = 0;
+                for (let l = 0; l < d; l++) {
+                    const v = C[donor * d + l];
+                    const sign = l % 2 === 0 ? 1 : -1;
+                    const child = v * (1 + sign * delta);
+                    const parent = v * (1 - sign * delta);
+                    C[target * d + l] = child;
+                    C[donor * d + l] = parent;
+                    sTarget += child * child;
+                    sDonor += parent * parent;
+                }
+                cNorm[target] = sTarget;
+                cNorm[donor] = sDonor;
+                N[donor] /= 2;
+                N[target] = N[donor];
+            }
+            return m;
+        }
+        /** Nearest-centroid labels for arbitrary points (e.g. a held-out set). */
+        predict(dataset, centroids) {
+            const k = centroids.length;
+            const d = centroids[0].length;
+            const C = new Float64Array(k * d);
+            const cNorm = new Float64Array(k);
+            for (let j = 0; j < k; j++) {
+                let s = 0;
+                for (let l = 0; l < d; l++) {
+                    C[j * d + l] = centroids[j][l];
+                    s += centroids[j][l] * centroids[j][l];
+                }
+                cNorm[j] = s;
+            }
+            const x = new Float64Array(d);
+            const labels = new Int32Array(dataset.length);
+            for (let i = 0; i < dataset.length; i++) {
+                for (let l = 0; l < d; l++)
+                    x[l] = dataset[i][l];
+                labels[i] = this._nearestCentroid(x, 0, d, C, cNorm, k);
+            }
+            return labels;
+        }
+        /** Mean squared distance from each point to its nearest centroid (the k-means loss). */
+        mse(dataset, centroids) {
+            const labels = this.predict(dataset, centroids);
+            let sse = 0;
+            for (let i = 0; i < dataset.length; i++) {
+                sse += EMeans.squaredEuclidean(dataset[i], centroids[labels[i]]);
+            }
+            return sse / dataset.length;
+        }
+    }
+
+    var clustering = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        EMeans: EMeans,
+        KMeans: KMeans,
+        XMeans: XMeans
+    });
+
+    var index$r = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        clustering: clustering
+    });
+
+    /**
+     * Color weight: how much an element pulls the eye.
+     *
+     * This is a heuristic model composed of measurable terms (luminance contrast,
+     * chroma) and traditional terms (Itten-style warm/cool advancing). It is NOT
+     * a judgment of aesthetic quality — it returns a scalar that the caller can
+     * use as a fitness function for sampling or optimization.
+     *
+     * Bottom-up visual weight only. Does not model top-down attention (faces,
+     * recognizable objects). Appropriate for abstract generative work.
+     */
+    const DEFAULT_MODEL = {
+        areaExponent: 0.7,
+        luminanceWeight: 1.0,
+        chromaWeight: 0.5,
+        // Warmth is gated by chroma (see colorWeight), so this multiplier scales a
+        // 0..~0.3 value. 1.0 was chosen so the canonical Itten case (red heavier
+        // than blue on white) holds with default settings: pure sRGB blue has
+        // higher OKLab chroma than pure sRGB red, so without warmth red would lose.
+        warmthWeight: 1.0,
+        baseline: 0.05,
+    };
+    /**
+     * Compute warmth in [-1, 1] from an OKLCh hue angle.
+     *   +1 at orange (~60° in OKLCh, where warm advancing peaks)
+     *   -1 at blue (~240°, opposite)
+     *   0 at the perpendicular hues
+     *
+     * Modeled as cosine of (hue − warmPeak), which gives a smooth circular
+     * falloff that respects the perceptual hue wheel.
+     */
+    function warmth({ h }) {
+        const WARM_PEAK_RAD = (60 * Math.PI) / 180;
+        return Math.cos(h - WARM_PEAK_RAD);
+    }
+    /**
+     * Compute the scalar visual weight of a single element against a background.
+     *
+     * Formula:
+     *   weight = area^exp × (luminanceWeight·ΔL + chromaWeight·C
+     *                       + warmthWeight·max(0, warmth) + baseline)
+     *
+     * Only positive warmth contributes — cool elements aren't given negative
+     * weight (they still have weight from luminance and chroma), they just
+     * don't get the warm-advance bonus.
+     */
+    function colorWeight(element, background, model = DEFAULT_MODEL) {
+        const elementLch = rgbToOklch(element.color);
+        const backgroundLch = rgbToOklch(background);
+        const deltaL = Math.abs(elementLch.L - backgroundLch.L);
+        const chroma = elementLch.C;
+        // Hue is meaningless when chroma is near zero — multiplying by chroma
+        // suppresses spurious warm/cool bonuses on near-neutral colors where the
+        // hue angle is just floating-point noise from the OKLab matrix multiply.
+        const warm = Math.max(0, warmth(elementLch)) * chroma;
+        const colorTerm = model.luminanceWeight * deltaL +
+            model.chromaWeight * chroma +
+            model.warmthWeight * warm +
+            model.baseline;
+        const areaTerm = Math.pow(element.area, model.areaExponent);
+        return areaTerm * colorTerm;
+    }
+    /**
+     * Compute weights for all elements in one pass. Returns a parallel array.
+     */
+    function colorWeights(elements, background, model = DEFAULT_MODEL) {
+        return elements.map((el) => colorWeight(el, background, model));
+    }
+
+    var weight = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        DEFAULT_MODEL: DEFAULT_MODEL,
+        colorWeight: colorWeight,
+        colorWeights: colorWeights
+    });
+
+    /**
+     * Composition balance scoring.
+     *
+     * Given weighted elements, compute scalar scores describing the composition's
+     * properties. These are fitness functions, not judgments — the caller decides
+     * what to optimize toward.
+     */
+    /**
+     * The optical center sits slightly above the geometric center — a long-
+     * standing typographic adjustment because we perceive the midline as
+     * slightly low. ~5–8% of canvas height upward is the traditional range.
+     */
+    function opticalCenter(canvas, lift = 0.06) {
+        return {
+            x: canvas.width / 2,
+            y: canvas.height / 2 - canvas.height * lift,
+        };
+    }
+    /**
+     * Weighted centroid: mean position weighted by per-element scalar weights.
+     *
+     * If all weights are zero (degenerate case), falls back to the geometric
+     * centroid so the result is still meaningful.
+     */
+    function weightedCentroid(elements, weights) {
+        let totalWeight = 0;
+        let sumX = 0;
+        let sumY = 0;
+        for (let i = 0; i < elements.length; i++) {
+            const w = weights[i];
+            totalWeight += w;
+            sumX += elements[i].position.x * w;
+            sumY += elements[i].position.y * w;
+        }
+        if (totalWeight === 0) {
+            // Fallback: geometric centroid
+            for (const el of elements) {
+                sumX += el.position.x;
+                sumY += el.position.y;
+            }
+            const n = Math.max(1, elements.length);
+            return { x: sumX / n, y: sumY / n };
+        }
+        return { x: sumX / totalWeight, y: sumY / totalWeight };
+    }
+    /**
+     * Warm/cool balance: signed sum of weights modulated by warmth, normalized
+     * by total weight. Returns 0 when warm and cool mass cancel out, regardless
+     * of how heavy the composition is overall.
+     */
+    function warmCoolBalance(elements, weights) {
+        const WARM_PEAK_RAD = (60 * Math.PI) / 180;
+        let signed = 0;
+        let total = 0;
+        for (let i = 0; i < elements.length; i++) {
+            const w = weights[i];
+            const { C, h } = rgbToOklch(elements[i].color);
+            // Gate by chroma — neutral colors should not skew the balance toward
+            // either warm or cool. See colorWeight() for the same logic.
+            signed += w * C * Math.cos(h - WARM_PEAK_RAD);
+            total += w;
+        }
+        return total === 0 ? 0 : signed / total;
+    }
+    /**
+     * Quadrant variance: split canvas into 4 quadrants, sum weights in each,
+     * compute variance of the four sums. Normalized so that a single-quadrant
+     * composition reports ~1.0 and a perfectly balanced one reports 0.
+     */
+    function quadrantVariance(elements, weights, canvas) {
+        const quads = [0, 0, 0, 0];
+        let total = 0;
+        for (let i = 0; i < elements.length; i++) {
+            const { x, y } = elements[i].position;
+            const right = x >= canvas.width / 2 ? 1 : 0;
+            const bottom = y >= canvas.height / 2 ? 2 : 0;
+            quads[right + bottom] += weights[i];
+            total += weights[i];
+        }
+        if (total === 0)
+            return 0;
+        const mean = total / 4;
+        let variance = 0;
+        for (const q of quads)
+            variance += (q - mean) * (q - mean);
+        variance /= 4;
+        // Normalize: maximum variance occurs when all weight is in one quadrant.
+        // That gives variance = total² × 3/16, so divide by that to land in [0, 1].
+        const maxVariance = (total * total * 3) / 16;
+        return variance / maxVariance;
+    }
+    /**
+     * Second moment of weight distribution about the centroid, normalized by
+     * canvas diagonal squared. Roughly: "how spread out is the mass."
+     */
+    function distributionMoment(elements, weights, centroid, canvas) {
+        let moment = 0;
+        let total = 0;
+        for (let i = 0; i < elements.length; i++) {
+            const dx = elements[i].position.x - centroid.x;
+            const dy = elements[i].position.y - centroid.y;
+            moment += weights[i] * (dx * dx + dy * dy);
+            total += weights[i];
+        }
+        if (total === 0)
+            return 0;
+        const diag2 = canvas.width * canvas.width + canvas.height * canvas.height;
+        return moment / (total * diag2);
+    }
+    /**
+     * Compute the full balance report in one pass.
+     *
+     * @param elements    Composition elements with position, area, and color.
+     * @param canvas      Canvas dimensions.
+     * @param background  Background color in sRGB (0–1).
+     * @param model       Color weight model (defaults to DEFAULT_MODEL).
+     */
+    function balance(elements, canvas, background, model = DEFAULT_MODEL) {
+        const weights = colorWeights(elements, background, model);
+        const centroid = weightedCentroid(elements, weights);
+        const target = opticalCenter(canvas);
+        const dx = centroid.x - target.x;
+        const dy = centroid.y - target.y;
+        const diag = Math.hypot(canvas.width, canvas.height);
+        return {
+            centroidOffset: Math.hypot(dx, dy) / diag,
+            quadrantVariance: quadrantVariance(elements, weights, canvas),
+            warmCoolBalance: warmCoolBalance(elements, weights),
+            distributionMoment: distributionMoment(elements, weights, centroid, canvas),
+            centroid,
+        };
+    }
+
+    var balance$1 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        balance: balance,
+        opticalCenter: opticalCenter,
+        weightedCentroid: weightedCentroid
     });
 
     /**
@@ -5130,9 +6984,741 @@
         TriadicStrategy: TriadicStrategy
     });
 
-    var index$m = /*#__PURE__*/Object.freeze({
+    const IDENTITY3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    function buildNeighbourhoods(xs, ys, radius) {
+        const n = xs.length;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (let i = 0; i < n; i++) {
+            if (xs[i] < minX)
+                minX = xs[i];
+            if (xs[i] > maxX)
+                maxX = xs[i];
+            if (ys[i] < minY)
+                minY = ys[i];
+            if (ys[i] > maxY)
+                maxY = ys[i];
+        }
+        const cell = radius;
+        const gw = Math.max(1, Math.floor((maxX - minX) / cell) + 1);
+        const gh = Math.max(1, Math.floor((maxY - minY) / cell) + 1);
+        // Counting sort of points into grid cells.
+        const cellOf = new Int32Array(n);
+        const cellStart = new Int32Array(gw * gh + 1);
+        for (let i = 0; i < n; i++) {
+            const cx = Math.floor((xs[i] - minX) / cell);
+            const cy = Math.floor((ys[i] - minY) / cell);
+            const c = cy * gw + cx;
+            cellOf[i] = c;
+            cellStart[c + 1]++;
+        }
+        for (let c = 0; c < gw * gh; c++)
+            cellStart[c + 1] += cellStart[c];
+        const fill = cellStart.slice(0, gw * gh);
+        const sorted = new Int32Array(n);
+        for (let i = 0; i < n; i++)
+            sorted[fill[cellOf[i]]++] = i;
+        const sigma = radius / 2;
+        const inv2s2 = 1 / (2 * sigma * sigma);
+        const r2 = radius * radius;
+        const start = new Int32Array(n + 1);
+        const index = [];
+        const weight = [];
+        const invTotal = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            const cx = cellOf[i] % gw;
+            const cy = (cellOf[i] - cx) / gw;
+            let total = 1;
+            for (let oy = -1; oy <= 1; oy++) {
+                const y = cy + oy;
+                if (y < 0 || y >= gh)
+                    continue;
+                for (let ox = -1; ox <= 1; ox++) {
+                    const x = cx + ox;
+                    if (x < 0 || x >= gw)
+                        continue;
+                    const c = y * gw + x;
+                    for (let s = cellStart[c]; s < cellStart[c + 1]; s++) {
+                        const j = sorted[s];
+                        if (j === i)
+                            continue;
+                        const dx = xs[j] - xs[i];
+                        const dy = ys[j] - ys[i];
+                        const d2 = dx * dx + dy * dy;
+                        if (d2 > r2)
+                            continue;
+                        const w = Math.exp(-d2 * inv2s2);
+                        index.push(j);
+                        weight.push(w);
+                        total += w;
+                    }
+                }
+            }
+            start[i + 1] = index.length;
+            invTotal[i] = 1 / total;
+        }
+        return { start, index: Int32Array.from(index), weight: Float64Array.from(weight), invTotal };
+    }
+    /**
+     * Permute `values` over `points` to minimise the spread of local means around
+     * `options.target`. See the module comment.
+     *
+     * `values` holds 3 numbers per point (value k at `values[3k .. 3k+2]`). It is
+     * not modified; the arrangement comes back as `order`. All randomness comes
+     * from `rng`, so a seed reproduces the result.
+     */
+    function assignMeanBalanced(points, values, rng, options) {
+        const n = points.length;
+        if (values.length !== 3 * n) {
+            throw new RangeError(`values has ${values.length} numbers; expected 3 per point (${3 * n})`);
+        }
+        const { radius, target } = options;
+        if (!(radius > 0) || !Number.isFinite(radius)) {
+            throw new RangeError(`radius must be a positive finite number (got ${radius})`);
+        }
+        if (target.length !== 3)
+            throw new RangeError("target must have 3 numbers");
+        const M = options.metric ?? IDENTITY3;
+        if (M.length !== 9)
+            throw new RangeError("metric must have 9 numbers (3×3, row-major)");
+        const sweeps = options.sweeps ?? 40;
+        const order = new Int32Array(n);
+        for (let i = 0; i < n; i++)
+            order[i] = i;
+        const t0 = target[0], t1 = target[1], t2 = target[2];
+        const m00 = M[0], m01 = M[1], m02 = M[2], m10 = M[3], m11 = M[4], m12 = M[5];
+        const m20 = M[6], m21 = M[7], m22 = M[8];
+        const quad = (a, b, c) => a * (m00 * a + m01 * b + m02 * c) + b * (m10 * a + m11 * b + m12 * c) + c * (m20 * a + m21 * b + m22 * c);
+        if (n === 0) {
+            return { order, initialDeviations: new Float64Array(0), deviations: new Float64Array(0), energyBefore: 0, energyAfter: 0 };
+        }
+        const xs = new Float64Array(n);
+        const ys = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            xs[i] = points[i].get(0);
+            ys[i] = points[i].get(1);
+        }
+        const nb = buildNeighbourhoods(xs, ys, radius);
+        // cur[3i..] = value currently at point i.
+        const cur = new Float64Array(3 * n);
+        for (let i = 0; i < 3 * n; i++)
+            cur[i] = values[i];
+        const dev = new Float64Array(3 * n);
+        let energy = 0;
+        for (let i = 0; i < n; i++) {
+            let s0 = cur[3 * i], s1 = cur[3 * i + 1], s2 = cur[3 * i + 2];
+            for (let e = nb.start[i]; e < nb.start[i + 1]; e++) {
+                const j = nb.index[e];
+                const w = nb.weight[e];
+                s0 += w * cur[3 * j];
+                s1 += w * cur[3 * j + 1];
+                s2 += w * cur[3 * j + 2];
+            }
+            const k = nb.invTotal[i];
+            dev[3 * i] = s0 * k - t0;
+            dev[3 * i + 1] = s1 * k - t1;
+            dev[3 * i + 2] = s2 * k - t2;
+            energy += quad(dev[3 * i], dev[3 * i + 1], dev[3 * i + 2]);
+        }
+        const initialDeviations = Float64Array.from(dev);
+        const energyBefore = energy;
+        if (n < 2 || sweeps <= 0) {
+            return { order, initialDeviations, deviations: dev, energyBefore, energyAfter: energy };
+        }
+        // Scratch for one swap attempt: which points are affected, and by how much.
+        const stamp = new Int32Array(n);
+        let stampNow = 0;
+        const touched = new Int32Array(n);
+        let touchedCount = 0;
+        const acc = new Float64Array(3 * n);
+        const touch = (i, scale, d0, d1, d2) => {
+            if (stamp[i] !== stampNow) {
+                stamp[i] = stampNow;
+                touched[touchedCount++] = i;
+                acc[3 * i] = 0;
+                acc[3 * i + 1] = 0;
+                acc[3 * i + 2] = 0;
+            }
+            const k = scale * nb.invTotal[i];
+            acc[3 * i] += k * d0;
+            acc[3 * i + 1] += k * d1;
+            acc[3 * i + 2] += k * d2;
+        };
+        /** Energy change if the values at a and b were swapped. Leaves `acc`/`touched` filled for `commit`. */
+        const trySwap = (a, b) => {
+            stampNow++;
+            touchedCount = 0;
+            // The value at a becomes (value at b) and vice versa.
+            const d0 = cur[3 * b] - cur[3 * a];
+            const d1 = cur[3 * b + 1] - cur[3 * a + 1];
+            const d2 = cur[3 * b + 2] - cur[3 * a + 2];
+            touch(a, 1, d0, d1, d2);
+            for (let e = nb.start[a]; e < nb.start[a + 1]; e++)
+                touch(nb.index[e], nb.weight[e], d0, d1, d2);
+            touch(b, -1, d0, d1, d2);
+            for (let e = nb.start[b]; e < nb.start[b + 1]; e++)
+                touch(nb.index[e], -nb.weight[e], d0, d1, d2);
+            let delta = 0;
+            for (let q = 0; q < touchedCount; q++) {
+                const i = touched[q];
+                const o0 = dev[3 * i], o1 = dev[3 * i + 1], o2 = dev[3 * i + 2];
+                delta += quad(o0 + acc[3 * i], o1 + acc[3 * i + 1], o2 + acc[3 * i + 2]) - quad(o0, o1, o2);
+            }
+            return delta;
+        };
+        const commit = (a, b) => {
+            for (let q = 0; q < touchedCount; q++) {
+                const i = touched[q];
+                dev[3 * i] += acc[3 * i];
+                dev[3 * i + 1] += acc[3 * i + 1];
+                dev[3 * i + 2] += acc[3 * i + 2];
+            }
+            for (let c = 0; c < 3; c++) {
+                const t = cur[3 * a + c];
+                cur[3 * a + c] = cur[3 * b + c];
+                cur[3 * b + c] = t;
+            }
+            const o = order[a];
+            order[a] = order[b];
+            order[b] = o;
+        };
+        const pickPartner = (a) => {
+            const degree = nb.start[a + 1] - nb.start[a];
+            if (degree > 0 && rng.random() < 0.5) {
+                return nb.index[nb.start[a] + Math.floor(rng.random() * degree)];
+            }
+            return Math.floor(rng.random() * n);
+        };
+        // Initial temperature: half the mean of the positive energy changes seen in
+        // a sample of random swaps, so early on a typical bad swap is accepted
+        // about 1/e of the time. Falls to 0.1% of that by the end (effectively greedy).
+        let positiveSum = 0;
+        let positiveCount = 0;
+        for (let s = 0, samples = Math.min(200, n * 4); s < samples; s++) {
+            const a = Math.floor(rng.random() * n);
+            const b = pickPartner(a);
+            if (a === b)
+                continue;
+            const d = trySwap(a, b);
+            if (d > 0) {
+                positiveSum += d;
+                positiveCount++;
+            }
+        }
+        const temperature0 = positiveCount > 0 ? 0.5 * (positiveSum / positiveCount) : 0;
+        const cooling = Math.pow(1e-3, 1 / Math.max(1, sweeps * n));
+        let temperature = temperature0;
+        const attempts = Math.round(sweeps * n);
+        for (let step = 0; step < attempts; step++, temperature *= cooling) {
+            const a = Math.floor(rng.random() * n);
+            const b = pickPartner(a);
+            if (a === b)
+                continue;
+            const delta = trySwap(a, b);
+            if (delta <= 0 || (temperature > 0 && rng.random() < Math.exp(-delta / temperature))) {
+                commit(a, b);
+                energy += delta;
+            }
+        }
+        // Recompute rather than trust the running total, which drifts.
+        let energyAfter = 0;
+        for (let i = 0; i < n; i++)
+            energyAfter += quad(dev[3 * i], dev[3 * i + 1], dev[3 * i + 2]);
+        return { order, initialDeviations, deviations: dev, energyBefore, energyAfter };
+    }
+
+    const DEFAULT_DAB_SPREAD = {
+        lightness: 0.02,
+        chroma: 0.03,
+        hue: 0.12,
+    };
+    // ---------------------------------------------------------------------------
+    // Small helpers
+    // ---------------------------------------------------------------------------
+    function toLin3(rgb) {
+        const l = rgbToLinearRgb(rgb);
+        return [l.r, l.g, l.b];
+    }
+    function fromLin3(v) {
+        return linearRgb(v[0], v[1], v[2]);
+    }
+    /** Box–Muller. Spends two uniforms per call; simplicity over throughput. */
+    function gaussian(rng) {
+        let u = rng.random();
+        if (u <= 0)
+            u = Number.EPSILON;
+        const v = rng.random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+    function deltaEOKRgbLinear(a, b) {
+        return deltaEOK(linearRgbToOklab(fromLin3(a)), linearRgbToOklab(fromLin3(b)));
+    }
+    // ---------------------------------------------------------------------------
+    // Palette decomposition
+    // ---------------------------------------------------------------------------
+    /** Euclidean projection onto the probability simplex (Duchi et al., 2008). */
+    function projectToSimplex(v) {
+        const n = v.length;
+        const sorted = [...v].sort((a, b) => b - a);
+        let cumulative = 0;
+        let theta = 0;
+        for (let i = 0; i < n; i++) {
+            cumulative += sorted[i];
+            const t = (cumulative - 1) / (i + 1);
+            if (sorted[i] - t > 0)
+                theta = t;
+            else
+                break;
+        }
+        return v.map((x) => Math.max(0, x - theta));
+    }
+    /**
+     * Find non-negative weights, summing to 1, whose LINEAR-LIGHT mix of
+     * `palette` matches `target`. "A green made of this yellow, this blue, and a
+     * touch of that orange."
+     *
+     * Minimises |Σ wᵢcᵢ − target|² on the simplex by accelerated projected
+     * gradient (FISTA with function-value restart). Palettes are tiny (3–8
+     * colours) so this costs microseconds. With more than 4 colours the exact mix
+     * is not unique; the solution nearest `options.prior` (equal weights by
+     * default) is returned, which keeps all the colours in play rather than
+     * collapsing onto 3.
+     *
+     * The target need not be reachable. When it lies outside the palette's convex
+     * hull the closest reachable mix is returned and `residual` says how far off
+     * it is.
+     */
+    function decomposePalette(target, palette, options = {}) {
+        const k = palette.length;
+        if (k === 0)
+            throw new RangeError("decomposePalette needs at least one palette colour");
+        const { maxIterations = 500, tolerance = 1e-10 } = options;
+        const cols = palette.map(toLin3);
+        const t = toLin3(target);
+        const prior = options.prior;
+        if (prior !== undefined && prior.length !== k) {
+            throw new RangeError(`prior has ${prior.length} entries for a palette of ${k}`);
+        }
+        // Step size 1 / L, with L = 2·‖A‖²_F >= the largest eigenvalue of 2·AᵀA.
+        let frob2 = 0;
+        for (const c of cols)
+            frob2 += c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
+        const step = frob2 > 0 ? 1 / (2 * frob2) : 1;
+        const mixOf = (w) => {
+            const m = [0, 0, 0];
+            for (let i = 0; i < k; i++) {
+                const c = cols[i];
+                m[0] += w[i] * c[0];
+                m[1] += w[i] * c[1];
+                m[2] += w[i] * c[2];
+            }
+            return m;
+        };
+        const cost = (w) => {
+            const m = mixOf(w);
+            return (m[0] - t[0]) ** 2 + (m[1] - t[1]) ** 2 + (m[2] - t[2]) ** 2;
+        };
+        let w = projectToSimplex(prior ?? new Array(k).fill(1 / k));
+        let y = w;
+        let momentum = 1;
+        let previousCost = cost(w);
+        for (let iteration = 0; iteration < maxIterations && previousCost > tolerance ** 2; iteration++) {
+            const m = mixOf(y);
+            const r0 = m[0] - t[0];
+            const r1 = m[1] - t[1];
+            const r2 = m[2] - t[2];
+            const stepped = new Array(k);
+            for (let i = 0; i < k; i++) {
+                const c = cols[i];
+                stepped[i] = y[i] - step * 2 * (c[0] * r0 + c[1] * r1 + c[2] * r2);
+            }
+            const next = projectToSimplex(stepped);
+            const nextCost = cost(next);
+            if (nextCost > previousCost) {
+                // Momentum overshot: restart from the best point with plain steps.
+                y = w;
+                momentum = 1;
+                continue;
+            }
+            const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2;
+            const beta = (momentum - 1) / nextMomentum;
+            y = next.map((x, i) => x + beta * (x - w[i]));
+            w = next;
+            previousCost = nextCost;
+            momentum = nextMomentum;
+        }
+        const mixLinear = mixOf(w);
+        return {
+            weights: w,
+            mix: linearRgbToRgb(fromLin3(mixLinear)),
+            residual: deltaEOKRgbLinear(mixLinear, t),
+        };
+    }
+    /**
+     * Turn real-valued weights into whole dab counts that sum to exactly `count`
+     * (largest-remainder method). Deterministic, and always within 1 of
+     * `weight * count`, so proportions are stratified rather than left to chance.
+     */
+    function allocateCounts(weights, count) {
+        if (!Number.isInteger(count) || count < 0) {
+            throw new RangeError(`count must be a non-negative integer (got ${count})`);
+        }
+        const total = weights.reduce((a, b) => a + Math.max(0, b), 0);
+        if (total <= 0)
+            throw new RangeError("weights must have a positive sum");
+        const exact = weights.map((w) => (Math.max(0, w) / total) * count);
+        const counts = exact.map(Math.floor);
+        let leftover = count - counts.reduce((a, b) => a + b, 0);
+        const byRemainder = exact
+            .map((x, i) => ({ i, frac: x - Math.floor(x) }))
+            .sort((a, b) => b.frac - a.frac || a.i - b.i);
+        for (let j = 0; leftover > 0; j++, leftover--)
+            counts[byRemainder[j].i]++;
+        return counts;
+    }
+    // ---------------------------------------------------------------------------
+    // Mean-pinned dab sampling
+    // ---------------------------------------------------------------------------
+    /**
+     * One pass of the bridge. `centres` has one linear-light colour per dab (all
+     * equal to the target for the plain sampler, or palette colours for the
+     * palette sampler); `scale` multiplies the spread.
+     *
+     * For dab k with m = n − k dabs still to place, the total the rest must reach
+     * is R = n·target − (sum so far). Spreading the shortfall evenly gives an
+     * IDEAL colour for this dab, centre_k + (R − Σ remaining centres) / m, and the
+     * perturbation is drawn around it with its spread tapered by sqrt((m−1)/m).
+     * That taper is the conditional standard deviation of an i.i.d. sequence
+     * pinned to a fixed sum, which is what makes the draw exact: the final dab has
+     * m = 1, zero spread, and is simply whatever is left.
+     *
+     * The running sum uses the colour as actually emitted (after gamut mapping),
+     * so a clipped dab is compensated by the ones after it.
+     */
+    function bridge(target, centres, spread, scale, rng) {
+        const n = centres.length;
+        const out = new Array(n);
+        const sum = [0, 0, 0];
+        const remainingCentres = [0, 0, 0];
+        for (const c of centres) {
+            remainingCentres[0] += c[0];
+            remainingCentres[1] += c[1];
+            remainingCentres[2] += c[2];
+        }
+        for (let k = 0; k < n; k++) {
+            const m = n - k;
+            const centre = centres[k];
+            const ideal = linearRgb(centre[0] + (n * target[0] - sum[0] - remainingCentres[0]) / m, centre[1] + (n * target[1] - sum[1] - remainingCentres[1]) / m, centre[2] + (n * target[2] - sum[2] - remainingCentres[2]) / m);
+            remainingCentres[0] -= centre[0];
+            remainingCentres[1] -= centre[1];
+            remainingCentres[2] -= centre[2];
+            let x;
+            if (m === 1 || scale === 0) {
+                // Nothing to vary: take the ideal exactly (no OKLCh round trip, so the
+                // pinned mean is exact in floating point), mapped only if out of gamut.
+                x = isInGamut(ideal) ? ideal : mapIntoGamut(ideal);
+            }
+            else {
+                const taper = scale * Math.sqrt((m - 1) / m);
+                const lch = oklabToOklch(linearRgbToOklab(ideal));
+                const perturbed = {
+                    L: Math.min(1, Math.max(0, lch.L + spread.lightness * taper * gaussian(rng))),
+                    C: Math.max(0, lch.C + spread.chroma * taper * gaussian(rng)),
+                    h: lch.h + spread.hue * taper * gaussian(rng),
+                };
+                x = gamutMapToLinearRgb(perturbed);
+            }
+            out[k] = [x.r, x.g, x.b];
+            sum[0] += x.r;
+            sum[1] += x.g;
+            sum[2] += x.b;
+        }
+        return out;
+    }
+    function mapIntoGamut(lin) {
+        return gamutMapToLinearRgb(oklabToOklch(linearRgbToOklab(lin)));
+    }
+    function resolveSpread(partial) {
+        return { ...DEFAULT_DAB_SPREAD, ...partial };
+    }
+    function finish(target, centres, options, rng) {
+        const n = centres.length;
+        if (n === 0) {
+            return { colors: [], mean: linearRgbToRgb(fromLin3(target)), error: 0, spreadScale: 1 };
+        }
+        const spread = resolveSpread(options.spread);
+        const tolerance = options.tolerance ?? 1e-4;
+        const maxAttempts = Math.max(1, options.maxAttempts ?? 8);
+        const shrink = options.shrinkFactor ?? 0.5;
+        if (!(shrink > 0 && shrink < 1))
+            throw new RangeError("shrinkFactor must be in (0, 1)");
+        let best;
+        let scale = 1;
+        for (let attempt = 0; attempt < maxAttempts; attempt++, scale *= shrink) {
+            const dabs = bridge(target, centres, spread, scale, rng);
+            const mean = [0, 0, 0];
+            for (const d of dabs) {
+                mean[0] += d[0];
+                mean[1] += d[1];
+                mean[2] += d[2];
+            }
+            mean[0] /= n;
+            mean[1] /= n;
+            mean[2] /= n;
+            const error = deltaEOKRgbLinear(mean, target);
+            if (best === undefined || error < best.error)
+                best = { dabs, error, scale };
+            if (error <= tolerance)
+                break;
+        }
+        const chosen = best;
+        const shuffled = rng.shuffle(chosen.dabs);
+        const mean = [0, 0, 0];
+        for (const d of shuffled) {
+            mean[0] += d[0] / n;
+            mean[1] += d[1] / n;
+            mean[2] += d[2] / n;
+        }
+        return {
+            colors: shuffled.map((d) => linearRgbToRgb(fromLin3(d))),
+            mean: linearRgbToRgb(fromLin3(mean)),
+            error: chosen.error,
+            spreadScale: chosen.scale,
+        };
+    }
+    /**
+     * `count` varied colours whose linear-light mean is `target`.
+     *
+     * Every dab is the target plus an OKLCh perturbation (see `DabSpread`), drawn
+     * so the set averages back to the target exactly. Colours near the edge of the
+     * gamut get less variation automatically (see `DabColorOptions.maxAttempts`);
+     * check `spreadScale` and `error` on the result if that matters.
+     *
+     * Colours are returned unquantised. Rounding each to 8 bits afterwards adds
+     * up to half a level of error per dab, which is invisible per dab but biases
+     * the aggregate in flat, dark regions; render at float precision or dither the
+     * final quantisation.
+     */
+    function sampleDabColors(target, count, rng, options = {}) {
+        if (!Number.isInteger(count) || count < 0) {
+            throw new RangeError(`count must be a non-negative integer (got ${count})`);
+        }
+        const t = toLin3(target);
+        return finish(t, new Array(count).fill(t), options, rng);
+    }
+    /**
+     * Like `sampleDabColors`, but the dabs cluster around the colours of a small
+     * `palette` instead of around the target itself, in proportions that
+     * reproduce the target when mixed. This is the pointillist case: a grey-green
+     * region built from yellow, blue and orange dabs.
+     *
+     * `weights` defaults to the best linear-light fit from `decomposePalette`.
+     * Dab counts per colour follow the weights by largest remainder; any leftover
+     * mismatch (rounding, or a target outside the palette's hull) is absorbed by
+     * nudging the dabs, so the mean still lands on the target.
+     */
+    function sampleDabColorsFromPalette(target, palette, count, rng, options = {}) {
+        if (!Number.isInteger(count) || count < 0) {
+            throw new RangeError(`count must be a non-negative integer (got ${count})`);
+        }
+        const weights = options.weights
+            ? [...options.weights]
+            : decomposePalette(target, palette).weights;
+        if (weights.length !== palette.length) {
+            throw new RangeError(`weights has ${weights.length} entries for a palette of ${palette.length}`);
+        }
+        const counts = allocateCounts(weights, count);
+        const lin = palette.map(toLin3);
+        const centres = [];
+        counts.forEach((c, i) => {
+            for (let j = 0; j < c; j++)
+                centres.push(lin[i]);
+        });
+        // The bridge shortens the spread of later dabs, so randomise who goes last.
+        const ordered = rng.shuffle(centres);
+        return { ...finish(toLin3(target), ordered, options, rng), weights };
+    }
+
+    var opticalMix = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        harmony: harmony
+        DEFAULT_DAB_SPREAD: DEFAULT_DAB_SPREAD,
+        allocateCounts: allocateCounts,
+        decomposePalette: decomposePalette,
+        sampleDabColors: sampleDabColors,
+        sampleDabColorsFromPalette: sampleDabColorsFromPalette
+    });
+
+    /**
+     * JᵀJ, where J is the 3×3 Jacobian of linear-light sRGB -> OKLab at `target`
+     * (central differences). For a small deviation δ in linear light the
+     * perceptual size is ≈ sqrt(δᵀ·JᵀJ·δ). Row-major, 9 numbers.
+     */
+    function perceptualMetricAt(target) {
+        const t = rgbToLinearRgb(target);
+        const base = [t.r, t.g, t.b];
+        const h = 1e-4;
+        const J = new Float64Array(9); // J[row * 3 + col]: d(OKLab row) / d(linear col)
+        for (let col = 0; col < 3; col++) {
+            const up = [...base];
+            const down = [...base];
+            up[col] += h;
+            down[col] -= h;
+            const a = linearRgbToOklab(linearRgb(up[0], up[1], up[2]));
+            const b = linearRgbToOklab(linearRgb(down[0], down[1], down[2]));
+            J[col] = (a.L - b.L) / (2 * h);
+            J[3 + col] = (a.a - b.a) / (2 * h);
+            J[6 + col] = (a.b - b.b) / (2 * h);
+        }
+        const M = new Float64Array(9);
+        for (let r = 0; r < 3; r++) {
+            for (let c = 0; c < 3; c++) {
+                let s = 0;
+                for (let k = 0; k < 3; k++)
+                    s += J[k * 3 + r] * J[k * 3 + c];
+                M[r * 3 + c] = s;
+            }
+        }
+        return M;
+    }
+    function localErrors(deviations, target) {
+        const n = deviations.length / 3;
+        const out = new Float64Array(n);
+        const reference = linearRgbToOklab(target);
+        for (let i = 0; i < n; i++) {
+            const mean = linearRgb(target.r + deviations[3 * i], target.g + deviations[3 * i + 1], target.b + deviations[3 * i + 2]);
+            out[i] = deltaEOK(linearRgbToOklab(mean), reference);
+        }
+        return out;
+    }
+    function summarise(errors) {
+        let sum = 0;
+        let max = 0;
+        for (const e of errors) {
+            sum += e;
+            if (e > max)
+                max = e;
+        }
+        return { mean: errors.length ? sum / errors.length : 0, max };
+    }
+    /**
+     * Colour `points` so their aggregate at `options.radius` matches `target`.
+     *
+     * Deterministic for a given seeded `rng`. The returned colours are exactly the
+     * ones `sample.colors` holds, rearranged: the whole-set mean is untouched.
+     */
+    function layoutDabColors(points, target, rng, options) {
+        const n = points.length;
+        const sample = options.palette
+            ? sampleDabColorsFromPalette(target, options.palette, n, rng, options)
+            : sampleDabColors(target, n, rng, options);
+        const values = new Float64Array(3 * n);
+        sample.colors.forEach((c, i) => {
+            const l = rgbToLinearRgb(c);
+            values[3 * i] = l.r;
+            values[3 * i + 1] = l.g;
+            values[3 * i + 2] = l.b;
+        });
+        const t = rgbToLinearRgb(target);
+        const result = assignMeanBalanced(points, values, rng, {
+            radius: options.radius,
+            target: [t.r, t.g, t.b],
+            metric: perceptualMetricAt(target),
+            sweeps: options.sweeps,
+        });
+        const colors = Array.from(result.order, (k) => sample.colors[k]);
+        const after = localErrors(result.deviations, t);
+        const before = localErrors(result.initialDeviations, t);
+        const a = summarise(after);
+        const b = summarise(before);
+        return {
+            colors,
+            sample,
+            localError: after,
+            meanLocalError: a.mean,
+            maxLocalError: a.max,
+            meanLocalErrorBefore: b.mean,
+            maxLocalErrorBefore: b.max,
+        };
+    }
+
+    var dabLayout = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        layoutDabColors: layoutDabColors,
+        perceptualMetricAt: perceptualMetricAt
+    });
+
+    /**
+     * Mean colour of each labelled region, averaged in linear light (a region's
+     * dabs must add up to this, and light adds linearly; the mean of the encoded
+     * values would come out too dark).
+     *
+     * `labels` must be dense, in [0, count). Throws on anything else.
+     */
+    function regionMeanColors(labels, count, planes) {
+        const n = labels.length;
+        if (planes.r.length !== n || planes.g.length !== n || planes.b.length !== n) {
+            throw new RangeError("labels and colour planes must have the same length");
+        }
+        const sum = new Float64Array(3 * count);
+        const sizes = new Int32Array(count);
+        for (let i = 0; i < n; i++) {
+            const k = labels[i];
+            if (!Number.isInteger(k) || k < 0 || k >= count) {
+                throw new RangeError(`label ${k} at index ${i} is outside [0, ${count}); remap with remapLabelsDense first`);
+            }
+            sum[3 * k] += srgbToLinear(planes.r[i]);
+            sum[3 * k + 1] += srgbToLinear(planes.g[i]);
+            sum[3 * k + 2] += srgbToLinear(planes.b[i]);
+            sizes[k]++;
+        }
+        const colors = [];
+        for (let k = 0; k < count; k++) {
+            const m = Math.max(1, sizes[k]);
+            colors.push({
+                r: linearToSrgb(sum[3 * k] / m),
+                g: linearToSrgb(sum[3 * k + 1] / m),
+                b: linearToSrgb(sum[3 * k + 2] / m),
+            });
+        }
+        return { colors, sizes };
+    }
+    /**
+     * Edge weight for `segmentGrid` / `buildGridEdges`: the OKLab distance between
+     * two pixels, so `k` and `minSize` are in perceptual units (one just-noticeable
+     * difference is `deltaEOK.JND` = 0.02, black-to-white is 1).
+     */
+    function oklabEdgeWeight(planes) {
+        const n = planes.r.length;
+        const L = new Float32Array(n);
+        const A = new Float32Array(n);
+        const B = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+            const lab = rgbToOklab({ r: planes.r[i], g: planes.g[i], b: planes.b[i] });
+            L[i] = lab.L;
+            A[i] = lab.a;
+            B[i] = lab.b;
+        }
+        return (a, b) => deltaEOK({ L: L[a], a: A[a], b: B[a] }, { L: L[b], a: A[b], b: B[b] });
+    }
+
+    var regionTargets = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        oklabEdgeWeight: oklabEdgeWeight,
+        regionMeanColors: regionMeanColors
+    });
+
+    var index$q = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        balance: balance$1,
+        dabLayout: dabLayout,
+        harmony: harmony,
+        opticalMix: opticalMix,
+        regionTargets: regionTargets,
+        weight: weight
+    });
+
+    var index$p = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        color: index$q
     });
 
     /**
@@ -5402,16 +7988,16 @@
         }
     }
 
-    var index$l = /*#__PURE__*/Object.freeze({
+    var index$o = /*#__PURE__*/Object.freeze({
         __proto__: null,
         HaltonSampler: HaltonSampler,
         RobertsSampler: RobertsSampler,
         SobolSampler: SobolSampler
     });
 
-    var index$k = /*#__PURE__*/Object.freeze({
+    var index$n = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        lowDiscrepancy: index$l
+        lowDiscrepancy: index$o
     });
 
     /** Construct a module. Params default to empty for non-parametric use. */
@@ -6246,7 +8832,7 @@
         };
     }
 
-    var index$j = /*#__PURE__*/Object.freeze({
+    var index$m = /*#__PURE__*/Object.freeze({
         __proto__: null,
         Turtle2D: Turtle2D,
         Turtle3D: Turtle3D,
@@ -7046,7 +9632,7 @@
      *   parser/        — classic L-system text syntax
      */
 
-    var index$i = /*#__PURE__*/Object.freeze({
+    var index$l = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ALWAYS: ALWAYS,
         And: And,
@@ -7084,7 +9670,7 @@
         rule: rule,
         tmpl: tmpl,
         traceRewrite: traceRewrite,
-        turtle: index$j,
+        turtle: index$m,
         wordToString: wordToString
     });
 
@@ -8087,7 +10673,7 @@
         }
     }
 
-    var index$h = /*#__PURE__*/Object.freeze({
+    var index$k = /*#__PURE__*/Object.freeze({
         __proto__: null,
         CatmullRomInterpolator: CatmullRomInterpolator,
         CubicBezierInterpolator: CubicBezierInterpolator,
@@ -8262,7 +10848,7 @@
         }
     }
 
-    var index$g = /*#__PURE__*/Object.freeze({
+    var index$j = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BilinearInterpolator: BilinearInterpolator,
         LinearInterpolator: LinearInterpolator,
@@ -8390,7 +10976,7 @@
         }
     }
 
-    var index$f = /*#__PURE__*/Object.freeze({
+    var index$i = /*#__PURE__*/Object.freeze({
         __proto__: null,
         PerlinInterpolator: PerlinInterpolator
     });
@@ -9160,7 +11746,7 @@
     const result = interpolator.interpolate(points, 0.5);
     */
 
-    var index$e = /*#__PURE__*/Object.freeze({
+    var index$h = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ASpline: ASpline,
         BSpline: BSpline,
@@ -9172,12 +11758,12 @@
         UniformBSplineInterpolator: UniformBSplineInterpolator
     });
 
-    var index$d = /*#__PURE__*/Object.freeze({
+    var index$g = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        cubic: index$h,
-        linear: index$g,
-        miscellaneous: index$f,
-        spline: index$e
+        cubic: index$k,
+        linear: index$j,
+        miscellaneous: index$i,
+        spline: index$h
     });
 
     /**
@@ -9322,7 +11908,7 @@
             676.5203681218851,
             -1259.1392167224028,
             771.32342877765313,
-            -176.61502916214059,
+            -176.6150291621406,
             12.507343278686905,
             -0.13857109526572012,
             9.9843695780195716e-6,
@@ -9590,9 +12176,9 @@
          * This approximation is accurate to about 15 decimal places.
          */
         logGamma(x) {
-            const c = [76.18009172947146, -86.50532032941677,
+            const c = [76.18009172947146, -86.50532032941678,
                 24.01409824083091, -1.231739572450155,
-                0.1208650973866179e-2, -0.5395239384953e-5];
+                0.1208650973866179e-2, -5395239384953e-18];
             let sum = 0.99999999999980993;
             for (let i = 0; i < 6; i++) {
                 sum += c[i] / (x + i);
@@ -9888,7 +12474,7 @@
                 676.5203681218851,
                 -1259.1392167224028,
                 771.32342877765313,
-                -176.61502916214059,
+                -176.6150291621406,
                 12.507343278686905,
                 -0.13857109526572012,
                 9.9843695780195716e-6,
@@ -10070,7 +12656,7 @@
                 676.5203681218851,
                 -1259.1392167224028,
                 771.32342877765313,
-                -176.61502916214059,
+                -176.6150291621406,
                 12.507343278686905,
                 -0.13857109526572012,
                 9.9843695780195716e-6,
@@ -10157,7 +12743,7 @@
                 u = rng.random();
             while (v === 0)
                 v = rng.random();
-            return Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
+            return Math.sqrt(-2 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
         }
         /**
          * Calculates the probability density function at a given point.
@@ -10631,7 +13217,7 @@
                 676.5203681218851,
                 -1259.1392167224028,
                 771.32342877765313,
-                -176.61502916214059,
+                -176.6150291621406,
                 12.507343278686905,
                 -0.13857109526572012,
                 9.9843695780195716e-6,
@@ -12071,7 +14657,7 @@
                 v = rng.random() * 2 - 1;
                 s = u * u + v * v;
             } while (s >= 1 || s === 0);
-            s = Math.sqrt(-2.0 * Math.log(s) / s);
+            s = Math.sqrt(-2 * Math.log(s) / s);
             this.spare = v * s;
             this.hasSpare = true;
             return (u * s * this.standardDeviation + this.mean);
@@ -12414,7 +15000,7 @@
         sample(rng) {
             const u1 = rng.random();
             const u2 = rng.random();
-            const z0 = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
+            const z0 = Math.sqrt(-2 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2);
             return z0 * this.standardDeviation + this.mean;
         }
         /**
@@ -13504,7 +16090,7 @@
             }
             const y = 3.75 / ax;
             return Math.exp(ax) / Math.sqrt(ax) * (0.39894228 + y * (0.01328592
-                + y * (0.00225319 + y * (-0.00157565 + y * (0.00916281
+                + y * (0.00225319 + y * (-157565e-8 + y * (0.00916281
                     + y * (-0.02057706 + y * (0.02635537 + y * (-0.01647633
                         + y * 0.00392377))))))));
         }
@@ -13717,7 +16303,7 @@
                 676.5203681218851,
                 -1259.1392167224028,
                 771.32342877765313,
-                -176.61502916214059,
+                -176.6150291621406,
                 12.507343278686905,
                 -0.13857109526572012,
                 9.9843695780195716e-6,
@@ -13736,7 +16322,7 @@
         }
     }
 
-    var index$c = /*#__PURE__*/Object.freeze({
+    var index$f = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BetaBinomialDistribution: BetaBinomialDistribution$1,
         BetaDistribution: BetaDistribution,
@@ -14217,10 +16803,10 @@
         OrdinalDistribution: OrdinalDistribution
     });
 
-    var index$b = /*#__PURE__*/Object.freeze({
+    var index$e = /*#__PURE__*/Object.freeze({
         __proto__: null,
         categorical: categorical,
-        continuous: index$c,
+        continuous: index$f,
         ordinal: ordinal
     });
 
@@ -14896,7 +17482,7 @@
         }
     }
 
-    var index$a = /*#__PURE__*/Object.freeze({
+    var index$d = /*#__PURE__*/Object.freeze({
         __proto__: null,
         LCGRandom: LCGRandom,
         MersenneTwister: MersenneTwister,
@@ -14906,10 +17492,10 @@
         XORShiftRandom: XORShiftRandom
     });
 
-    var index$9 = /*#__PURE__*/Object.freeze({
+    var index$c = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        distribution: index$b,
-        generator: index$a
+        distribution: index$e,
+        generator: index$d
     });
 
     /**
@@ -15376,12 +17962,12 @@
         tanimotoCoefficient: tanimotoCoefficient
     });
 
-    var index$8 = /*#__PURE__*/Object.freeze({
+    var index$b = /*#__PURE__*/Object.freeze({
         __proto__: null,
         algorithms: algorithms,
-        interpolation: index$d,
+        interpolation: index$g,
         metricSpace: metricSpace,
-        random: index$9,
+        random: index$c,
         similarity: similarity
     });
 
@@ -17115,16 +19701,16 @@
         static buildGradientTable(d) {
             if (d === 1) {
                 return [
-                    [0, 0, +1, 0],
+                    [0, 0, 1, 0],
                     [0, 0, -1, 0],
                 ];
             }
             const out = [];
             for (let i = 0; i < d; i++) {
                 for (let j = i + 1; j < d; j++) {
-                    out.push([i, j, +1, +1]);
-                    out.push([i, j, +1, -1]);
-                    out.push([i, j, -1, +1]);
+                    out.push([i, j, 1, 1]);
+                    out.push([i, j, 1, -1]);
+                    out.push([i, j, -1, 1]);
                     out.push([i, j, -1, -1]);
                 }
             }
@@ -17699,7 +20285,7 @@
         }
     }
 
-    var index$7 = /*#__PURE__*/Object.freeze({
+    var index$a = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BitangentNoise3D: BitangentNoise3D,
         BitangentNoise4D: BitangentNoise4D,
@@ -17716,9 +20302,13 @@
 
     /**
      * Packs non-overlapping circles with arbitrary radii into a 2D region via
-     * grid-accelerated dart-throwing. For each circle in input order, a random
-     * position is sampled up to `maxAttempts` times; the first position that
-     * avoids every existing circle is accepted.
+     * dart-throwing. For each circle in input order, a random position is
+     * sampled up to `maxAttempts` times; the first position that avoids every
+     * existing circle is accepted.
+     *
+     * Overlap tests use a sparse grid with one level per power-of-two radius
+     * band, so memory is O(n) regardless of how small the radii are relative to
+     * the region, and mixing a few large circles with many small ones stays fast.
      *
      * **Ordering matters.** Large circles are harder to place, so packing
      * largest-first typically achieves much higher density. The packer does not
@@ -17736,11 +20326,15 @@
      * });
      * const radii = [20, 15, 15, 10, 10, 10, 5, 5, 5, 5]; // sorted largest-first
      * const { distribution, unplaced } = packer.pack(radii);
-     * // distribution.elements: Placement<2, Circle>[]
+     * // distribution.elements: Placement<2, Circle>[]; id = index into radii
      * ```
      */
     class CirclePacker {
         bounds;
+        minX;
+        minY;
+        extentX;
+        extentY;
         maxAttempts;
         rng;
         fullyContained;
@@ -17751,93 +20345,109 @@
                 throw new Error('CirclePacker requires 2D bounds');
             }
             for (let i = 0; i < 2; i++) {
-                if (config.bounds.max.get(i) <= config.bounds.min.get(i)) {
-                    throw new Error(`bounds.max[${i}] (${config.bounds.max.get(i)}) must exceed bounds.min[${i}] (${config.bounds.min.get(i)})`);
+                const lo = config.bounds.min.get(i);
+                const hi = config.bounds.max.get(i);
+                // `!(hi > lo)` also rejects NaN.
+                if (!(hi > lo) || !Number.isFinite(hi - lo)) {
+                    throw new Error(`bounds.max[${i}] (${hi}) must be finite and exceed bounds.min[${i}] (${lo})`);
                 }
             }
+            const maxAttempts = config.maxAttempts ?? 30;
+            if (!Number.isInteger(maxAttempts) || maxAttempts < 0) {
+                throw new Error(`maxAttempts must be a non-negative integer, got ${maxAttempts}`);
+            }
             this.bounds = config.bounds;
-            this.maxAttempts = config.maxAttempts ?? 30;
+            this.minX = config.bounds.min.get(0);
+            this.minY = config.bounds.min.get(1);
+            this.extentX = config.bounds.max.get(0) - this.minX;
+            this.extentY = config.bounds.max.get(1) - this.minY;
+            this.maxAttempts = maxAttempts;
             this.fullyContained = config.fullyContained ?? true;
             this.initialCircles = config.initialCircles ?? [];
             this.VectorClass = config.bounds.min.constructor;
-            for (const c of this.initialCircles) {
-                if (c.radius <= 0 || !Number.isFinite(c.radius)) {
-                    throw new Error(`initial circle has invalid radius: ${c.radius}`);
+            const ids = new Set();
+            this.initialCircles.forEach((c, k) => {
+                if (!(c.radius > 0) || !Number.isFinite(c.radius)) {
+                    throw new Error(`initialCircles[${k}] has invalid radius: ${c.radius}`);
                 }
                 if (c.position.dimension !== 2) {
-                    throw new Error('initial circle position must be 2D');
+                    throw new Error(`initialCircles[${k}] position must be 2D`);
                 }
                 if (!this.isInBounds(c.position, c.radius)) {
-                    throw new Error(`initial circle at (${c.position.get(0)}, ${c.position.get(1)}) with radius ${c.radius} is out of bounds`);
+                    throw new Error(`initialCircles[${k}] at (${c.position.get(0)}, ${c.position.get(1)}) ` +
+                        `with radius ${c.radius} is out of bounds`);
                 }
-            }
+                const id = c.id ?? `initial-${k}`;
+                if (ids.has(id)) {
+                    throw new Error(`initialCircles[${k}] has duplicate id ${JSON.stringify(id)}`);
+                }
+                ids.add(id);
+            });
             const rngCore = config.rng;
             this.rng = rngCore ? () => rngCore.random() : Math.random;
         }
         /**
          * Pack circles with the given radii. Returns the resulting distribution
-         * and any radii that could not be placed. Does not mutate the packer —
+         * and any circles that could not be placed. Does not mutate the packer —
          * each call is an independent packing.
+         *
+         * @throws If a radius is non-positive or non-finite, or if an initial
+         *   circle's numeric id collides with an index into `radii`.
          */
         pack(radii) {
             for (let i = 0; i < radii.length; i++) {
-                if (radii[i] <= 0 || !Number.isFinite(radii[i])) {
+                if (!(radii[i] > 0) || !Number.isFinite(radii[i])) {
                     throw new Error(`radii[${i}] is invalid: ${radii[i]}`);
                 }
             }
-            // Determine the largest radius we'll ever have to accommodate, from
-            // both initial circles and the incoming list. This sets cell size and
-            // the neighborhood scan radius.
-            let rMax = 0;
-            for (const r of radii)
-                if (r > rMax)
-                    rMax = r;
-            for (const c of this.initialCircles)
-                if (c.radius > rMax)
-                    rMax = c.radius;
+            this.initialCircles.forEach((c, k) => {
+                if (typeof c.id === 'number' && Number.isInteger(c.id) &&
+                    c.id >= 0 && c.id < radii.length) {
+                    throw new Error(`initialCircles[${k}].id (${c.id}) collides with the id of radii[${c.id}]`);
+                }
+            });
             const elements = [];
             const unplaced = [];
-            if (rMax === 0) {
-                // No circles to pack, no initial circles — empty distribution.
-                return { distribution: { elements, bounds: this.bounds }, unplaced };
-            }
-            // Grid setup. cellSize = rMax means any two circles' centers that
-            // conflict must sit in cells within ±ceil((r + rMax)/cellSize) + 1 of
-            // each other — for r ≤ rMax, at most ±3. Each cell holds a list of
-            // element indices since many small circles can share a cell.
-            const cellSize = rMax;
-            const extentX = this.bounds.max.get(0) - this.bounds.min.get(0);
-            const extentY = this.bounds.max.get(1) - this.bounds.min.get(1);
-            const gridW = Math.max(1, Math.ceil(extentX / cellSize));
-            const gridH = Math.max(1, Math.ceil(extentY / cellSize));
-            const grid = new Array(gridW * gridH);
-            for (let i = 0; i < grid.length; i++)
-                grid[i] = [];
-            const addCircle = (position, radius) => {
+            const levels = new Map();
+            const addCircle = (id, position, radius) => {
                 const idx = elements.length;
-                elements.push({ id: idx, position, shape: { radius } });
-                const cx = Math.min(gridW - 1, Math.max(0, Math.floor((position.get(0) - this.bounds.min.get(0)) / cellSize)));
-                const cy = Math.min(gridH - 1, Math.max(0, Math.floor((position.get(1) - this.bounds.min.get(1)) / cellSize)));
-                grid[cy * gridW + cx].push(idx);
+                elements.push({ id, position, shape: { radius } });
+                const level = this.levelFor(levels, radius);
+                if (radius > level.maxRadius)
+                    level.maxRadius = radius;
+                level.members.push(idx);
+                const key = this.cellKey(level, position.get(0), position.get(1));
+                const cell = level.cells.get(key);
+                if (cell)
+                    cell.push(idx);
+                else
+                    level.cells.set(key, [idx]);
             };
             // Initial circles are trusted; we only checked bounds in the constructor.
-            for (const c of this.initialCircles) {
-                addCircle(c.position, c.radius);
-            }
-            // Pack requested radii in input order.
+            this.initialCircles.forEach((c, k) => {
+                addCircle(c.id ?? `initial-${k}`, c.position, c.radius);
+            });
             for (let i = 0; i < radii.length; i++) {
                 const r = radii[i];
+                // A fully contained circle wider than the region can never fit;
+                // sampling would otherwise draw from an inverted range and place
+                // it partly outside the bounds.
+                if (this.fullyContained && (2 * r > this.extentX || 2 * r > this.extentY)) {
+                    unplaced.push({ index: i, radius: r });
+                    continue;
+                }
                 let placed = false;
                 for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
-                    const pos = this.sampleRandomPosition(r);
-                    if (this.canPlace(pos, r, elements, grid, gridW, gridH, cellSize, rMax)) {
-                        addCircle(pos, r);
+                    const x = this.sampleCoord(this.minX, this.extentX, r);
+                    const y = this.sampleCoord(this.minY, this.extentY, r);
+                    if (this.canPlace(x, y, r, elements, levels)) {
+                        addCircle(i, new this.VectorClass([x, y]), r);
                         placed = true;
                         break;
                     }
                 }
                 if (!placed)
-                    unplaced.push(r);
+                    unplaced.push({ index: i, radius: r });
             }
             return { distribution: { elements, bounds: this.bounds }, unplaced };
         }
@@ -17852,48 +20462,81 @@
             }
             return true;
         }
-        sampleRandomPosition(radius) {
+        sampleCoord(min, extent, radius) {
             const margin = this.fullyContained ? radius : 0;
-            const coords = new Float64Array(2);
-            for (let i = 0; i < 2; i++) {
-                const lo = this.bounds.min.get(i) + margin;
-                const hi = this.bounds.max.get(i) - margin;
-                coords[i] = lo + this.rng() * (hi - lo);
+            return min + margin + this.rng() * (extent - 2 * margin);
+        }
+        /** The level for circles of this radius, created on first use. */
+        levelFor(levels, radius) {
+            // cellSize = smallest power of two ≥ radius, so radius ∈ (cellSize/2, cellSize].
+            const exp = Math.min(1023, Math.ceil(Math.log2(radius)));
+            let level = levels.get(exp);
+            if (!level) {
+                const cellSize = 2 ** exp;
+                level = {
+                    cellSize,
+                    gridW: Math.floor(this.extentX / cellSize) + 1,
+                    gridH: Math.floor(this.extentY / cellSize) + 1,
+                    maxRadius: 0,
+                    cells: new Map(),
+                    members: [],
+                };
+                levels.set(exp, level);
             }
-            return new this.VectorClass(coords);
+            return level;
+        }
+        cellX(level, x) {
+            return Math.min(level.gridW - 1, Math.max(0, Math.floor((x - this.minX) / level.cellSize)));
+        }
+        cellY(level, y) {
+            return Math.min(level.gridH - 1, Math.max(0, Math.floor((y - this.minY) / level.cellSize)));
         }
         /**
-         * True if a circle of `radius` at `position` conflicts with no existing
-         * circle. Checks a neighborhood large enough to catch any circle whose
-         * extent could reach the candidate, given that cells may contain circles
-         * positioned anywhere within them.
+         * Numeric cell key. For extreme extent/cellSize ratios the product can
+         * exceed 2^53 and round, making distinct cells share a key; insertion and
+         * lookup compute keys identically, so that only adds candidates to check
+         * and never misses a conflict.
          */
-        canPlace(position, radius, elements, grid, gridW, gridH, cellSize, rMax) {
-            // +1 accounts for the fact that centers may lie anywhere within their
-            // cell — two cells at offset N are still up to N+1 cell-widths apart
-            // in the worst case along one axis.
-            const checkRadius = Math.ceil((radius + rMax) / cellSize) + 1;
-            const cx = Math.floor((position.get(0) - this.bounds.min.get(0)) / cellSize);
-            const cy = Math.floor((position.get(1) - this.bounds.min.get(1)) / cellSize);
-            const px = position.get(0);
-            const py = position.get(1);
-            for (let dy = -checkRadius; dy <= checkRadius; dy++) {
-                const gy = cy + dy;
-                if (gy < 0 || gy >= gridH)
-                    continue;
-                for (let dx = -checkRadius; dx <= checkRadius; dx++) {
-                    const gx = cx + dx;
-                    if (gx < 0 || gx >= gridW)
-                        continue;
-                    const cell = grid[gy * gridW + gx];
-                    for (let k = 0; k < cell.length; k++) {
-                        const other = elements[cell[k]];
-                        const ox = other.position.get(0) - px;
-                        const oy = other.position.get(1) - py;
-                        const distSq = ox * ox + oy * oy;
-                        const minDist = radius + other.shape.radius;
-                        if (distSq < minDist * minDist)
+        cellKey(level, x, y) {
+            return this.cellY(level, y) * level.gridW + this.cellX(level, x);
+        }
+        /**
+         * True if a circle of `radius` at (px, py) overlaps no existing circle.
+         * For each level, scans the cells that could hold a conflicting center,
+         * or every circle in the level when that is fewer checks.
+         */
+        canPlace(px, py, radius, elements, levels) {
+            const overlaps = (idx) => {
+                const other = elements[idx];
+                const dx = other.position.get(0) - px;
+                const dy = other.position.get(1) - py;
+                const minDist = radius + other.shape.radius;
+                return dx * dx + dy * dy < minDist * minDist;
+            };
+            for (const level of levels.values()) {
+                // A conflicting center lies within `reach` on each axis. Centers
+                // can sit anywhere in their cells, so cell indices differ by at
+                // most floor(reach / cellSize) + 1.
+                const reach = radius + level.maxRadius;
+                const k = Math.floor(reach / level.cellSize) + 1;
+                const cx = this.cellX(level, px);
+                const cy = this.cellY(level, py);
+                const x0 = Math.max(0, cx - k), x1 = Math.min(level.gridW - 1, cx + k);
+                const y0 = Math.max(0, cy - k), y1 = Math.min(level.gridH - 1, cy + k);
+                if ((x1 - x0 + 1) * (y1 - y0 + 1) >= level.members.length) {
+                    for (const idx of level.members)
+                        if (overlaps(idx))
                             return false;
+                    continue;
+                }
+                for (let gy = y0; gy <= y1; gy++) {
+                    for (let gx = x0; gx <= x1; gx++) {
+                        const cell = level.cells.get(gy * level.gridW + gx);
+                        if (!cell)
+                            continue;
+                        for (const idx of cell)
+                            if (overlaps(idx))
+                                return false;
                     }
                 }
             }
@@ -17901,16 +20544,210 @@
         }
     }
 
+    /**
+     * @fileoverview Shared MaxRects core (Jylänki, 2010: *A Thousand Ways to Pack
+     * the Bin*). Used by `RectanglePacker` (single bin) and `BinPacker` (many
+     * bins) so both get the same heuristics, rotation support and bug fixes.
+     *
+     * Coordinates are bin-local: (0, 0) is the bin's min corner, and a fit's
+     * (x, y) is the min corner of the placed rectangle. The packer is agnostic
+     * about whether y points up or down; "bottom-left" means "toward min y".
+     */
+    // ─── MaxRectsBin ─────────────────────────────────────────────────────────────
+    /**
+     * One MaxRects bin: tracks the maximal free rectangles and places items.
+     *
+     * Complexity is roughly O(m²) per insertion where m is the number of maximal
+     * free rectangles (O(n) in the worst case). Fine for hundreds to a few
+     * thousand items; for larger batches consider a skyline or guillotine packer.
+     */
+    class MaxRectsBin {
+        width;
+        height;
+        heuristic;
+        freeRects;
+        constructor(width, height, heuristic) {
+            this.width = width;
+            this.height = height;
+            this.heuristic = heuristic;
+            this.freeRects = [{ x: 0, y: 0, width, height }];
+        }
+        /** True if an item of this size could fit in an empty bin. */
+        static fitsEmpty(binW, binH, w, h, allowRotation) {
+            return (w <= binW && h <= binH) ||
+                (allowRotation && h <= binW && w <= binH);
+        }
+        /** Find the best position for a `w`×`h` item without placing it. */
+        findBestFit(w, h, allowRotation) {
+            let best = null;
+            let bestPrimary = Infinity;
+            let bestSecondary = Infinity;
+            const tryFit = (free, pw, ph, rotated) => {
+                if (free.width < pw || free.height < ph)
+                    return;
+                const [primary, secondary] = this.score(free, pw, ph);
+                if (primary < bestPrimary ||
+                    (primary === bestPrimary && secondary < bestSecondary)) {
+                    bestPrimary = primary;
+                    bestSecondary = secondary;
+                    best = { x: free.x, y: free.y, width: pw, height: ph, rotated };
+                }
+            };
+            for (const free of this.freeRects) {
+                tryFit(free, w, h, false);
+                if (allowRotation && w !== h)
+                    tryFit(free, h, w, true);
+            }
+            return best;
+        }
+        /** Commit a fit returned by `findBestFit`, updating the free-rect list. */
+        place(fit) {
+            this.split(fit.x, fit.y, fit.width, fit.height);
+            this.pruneNonMaximal();
+        }
+        /** Find the best fit and place it. Returns null if the item doesn't fit. */
+        insert(w, h, allowRotation) {
+            const fit = this.findBestFit(w, h, allowRotation);
+            if (fit)
+                this.place(fit);
+            return fit;
+        }
+        /** Lower is better; primary score tie-broken by secondary. */
+        score(free, w, h) {
+            const leftoverX = free.width - w;
+            const leftoverY = free.height - h;
+            const shortSide = Math.min(leftoverX, leftoverY);
+            const longSide = Math.max(leftoverX, leftoverY);
+            switch (this.heuristic) {
+                case 'best-short-side': return [shortSide, longSide];
+                case 'best-long-side': return [longSide, shortSide];
+                case 'best-area': return [free.width * free.height - w * h, shortSide];
+                case 'bottom-left': return [free.y + h, free.x];
+            }
+        }
+        /**
+         * Replace every free rect intersecting the placed rect with up to four
+         * maximal strips (left, right, below, above) of the original. Walking
+         * backwards means strips pushed onto the end are never revisited.
+         */
+        split(px, py, pw, ph) {
+            const freeRects = this.freeRects;
+            const pRight = px + pw;
+            const pTop = py + ph;
+            for (let i = freeRects.length - 1; i >= 0; i--) {
+                const free = freeRects[i];
+                const fRight = free.x + free.width;
+                const fTop = free.y + free.height;
+                if (px >= fRight || pRight <= free.x || py >= fTop || pTop <= free.y) {
+                    continue;
+                }
+                freeRects.splice(i, 1);
+                if (px > free.x) {
+                    freeRects.push({ x: free.x, y: free.y, width: px - free.x, height: free.height });
+                }
+                if (pRight < fRight) {
+                    freeRects.push({ x: pRight, y: free.y, width: fRight - pRight, height: free.height });
+                }
+                if (py > free.y) {
+                    freeRects.push({ x: free.x, y: free.y, width: free.width, height: py - free.y });
+                }
+                if (pTop < fTop) {
+                    freeRects.push({ x: free.x, y: pTop, width: free.width, height: fTop - pTop });
+                }
+            }
+        }
+        /**
+         * Remove any free rect contained in another. Skipping rects already
+         * marked redundant is what collapses duplicates to a single survivor —
+         * without it, two identical rects would each mark the other redundant.
+         */
+        pruneNonMaximal() {
+            const freeRects = this.freeRects;
+            const redundant = new Array(freeRects.length).fill(false);
+            for (let i = 0; i < freeRects.length; i++) {
+                if (redundant[i])
+                    continue;
+                for (let j = 0; j < freeRects.length; j++) {
+                    if (i === j || redundant[j])
+                        continue;
+                    if (contains(freeRects[j], freeRects[i])) {
+                        redundant[i] = true;
+                        break;
+                    }
+                }
+            }
+            let write = 0;
+            for (let read = 0; read < freeRects.length; read++) {
+                if (!redundant[read])
+                    freeRects[write++] = freeRects[read];
+            }
+            freeRects.length = write;
+        }
+    }
+    function contains(outer, inner) {
+        return outer.x <= inner.x &&
+            outer.y <= inner.y &&
+            outer.x + outer.width >= inner.x + inner.width &&
+            outer.y + outer.height >= inner.y + inner.height;
+    }
+    // ─── Shared helpers ──────────────────────────────────────────────────────────
+    /**
+     * Throw unless both dimensions are positive and finite. Finiteness is checked
+     * first, so NaN and ±Infinity report as "non-finite".
+     */
+    function validateDimensions(item, label) {
+        const { width, height } = item;
+        if (!Number.isFinite(width) || !Number.isFinite(height)) {
+            throw new Error(`${label} has non-finite dimensions (${width}×${height})`);
+        }
+        if (width <= 0 || height <= 0) {
+            throw new Error(`${label} has non-positive dimensions (${width}×${height})`);
+        }
+    }
+    /**
+     * Sort `{ item, originalIndex }` records in place by `sort`, descending,
+     * with ties broken by original index.
+     */
+    function sortIndexed(records, sort) {
+        let key;
+        switch (sort) {
+            case 'none': return;
+            case 'area':
+                key = r => r.width * r.height;
+                break;
+            case 'maxSide':
+                key = r => Math.max(r.width, r.height);
+                break;
+            case 'height':
+                key = r => r.height;
+                break;
+            case 'width':
+                key = r => r.width;
+                break;
+            default: {
+                const _exhaustive = sort;
+                throw new Error(`Unknown sort: ${String(_exhaustive)}`);
+            }
+        }
+        records.sort((a, b) => key(b.item) - key(a.item) || a.originalIndex - b.originalIndex);
+    }
+
+    const LEGACY_HEURISTICS = {
+        BSSF: 'best-short-side',
+        BLSF: 'best-long-side',
+        BAF: 'best-area',
+        BL: 'bottom-left',
+    };
     // ─── Implementation ──────────────────────────────────────────────────────────
     /**
-     * 2D bin packer using the MaxRects algorithm (Jylänki, 2010). Packs arbitrary
-     * rectangles into one or more fixed-size bins, producing a `SpatialDistribution`
-     * per bin with placements anchored at top-left in bin-local coordinates.
+     * 2D bin packer using MaxRects (Jylänki, 2010), sharing its core with
+     * `RectanglePacker`. Packs rectangles into one or more fixed-size bins,
+     * producing a `SpatialDistribution` per bin. Each placement's `position` is
+     * the rectangle's min corner in bin-local coordinates, where (0, 0) is the
+     * bin's min corner.
      *
-     * Complexity is roughly O(n · m²) per bin where n is the item count and m is
-     * the number of maximal free rectangles (typically O(n) in the worst case).
-     * Fine for hundreds to a few thousand items; for larger batches consider a
-     * skyline or guillotine packer.
+     * Items go into the first open bin that fits them (first-fit across bins,
+     * best-fit within a bin by the chosen heuristic).
      *
      * @example
      * ```typescript
@@ -17920,7 +20757,8 @@
      *     { width: 100, height: 50 },
      *     // ...
      * ]);
-     * // bins[0].elements: Placement<2, Rectangle>[]
+     * // bins[0].elements: Placement<2, BinPlacedRect<Rectangle>>[]
+     * // bins[0].elements[k].shape.item is the original input item
      * // bins[0].bounds:   { min: (0,0), max: (256,256) }
      * ```
      */
@@ -17929,6 +20767,7 @@
         binH;
         heuristic;
         sortBy;
+        allowRotation;
         maxBins;
         VectorClass;
         binMin;
@@ -17941,14 +20780,17 @@
             if (!(height > 0) || !Number.isFinite(height)) {
                 throw new Error('binSize.height must be a positive finite number');
             }
-            if (config.maxBins !== undefined && config.maxBins < 0) {
-                throw new Error('maxBins must be non-negative');
+            const maxBins = config.maxBins ?? Infinity;
+            if (!(maxBins === Infinity || (Number.isInteger(maxBins) && maxBins >= 0))) {
+                throw new Error(`maxBins must be a non-negative integer or Infinity, got ${maxBins}`);
             }
             this.binW = width;
             this.binH = height;
-            this.heuristic = config.heuristic ?? 'BSSF';
+            const h = config.heuristic ?? 'best-short-side';
+            this.heuristic = LEGACY_HEURISTICS[h] ?? h;
             this.sortBy = config.sortBy ?? 'maxSide';
-            this.maxBins = config.maxBins ?? Infinity;
+            this.allowRotation = config.allowRotation ?? false;
+            this.maxBins = maxBins;
             this.VectorClass = Vector.forDimension(2);
             // Bounds are shared across all emitted distributions — both identical
             // and immutable, so aliasing is safe.
@@ -17962,20 +20804,18 @@
          *
          * Placement IDs are the original indices from `items`, preserving item
          * identity across internal sorting.
+         *
+         * @throws If any item has non-positive or non-finite dimensions.
          */
         pack(items) {
-            // Preserve original indices so Placement.id reflects input order even
-            // after we sort internally.
-            const indexed = items.map((item, originalIndex) => ({ item, originalIndex }));
-            this.sortItems(indexed);
+            items.forEach((item, i) => validateDimensions(item, `items[${i}]`));
+            const records = items.map((item, originalIndex) => ({ item, originalIndex }));
+            sortIndexed(records, this.sortBy);
             const bins = [];
             const unplaced = [];
-            for (const { item, originalIndex } of indexed) {
-                if (!(item.width > 0) || !(item.height > 0)) {
-                    throw new Error(`items[${originalIndex}] has non-positive dimensions (${item.width}×${item.height})`);
-                }
-                // Items larger than a bin can never fit — fast-fail.
-                if (item.width > this.binW || item.height > this.binH) {
+            for (const { item, originalIndex } of records) {
+                // Items larger than a bin in every allowed orientation never fit.
+                if (!MaxRectsBin.fitsEmpty(this.binW, this.binH, item.width, item.height, this.allowRotation)) {
                     unplaced.push(item);
                     continue;
                 }
@@ -17987,11 +20827,13 @@
                     }
                 }
                 if (!placed && bins.length < this.maxBins) {
-                    const newBin = this.createBin();
-                    // A fresh bin is guaranteed to fit anything ≤ binSize, but we
-                    // still go through tryPlace to record the placement uniformly.
-                    if (this.tryPlace(newBin, item, originalIndex)) {
-                        bins.push(newBin);
+                    const bin = {
+                        rects: new MaxRectsBin(this.binW, this.binH, this.heuristic),
+                        placements: [],
+                    };
+                    // Guaranteed to succeed given the fitsEmpty check above.
+                    if (this.tryPlace(bin, item, originalIndex)) {
+                        bins.push(bin);
                         placed = true;
                     }
                 }
@@ -18006,150 +20848,27 @@
                 unplaced,
             };
         }
-        // ─── Internals ───────────────────────────────────────────────────────────
-        createBin() {
-            return {
-                placements: [],
-                freeRects: [{ x: 0, y: 0, width: this.binW, height: this.binH }],
-            };
-        }
-        sortItems(items) {
-            switch (this.sortBy) {
-                case 'none': return;
-                case 'area':
-                    items.sort((a, b) => b.item.width * b.item.height - a.item.width * a.item.height);
-                    return;
-                case 'maxSide':
-                    items.sort((a, b) => Math.max(b.item.width, b.item.height) - Math.max(a.item.width, a.item.height));
-                    return;
-                case 'height':
-                    items.sort((a, b) => b.item.height - a.item.height);
-                    return;
-                case 'width':
-                    items.sort((a, b) => b.item.width - a.item.width);
-                    return;
-            }
-        }
-        /**
-         * Find the best free rect for `item` under the active heuristic, place it
-         * there, and update the free-rect list. Returns false if no free rect fits.
-         */
         tryPlace(bin, item, originalIndex) {
-            let bestScore1 = Infinity;
-            let bestScore2 = Infinity;
-            let bestIdx = -1;
-            for (let i = 0; i < bin.freeRects.length; i++) {
-                const fr = bin.freeRects[i];
-                if (fr.width < item.width || fr.height < item.height)
-                    continue;
-                const [s1, s2] = this.score(fr, item);
-                if (s1 < bestScore1 || (s1 === bestScore1 && s2 < bestScore2)) {
-                    bestScore1 = s1;
-                    bestScore2 = s2;
-                    bestIdx = i;
-                }
-            }
-            if (bestIdx === -1)
+            const fit = bin.rects.insert(item.width, item.height, this.allowRotation);
+            if (fit === null)
                 return false;
-            const target = bin.freeRects[bestIdx];
-            const px = target.x;
-            const py = target.y;
             bin.placements.push({
                 id: originalIndex,
-                position: new this.VectorClass([px, py]),
-                shape: item,
+                position: new this.VectorClass([fit.x, fit.y]),
+                shape: { width: fit.width, height: fit.height, rotated: fit.rotated, item },
             });
-            this.splitAndPrune(bin.freeRects, px, py, item.width, item.height);
             return true;
-        }
-        /**
-         * Score a free rect / item pair. Primary score tie-broken by secondary.
-         * Lower is better.
-         */
-        score(fr, item) {
-            const leftoverW = fr.width - item.width;
-            const leftoverH = fr.height - item.height;
-            switch (this.heuristic) {
-                case 'BSSF':
-                    return [Math.min(leftoverW, leftoverH), Math.max(leftoverW, leftoverH)];
-                case 'BLSF':
-                    return [Math.max(leftoverW, leftoverH), Math.min(leftoverW, leftoverH)];
-                case 'BAF':
-                    return [fr.width * fr.height - item.width * item.height,
-                        Math.min(leftoverW, leftoverH)];
-                case 'BL':
-                    // Minimize the bottom edge of the placement, break ties by x.
-                    return [fr.y + item.height, fr.x];
-            }
-        }
-        /**
-         * Clip every free rect against the placed item. A rect overlapping the
-         * placement is removed and replaced by up to 4 maximal strips (above,
-         * below, left, right) of the original. Afterward, any free rect fully
-         * contained within another is dropped.
-         */
-        splitAndPrune(freeRects, x, y, w, h) {
-            const x2 = x + w;
-            const y2 = y + h;
-            for (let i = freeRects.length - 1; i >= 0; i--) {
-                const fr = freeRects[i];
-                // Disjoint? Leave it alone.
-                if (x >= fr.x + fr.width || x2 <= fr.x ||
-                    y >= fr.y + fr.height || y2 <= fr.y)
-                    continue;
-                freeRects.splice(i, 1);
-                // Strip above the placement (inside fr)
-                if (y > fr.y) {
-                    freeRects.push({ x: fr.x, y: fr.y, width: fr.width, height: y - fr.y });
-                }
-                // Strip below
-                if (y2 < fr.y + fr.height) {
-                    freeRects.push({
-                        x: fr.x, y: y2,
-                        width: fr.width,
-                        height: fr.y + fr.height - y2
-                    });
-                }
-                // Strip left
-                if (x > fr.x) {
-                    freeRects.push({ x: fr.x, y: fr.y, width: x - fr.x, height: fr.height });
-                }
-                // Strip right
-                if (x2 < fr.x + fr.width) {
-                    freeRects.push({
-                        x: x2, y: fr.y,
-                        width: fr.x + fr.width - x2,
-                        height: fr.height
-                    });
-                }
-            }
-            // Prune fully-contained rects. Iterate backwards so splicing is cheap
-            // and doesn't skip elements.
-            for (let i = freeRects.length - 1; i >= 0; i--) {
-                for (let j = 0; j < freeRects.length; j++) {
-                    if (i === j)
-                        continue;
-                    if (this.isContained(freeRects[i], freeRects[j])) {
-                        freeRects.splice(i, 1);
-                        break;
-                    }
-                }
-            }
-        }
-        isContained(a, b) {
-            return a.x >= b.x && a.y >= b.y &&
-                a.x + a.width <= b.x + b.width &&
-                a.y + a.height <= b.y + b.height;
         }
     }
 
     /**
      * Two-dimensional rectangle packer using the MAXRECTS algorithm
-     * (Jylänki, 2010: *A Thousand Ways to Pack the Bin*).
+     * (Jylänki, 2010: *A Thousand Ways to Pack the Bin*). For packing into
+     * several bins, see `BinPacker`, which shares the same core.
      *
-     * Given a bin and a list of rectangles, places as many as possible without
-     * overlap. Typical density on packable inputs is 80–95% depending on input
-     * size variance.
+     * A placement's `position` is the rectangle's min corner (smallest x and y),
+     * in the same coordinate space as `bounds`. Typical density on packable
+     * inputs is 80–95% depending on input size variance.
      *
      * @example
      * ```typescript
@@ -18172,7 +20891,7 @@
         minY;
         allowRotation;
         heuristic;
-        sortInput;
+        sortBy;
         VectorClass;
         bounds;
         constructor(config) {
@@ -18182,7 +20901,8 @@
             }
             const width = max.get(0) - min.get(0);
             const height = max.get(1) - min.get(1);
-            if (width <= 0 || height <= 0) {
+            // `!(x > 0)` also rejects NaN.
+            if (!(width > 0) || !(height > 0)) {
                 throw new Error('bounds.max must exceed bounds.min on both axes');
             }
             if (!Number.isFinite(width) || !Number.isFinite(height)) {
@@ -18194,202 +20914,51 @@
             this.minY = min.get(1);
             this.allowRotation = config.allowRotation ?? false;
             this.heuristic = config.heuristic ?? 'best-short-side';
-            this.sortInput = config.sortInput ?? true;
+            this.sortBy = config.sortBy ??
+                (config.sortInput === false ? 'none' : 'maxSide');
             this.VectorClass = min.constructor;
             this.bounds = config.bounds;
         }
         /**
          * Pack the given items into the bin, producing placements and the list of
          * items that couldn't fit. Does not mutate the input array.
+         *
+         * @throws If any item has non-positive or non-finite dimensions, or if two
+         *   items would get the same placement id (an explicit `id` duplicated, or
+         *   colliding with the input index of an item that has no `id`).
          */
         pack(items) {
-            for (const item of items) {
-                if (!Number.isFinite(item.width) || !Number.isFinite(item.height)) {
-                    throw new Error(`Item has non-finite dimensions: ${JSON.stringify(item)}`);
+            const seen = new Set();
+            items.forEach((item, i) => {
+                validateDimensions(item, `items[${i}]`);
+                const id = item.id ?? i;
+                if (seen.has(id)) {
+                    throw new Error(`items[${i}] has duplicate placement id ${JSON.stringify(id)}; ` +
+                        `ids must be unique, and items without an id use their input index`);
                 }
-                if (item.width <= 0 || item.height <= 0) {
-                    throw new Error(`Item has non-positive dimensions: ${JSON.stringify(item)}`);
-                }
-            }
-            // Tag each item with its original index so we can default id to it
-            // even after sorting.
-            const tagged = items.map((item, originalIndex) => ({ item, originalIndex }));
-            if (this.sortInput) {
-                tagged.sort((a, b) => Math.max(b.item.width, b.item.height) -
-                    Math.max(a.item.width, a.item.height));
-            }
-            const freeRects = [
-                { x: 0, y: 0, width: this.binWidth, height: this.binHeight },
-            ];
+                seen.add(id);
+            });
+            const records = items.map((item, originalIndex) => ({ item, originalIndex }));
+            sortIndexed(records, this.sortBy);
+            const bin = new MaxRectsBin(this.binWidth, this.binHeight, this.heuristic);
             const placements = [];
             const unplaced = [];
-            for (const { item, originalIndex } of tagged) {
-                const fit = this.findBestFit(freeRects, item.width, item.height);
+            for (const { item, originalIndex } of records) {
+                const fit = bin.insert(item.width, item.height, this.allowRotation);
                 if (fit === null) {
                     unplaced.push(item);
                     continue;
                 }
-                const placedWidth = fit.rotated ? item.height : item.width;
-                const placedHeight = fit.rotated ? item.width : item.height;
                 placements.push({
                     id: item.id ?? originalIndex,
-                    position: new this.VectorClass([
-                        this.minX + fit.x,
-                        this.minY + fit.y,
-                    ]),
-                    shape: {
-                        width: placedWidth,
-                        height: placedHeight,
-                        rotated: fit.rotated,
-                    },
+                    position: new this.VectorClass([this.minX + fit.x, this.minY + fit.y]),
+                    shape: { width: fit.width, height: fit.height, rotated: fit.rotated },
                 });
-                this.splitFreeRects(freeRects, fit.x, fit.y, placedWidth, placedHeight);
-                this.pruneNonMaximal(freeRects);
             }
             return {
                 distribution: { elements: placements, bounds: this.bounds },
                 unplaced,
             };
-        }
-        // ─── Fit selection ───────────────────────────────────────────────────────
-        findBestFit(freeRects, width, height) {
-            let bestPrimary = Infinity;
-            let bestSecondary = Infinity;
-            let bestX = 0;
-            let bestY = 0;
-            let bestRotated = false;
-            let found = false;
-            const tryFit = (free, w, h, rotated) => {
-                if (free.width < w || free.height < h)
-                    return;
-                const { primary, secondary } = this.scoreFit(free, w, h);
-                if (primary < bestPrimary ||
-                    (primary === bestPrimary && secondary < bestSecondary)) {
-                    bestPrimary = primary;
-                    bestSecondary = secondary;
-                    bestX = free.x;
-                    bestY = free.y;
-                    bestRotated = rotated;
-                    found = true;
-                }
-            };
-            for (const free of freeRects) {
-                tryFit(free, width, height, false);
-                if (this.allowRotation && width !== height) {
-                    tryFit(free, height, width, true);
-                }
-            }
-            return found ? { x: bestX, y: bestY, rotated: bestRotated } : null;
-        }
-        scoreFit(free, width, height) {
-            const leftoverX = free.width - width;
-            const leftoverY = free.height - height;
-            const shortSide = Math.min(leftoverX, leftoverY);
-            const longSide = Math.max(leftoverX, leftoverY);
-            switch (this.heuristic) {
-                case 'best-short-side':
-                    return { primary: shortSide, secondary: longSide };
-                case 'best-long-side':
-                    return { primary: longSide, secondary: shortSide };
-                case 'best-area':
-                    return {
-                        primary: free.width * free.height - width * height,
-                        secondary: shortSide,
-                    };
-                case 'bottom-left':
-                    // Prefer lowest top edge (free.y + height), then leftmost.
-                    return { primary: free.y + height, secondary: free.x };
-            }
-        }
-        // ─── Free-rect bookkeeping ───────────────────────────────────────────────
-        /**
-         * Replace every free rect intersecting the placed rect with up to four
-         * sub-rects covering the portions of the original that remain free.
-         * Non-intersecting free rects are preserved unchanged.
-         */
-        splitFreeRects(freeRects, px, py, pw, ph) {
-            const pRight = px + pw;
-            const pTop = py + ph;
-            // Walk backwards so we can splice in place.
-            for (let i = freeRects.length - 1; i >= 0; i--) {
-                const free = freeRects[i];
-                const fRight = free.x + free.width;
-                const fTop = free.y + free.height;
-                // No overlap: leave free rect in place.
-                if (px >= fRight || pRight <= free.x || py >= fTop || pTop <= free.y) {
-                    continue;
-                }
-                // Overlap: remove this free rect and push up to four replacements.
-                freeRects.splice(i, 1);
-                if (px > free.x) {
-                    freeRects.push({
-                        x: free.x,
-                        y: free.y,
-                        width: px - free.x,
-                        height: free.height,
-                    });
-                }
-                if (pRight < fRight) {
-                    freeRects.push({
-                        x: pRight,
-                        y: free.y,
-                        width: fRight - pRight,
-                        height: free.height,
-                    });
-                }
-                if (py > free.y) {
-                    freeRects.push({
-                        x: free.x,
-                        y: free.y,
-                        width: free.width,
-                        height: py - free.y,
-                    });
-                }
-                if (pTop < fTop) {
-                    freeRects.push({
-                        x: free.x,
-                        y: pTop,
-                        width: free.width,
-                        height: fTop - pTop,
-                    });
-                }
-            }
-        }
-        /**
-         * Remove any free rect that is contained in another. Duplicates collapse
-         * to a single survivor. Skipping already-redundant rects when testing
-         * containment is what makes duplicate handling work correctly — without
-         * it, two identical rects would each mark the other as redundant and both
-         * would be dropped.
-         */
-        pruneNonMaximal(freeRects) {
-            const redundant = new Array(freeRects.length).fill(false);
-            for (let i = 0; i < freeRects.length; i++) {
-                if (redundant[i])
-                    continue;
-                for (let j = 0; j < freeRects.length; j++) {
-                    if (i === j || redundant[j])
-                        continue;
-                    if (this.contains(freeRects[j], freeRects[i])) {
-                        redundant[i] = true;
-                        break;
-                    }
-                }
-            }
-            // Filter in place: compact survivors, then truncate.
-            let write = 0;
-            for (let read = 0; read < freeRects.length; read++) {
-                if (!redundant[read]) {
-                    freeRects[write++] = freeRects[read];
-                }
-            }
-            freeRects.length = write;
-        }
-        contains(outer, inner) {
-            return (outer.x <= inner.x &&
-                outer.y <= inner.y &&
-                outer.x + outer.width >= inner.x + inner.width &&
-                outer.y + outer.height >= inner.y + inner.height);
         }
     }
 
@@ -18404,7 +20973,9 @@
      * rectangle pick the candidate position minimizing y, with x as tiebreaker.
      *
      * Coordinates: (0, 0) is the bottom-left of the strip; x grows right, y grows
-     * upward. A placement's `position` is the rectangle's bottom-left corner.
+     * upward. A placement's `position` is the rectangle's bottom-left corner,
+     * i.e. its min corner, the same convention as `RectanglePacker` and
+     * `BinPacker`.
      *
      * The returned `SpatialDistribution.bounds.max.y` is the total height of the
      * packing. Placement IDs are the indices of rectangles in the original input
@@ -18597,7 +21168,7 @@
         }
     }
 
-    var index$6 = /*#__PURE__*/Object.freeze({
+    var index$9 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinPacker: BinPacker,
         CirclePacker: CirclePacker,
@@ -18606,11 +21177,24 @@
     });
 
     /**
+     * Probability, per attempt, of drawing a candidate from the wide annulus
+     * [r·s, 2·r·M] instead of the parent-local annulus [r·s, 2·r·s] (s = parent's
+     * density scale, M = maxDensityMultiplier). The local annulus gives Bridson's
+     * dense fill; the occasional wide draw lets the frontier cross into regions
+     * whose required spacing exceeds 2·r·s, which the local annulus can never reach.
+     * Unused when there is no density function (M = 1).
+     */
+    const WIDE_ANNULUS_PROBABILITY = 0.1;
+    /**
      * Poisson-disk sampling in D dimensions via Bridson's algorithm (2007).
      *
      * Produces a set of points inside `bounds` such that no two points are closer
-     * than `minDistance`, with points distributed as densely as that constraint
-     * allows. Runs in O(n) where n is the number of samples produced.
+     * than `minDistance` (scaled by the density function, if any), with points
+     * distributed as densely as that constraint allows.
+     *
+     * Cost: O(n) samples × O((2·⌈M·√D⌉ + 1)^D) cells checked per candidate, plus
+     * a grid of O(volume / (minDistance/√D)^D) cells. Linear in n for fixed D and
+     * M, but exponential in D — intended for low dimensions (2–4).
      *
      * @example
      * ```typescript
@@ -18620,13 +21204,13 @@
      *     minDistance: 5,
      * });
      * const distribution = sampler.generate();
-     * // distribution.elements: Placement<2, void>[] — roughly 400 points
+     * // distribution.elements: Placement<2, void>[] — roughly 250–300 points
      * ```
      */
     class PoissonDiskSampler {
         bounds;
         minDistance;
-        outerAnnulusRadius;
+        maxMultiplier;
         maxAttempts;
         rng;
         densityFn;
@@ -18654,38 +21238,38 @@
                     throw new Error(`bounds.max[${i}] (${config.bounds.max.get(i)}) must exceed bounds.min[${i}] (${config.bounds.min.get(i)})`);
                 }
             }
-            if (config.densityFunction && (config.maxDensityMultiplier === undefined || config.maxDensityMultiplier < 1)) {
-                throw new Error('When densityFunction is provided, maxDensityMultiplier must be set to a value ≥ 1');
+            if (config.densityFunction &&
+                (config.maxDensityMultiplier === undefined ||
+                    !Number.isFinite(config.maxDensityMultiplier) ||
+                    config.maxDensityMultiplier < 1)) {
+                throw new Error('When densityFunction is provided, maxDensityMultiplier must be a finite value ≥ 1');
             }
             this.bounds = config.bounds;
             this.minDistance = config.minDistance;
             this.maxAttempts = config.maxAttempts ?? 30;
             this.densityFn = config.densityFunction;
+            // Without a density function the multiplier is identically 1, whatever
+            // maxDensityMultiplier says.
+            this.maxMultiplier = config.densityFunction ? config.maxDensityMultiplier : 1;
             this.initialPoints = config.initialPoints ?? [];
             this.dimension = dim;
             this.VectorClass = config.bounds.min.constructor;
             const rngCore = config.rng;
             this.rng = rngCore ? () => rngCore.random() : Math.random;
             // Cell size r/√D guarantees at most one sample per cell (a cell's
-            // diagonal equals r, so any two points in the same cell are within r).
+            // diagonal equals r, so any two points in the same half-open cell are
+            // strictly closer than r).
             this.cellSize = this.minDistance / Math.sqrt(this.dimension);
-            // Neighborhood radius in cells. Uniform case: ±2 suffices. With
-            // density modulation, the required distance can reach
-            // minDistance * maxMultiplier, which spans ceil(maxMultiplier * √D)
-            // cells; we add 1 for safety against floor() boundary effects.
-            const maxMultiplier = config.maxDensityMultiplier ?? 1;
-            this.neighborhoodRadius = Math.max(2, Math.ceil(maxMultiplier * Math.sqrt(this.dimension)) + 1);
-            // Candidates are drawn from [minDistance, 2·minDistance·maxMultiplier].
-            // In sparse regions the required pairwise distance can exceed 2·minDistance,
-            // so the outer radius must scale with maxMultiplier for the algorithm to
-            // ever seed those regions from adjacent denser ones. In the uniform case
-            // (maxMultiplier = 1) this collapses to Bridson's original [r, 2r].
-            this.outerAnnulusRadius = 2 * this.minDistance * maxMultiplier;
+            // Neighborhood radius in cells. A point k cells away along some axis is
+            // at least (k−1)·cellSize away, so scanning ±R cells catches every
+            // point within R·cellSize. The largest required distance is
+            // minDistance·M = M·√D·cellSize, hence R = ⌈M·√D⌉ (2 in uniform 2D/3D).
+            this.neighborhoodRadius = Math.max(1, Math.ceil(this.maxMultiplier * Math.sqrt(this.dimension)));
             this.gridSize = new Array(this.dimension);
             let total = 1;
             for (let i = 0; i < this.dimension; i++) {
                 const extent = config.bounds.max.get(i) - config.bounds.min.get(i);
-                this.gridSize[i] = Math.ceil(extent / this.cellSize);
+                this.gridSize[i] = Math.max(1, Math.ceil(extent / this.cellSize));
                 total *= this.gridSize[i];
             }
             this.totalCells = total;
@@ -18706,11 +21290,13 @@
          */
         generate(maxCount = Infinity) {
             const elements = [];
+            const scales = []; // density scale per element, computed once
             const grid = new Int32Array(this.totalCells).fill(-1);
             const active = [];
-            const addPoint = (p) => {
+            const addPoint = (p, scale) => {
                 const idx = elements.length;
                 elements.push({ id: idx, position: p, shape: undefined });
+                scales.push(scale);
                 grid[this.cellIndex(p)] = idx;
                 active.push(idx);
             };
@@ -18718,23 +21304,36 @@
             for (const p of this.initialPoints) {
                 if (elements.length >= maxCount)
                     break;
-                if (this.inBounds(p) && this.isValidCandidate(p, elements, grid)) {
-                    addPoint(p);
-                }
+                if (!this.inBounds(p))
+                    continue;
+                const s = this.scaleAt(p);
+                if (this.isValidCandidate(p, s, elements, scales, grid))
+                    addPoint(p, s);
             }
             if (elements.length === 0 && maxCount > 0) {
-                addPoint(this.randomPointInBounds());
+                const p = this.randomPointInBounds();
+                addPoint(p, this.scaleAt(p));
             }
             // Main loop: grow from active frontier until every active sample has
             // been given `maxAttempts` chances to spawn a neighbor.
             while (active.length > 0 && elements.length < maxCount) {
                 const activeSlot = Math.floor(this.rng() * active.length);
-                const parent = elements[active[activeSlot]].position;
+                const parentIdx = active[activeSlot];
+                const parent = elements[parentIdx].position;
+                const parentScale = scales[parentIdx];
+                const inner = this.minDistance * parentScale;
+                const localOuter = 2 * inner;
+                const wideOuter = 2 * this.minDistance * this.maxMultiplier;
+                const canWiden = wideOuter > localOuter;
                 let found = false;
                 for (let attempt = 0; attempt < this.maxAttempts; attempt++) {
-                    const candidate = this.sampleAnnulus(parent);
-                    if (this.inBounds(candidate) && this.isValidCandidate(candidate, elements, grid)) {
-                        addPoint(candidate);
+                    const outer = canWiden && this.rng() < WIDE_ANNULUS_PROBABILITY ? wideOuter : localOuter;
+                    const candidate = this.sampleAnnulus(parent, inner, outer);
+                    if (!this.inBounds(candidate))
+                        continue;
+                    const s = this.scaleAt(candidate);
+                    if (this.isValidCandidate(candidate, s, elements, scales, grid)) {
+                        addPoint(candidate, s);
                         found = true;
                         break;
                     }
@@ -18748,18 +21347,37 @@
             return { elements, bounds: this.bounds };
         }
         // ─── Geometry helpers ────────────────────────────────────────────────────
+        /** Density scale at p, clamped to [1, M]. NaN maps to M (the safe side). */
+        scaleAt(p) {
+            if (!this.densityFn)
+                return 1;
+            const f = this.densityFn(p);
+            if (Number.isNaN(f))
+                return this.maxMultiplier;
+            return Math.min(this.maxMultiplier, Math.max(1, f));
+        }
+        /**
+         * Grid coordinate along axis i, clamped into [0, gridSize[i]). Clamping
+         * matters: for p just below bounds.max, floating-point rounding in
+         * (p − min) / cellSize can yield exactly gridSize[i], which would otherwise
+         * alias the point into a cell of the next row (or past the grid's end).
+         */
+        cellCoord(v, i) {
+            const c = Math.floor((v - this.bounds.min.get(i)) / this.cellSize);
+            return c < 0 ? 0 : c >= this.gridSize[i] ? this.gridSize[i] - 1 : c;
+        }
         cellIndex(p) {
             let idx = 0;
             for (let i = 0; i < this.dimension; i++) {
-                const c = Math.floor((p.get(i) - this.bounds.min.get(i)) / this.cellSize);
-                idx += c * this.gridStrides[i];
+                idx += this.cellCoord(p.get(i), i) * this.gridStrides[i];
             }
             return idx;
         }
         inBounds(p) {
             for (let i = 0; i < this.dimension; i++) {
                 const v = p.get(i);
-                if (v < this.bounds.min.get(i) || v >= this.bounds.max.get(i))
+                // Written so that NaN coordinates are rejected too.
+                if (!(v >= this.bounds.min.get(i) && v < this.bounds.max.get(i)))
                     return false;
             }
             return true;
@@ -18769,17 +21387,19 @@
             for (let i = 0; i < this.dimension; i++) {
                 const lo = this.bounds.min.get(i);
                 const hi = this.bounds.max.get(i);
-                coords[i] = lo + this.rng() * (hi - lo);
+                const v = lo + this.rng() * (hi - lo);
+                // lo + u·(hi − lo) can round up to hi; keep the half-open contract.
+                coords[i] = v < hi ? v : lo;
             }
             return new this.VectorClass(coords);
         }
         /**
-         * Uniformly sample a point from the spherical annulus of radii [r, 2r]
-         * around `center`, where r = minDistance. Uniform in position space (not
-         * in (radius, angle) space) so that the density of candidates doesn't
-         * skew toward the inner boundary in higher dimensions.
+         * Uniformly sample a point from the spherical annulus of radii
+         * [rMin, rMax] around `center`. Uniform in position space (not in
+         * (radius, angle) space) so that candidates don't skew toward the inner
+         * boundary in higher dimensions.
          */
-        sampleAnnulus(center) {
+        sampleAnnulus(center, rMin, rMax) {
             // Direction: uniform on the unit (D-1)-sphere via normalized Gaussians.
             const coords = new Float64Array(this.dimension);
             let lengthSq = 0;
@@ -18790,9 +21410,9 @@
             const len = Math.sqrt(lengthSq) || 1;
             // Radius: CDF ∝ r^D, so r = (rMin^D + u(rMax^D − rMin^D))^(1/D).
             const u = this.rng();
-            const rD = Math.pow(this.minDistance, this.dimension);
-            const rMaxD = Math.pow(this.outerAnnulusRadius, this.dimension);
-            const radius = Math.pow(rD + u * (rMaxD - rD), 1 / this.dimension);
+            const rMinD = Math.pow(rMin, this.dimension);
+            const rMaxD = Math.pow(rMax, this.dimension);
+            const radius = Math.pow(rMinD + u * (rMaxD - rMinD), 1 / this.dimension);
             const scale = radius / len;
             for (let i = 0; i < this.dimension; i++) {
                 coords[i] = center.get(i) + coords[i] * scale;
@@ -18811,15 +21431,15 @@
         }
         /**
          * Reject a candidate if any existing sample lies within the required
-         * distance. Only checks cells within ±2 of the candidate's cell in each
-         * axis — farther cells are provably out of range given cellSize = r/√D.
+         * distance minDistance · max(scale(candidate), scale(existing)). Scans the
+         * ±neighborhoodRadius cells around the candidate in each axis — farther
+         * cells are provably beyond minDistance · M.
          */
-        isValidCandidate(candidate, elements, grid) {
+        isValidCandidate(candidate, candidateScale, elements, scales, grid) {
             const candidateCell = this.scratchCell;
             for (let i = 0; i < this.dimension; i++) {
-                candidateCell[i] = Math.floor((candidate.get(i) - this.bounds.min.get(i)) / this.cellSize);
+                candidateCell[i] = this.cellCoord(candidate.get(i), i);
             }
-            const localScale = this.densityFn ? Math.max(1, this.densityFn(candidate)) : 1;
             const offsets = this.scratchOffsets;
             const R = this.neighborhoodRadius;
             for (let i = 0; i < this.dimension; i++)
@@ -18839,13 +21459,9 @@
                 if (inGrid) {
                     const existingIdx = grid[cellIdx];
                     if (existingIdx !== -1) {
-                        const existing = elements[existingIdx].position;
-                        const existingScale = this.densityFn
-                            ? Math.max(1, this.densityFn(existing))
-                            : 1;
                         // Symmetric constraint: use the larger of the two local radii.
-                        const required = this.minDistance * Math.max(localScale, existingScale);
-                        if (this.distanceSquared(candidate, existing) < required * required) {
+                        const required = this.minDistance * Math.max(candidateScale, scales[existingIdx]);
+                        if (this.distanceSquared(candidate, elements[existingIdx].position) < required * required) {
                             return false;
                         }
                     }
@@ -18874,16 +21490,17 @@
         }
     }
 
-    var index$5 = /*#__PURE__*/Object.freeze({
+    var index$8 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        PoissonDiskSampler: PoissonDiskSampler
+        PoissonDiskSampler: PoissonDiskSampler,
+        assignMeanBalanced: assignMeanBalanced
     });
 
-    var index$4 = /*#__PURE__*/Object.freeze({
+    var index$7 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        noise: index$7,
-        packing: index$6,
-        sampling: index$5
+        noise: index$a,
+        packing: index$9,
+        sampling: index$8
     });
 
     class AbstractTilingAlgorithm {
@@ -18960,8 +21577,8 @@
      * by pairing each triangle with its mirror partner along the shared hypotenuse,
      * which always reconstitutes a unit square.
      */
-    const Vec2 = Vector.forDimension(2);
-    const v2$1 = (x, y) => new Vec2([x, y]);
+    const Vec2$3 = Vector.forDimension(2);
+    const v2$1 = (x, y) => new Vec2$3([x, y]);
     const SQRT2 = Math.sqrt(2);
     const DELTA = 1 + SQRT2; // silver ratio (linear inflation factor)
     const INV_DELTA = 1 / DELTA; // = √2 - 1
@@ -19416,7 +22033,7 @@
     /* ------------------------------------------------------------------ *
      * Winding helpers
      * ------------------------------------------------------------------ */
-    function signedArea(verts) {
+    function signedArea$1(verts) {
         let s = 0;
         for (let i = 0; i < verts.length; i++) {
             const a = verts[i];
@@ -19426,7 +22043,7 @@
         return s / 2;
     }
     function ensureTriangleCCW(t) {
-        if (signedArea(t.vertices) < 0) {
+        if (signedArea$1(t.vertices) < 0) {
             // Reverse v[1] and v[2] only; vertex 0 stays the right-angle anchor,
             // and reversing those two flips chirality.
             const tmp = t.vertices[1];
@@ -19438,7 +22055,7 @@
         }
     }
     function ensureRhombCCW(t) {
-        if (signedArea(t.vertices) < 0) {
+        if (signedArea$1(t.vertices) < 0) {
             // Reverse winding while preserving "vertex 0 is acute". Reversing
             // [V0,V1,V2,V3] gives [V3,V2,V1,V0]; rotate by 1 to get [V0,V3,V2,V1].
             const v = t.vertices;
@@ -19597,21 +22214,28 @@
      *
      * Uses the standard Robinson half-rhomb (triangle) deflation. Each tile is a
      * triangle of one of two types:
-     *   - "thick" : the acute golden gnomon (36°-72°-72°). Half of a thick rhomb.
-     *   - "thin"  : the obtuse golden gnomon (36°-36°-108°). Half of a thin rhomb.
+     *   - "thin"  : the acute golden triangle (36°-72°-72°). Two of them, mirrored
+     *               and joined along their SHORT base, form the thin rhomb
+     *               (36°/144°).
+     *   - "thick" : the obtuse golden gnomon (108°-36°-36°). Two of them, mirrored
+     *               and joined along their LONG base, form the thick rhomb
+     *               (72°/108°).
      *
-     * Two mirror-image triangles of the same type meet along their long edges to
-     * form a complete rhomb. Storing tiles as half-rhombs (triangles) is the
-     * canonical representation used by virtually every working Penrose
-     * implementation, because the deflation rules cleanly subdivide triangles but
-     * not whole rhombs.
+     * In both cases the rhomb's sides are the triangles' legs and the shared base
+     * is one of the rhomb's diagonals (the short one for thin, the long one for
+     * thick). Storing tiles as half-rhombs is the canonical representation,
+     * because the deflation rules subdivide triangles cleanly but not whole
+     * rhombs.
      *
      * Vertex convention (matches the standard Preshing reference algorithm):
-     *   thick: vertices [A, B, C] with A the 36° apex, |AB| = |AC| = phi*|BC|
-     *   thin : vertices [A, B, C] with B the 108° apex, |AB| = |BC|, |AC| longest
+     * for BOTH types the triangle is [A, B, C] with A the apex, |AB| = |AC| (the
+     * legs) and BC the base.
+     *   thin : apex angle 36°,  |BC| = |AB| / phi
+     *   thick: apex angle 108°, |BC| = |AB| * phi
      *
-     * The substitution rule subdivides each triangle by the inverse golden ratio,
-     * producing 2 children for thick tiles and 3 children for thin tiles.
+     * Each deflation step produces 2 children for a thin triangle and 3 for a
+     * thick one, all scaled by 1/phi. In the limit, thick tiles outnumber thin
+     * tiles by phi : 1.
      *
      * @module PenroseTiling
      */
@@ -19620,8 +22244,8 @@
     /**
      * A single Penrose half-rhomb (Robinson triangle).
      *
-     * vertices.length === 3.
-     * tileType is "thick" (acute, 36-72-72) or "thin" (obtuse, 36-36-108).
+     * vertices.length === 3, vertices[0] is the apex.
+     * tileType is "thin" (acute, 36-72-72) or "thick" (obtuse, 108-36-36).
      */
     class PenroseTile {
         vertices;
@@ -19631,13 +22255,16 @@
             if (vertices.length !== 3) {
                 throw new Error(`PenroseTile expects 3 vertices, got ${vertices.length}`);
             }
+            if (tileType !== 'thin' && tileType !== 'thick') {
+                throw new Error(`Unknown Penrose tile type: ${tileType}`);
+            }
             this.vertices = vertices;
             this.tileType = tileType;
             this.metadata = metadata;
         }
         transform(matrix) {
             const newVertices = this.vertices.map(v => matrix.transform(v));
-            return new PenroseTile(newVertices, this.tileType, this.metadata);
+            return new PenroseTile(newVertices, this.tileType, this.metadata ? { ...this.metadata } : undefined);
         }
         clone() {
             return new PenroseTile(this.vertices.map(v => v.clone()), this.tileType, this.metadata ? { ...this.metadata } : undefined);
@@ -19645,6 +22272,10 @@
     }
     /**
      * Edge-length matching rule for Penrose half-rhomb tiles.
+     *
+     * Edge `i` of a tile runs from vertices[i] to vertices[(i + 1) % 3]. The
+     * interface passes a single edge index; pass `edge2` to compare edge `edge` of
+     * tile1 with a different edge of tile2 (it defaults to the same index).
      *
      * Note: full Penrose matching rules require oriented edge labels (the classic
      * arrow / colored-arc decorations) to enforce aperiodicity. Edge-length
@@ -19658,24 +22289,26 @@
         constructor(space = new EuclideanSpace()) {
             this.space = space;
         }
-        canMatch(tile1, tile2, edge) {
+        canMatch(tile1, tile2, edge, edge2 = edge) {
             const e1 = this.getEdge(tile1, edge);
-            const e2 = this.getEdge(tile2, edge);
+            const e2 = this.getEdge(tile2, edge2);
             const length1 = this.space.distance(e1.start, e1.end);
             const length2 = this.space.distance(e2.start, e2.end);
-            return Math.abs(length1 - length2) < PenroseMatchingRule.EPSILON;
+            return Math.abs(length1 - length2) < PenroseMatchingRule.EPSILON * Math.max(1, length1);
         }
-        getMatchingTransform(tile1, tile2, edge) {
+        /**
+         * Rigid motion that places tile2 against tile1 so that edge `edge2` of
+         * tile2 lies on edge `edge` of tile1, running the opposite way (which puts
+         * tile2 on the other side of the shared edge).
+         */
+        getMatchingTransform(tile1, tile2, edge, edge2 = edge) {
             const e1 = this.getEdge(tile1, edge);
-            const e2 = this.getEdge(tile2, edge);
-            // Place tile2 on the opposite side of the shared edge: e2.start should
-            // map to e1.end and e2.end to e1.start (i.e. reverse the direction).
+            const e2 = this.getEdge(tile2, edge2);
             const angle1 = Math.atan2(e1.end.get(1) - e1.start.get(1), e1.end.get(0) - e1.start.get(0));
             const angle2 = Math.atan2(e2.end.get(1) - e2.start.get(1), e2.end.get(0) - e2.start.get(0));
             const rotationAngle = angle1 + Math.PI - angle2;
             // Rotate about the origin, then translate so that e2.start lands on
-            // e1.end. Closed form for an affine rot+translate that maps point p
-            // to target q while rotating by theta is: T = q - R(theta) * p.
+            // e1.end: T = q - R(theta) * p.
             const cos = Math.cos(rotationAngle);
             const sin = Math.sin(rotationAngle);
             const sx = e2.start.get(0);
@@ -19687,11 +22320,13 @@
         }
         getEdge(tile, edge) {
             const v = tile.vertices;
-            return { start: v[edge % v.length], end: v[(edge + 1) % v.length] };
+            const n = v.length;
+            const i = ((edge % n) + n) % n;
+            return { start: v[i], end: v[(i + 1) % n] };
         }
     }
     /**
-     * 2D affine transform (rotation + translation), stored as a 3x3 row-major
+     * 2D rigid transform (rotation + translation), stored as a 3x3 row-major
      * homogeneous matrix.
      */
     class PenroseTransform {
@@ -19732,7 +22367,7 @@
             return new PenroseTransform(new Vector2([result[2], result[5]]), Math.atan2(result[3], result[0]));
         }
         inverse() {
-            // For a pure rotation+translation R*t, the inverse is R^T applied to -t.
+            // For x -> R x + t, the inverse is x -> R^T x - R^T t.
             const cos = this.elements[0];
             const sin = this.elements[3];
             const tx = this.elements[2];
@@ -19745,55 +22380,59 @@
         }
     }
     /**
-     * Standard Robinson half-rhomb deflation rules.
+     * Standard Robinson half-rhomb deflation rules (A is always the apex).
      *
-     * thick (acute, 36-72-72) with vertices [A, B, C], A is the 36° apex:
+     * thin (acute, 36° apex) [A, B, C]:
      *   P = A + (B - A) / phi
-     *   -> [thick: (C, P, B), thin: (P, C, A)]
+     *   -> [thin: (C, P, B), thick: (P, C, A)]
      *
-     * thin (obtuse, 36-36-108) with vertices [A, B, C], B is the 108° apex:
+     * thick (obtuse, 108° apex) [A, B, C]:
      *   Q = B + (A - B) / phi
      *   R = B + (C - B) / phi
-     *   -> [thin: (R, C, A), thin: (Q, R, B), thick: (R, Q, A)]
+     *   -> [thick: (R, C, A), thick: (Q, R, B), thin: (R, Q, A)]
      *
      * Each application scales linear dimensions by 1/phi.
      */
     class PenroseSubstitutionRule {
         substitute(tile) {
-            if (tile.tileType === 'thick')
-                return this.substituteThick(tile);
             if (tile.tileType === 'thin')
                 return this.substituteThin(tile);
+            if (tile.tileType === 'thick')
+                return this.substituteThick(tile);
             throw new Error(`Unknown tile type: ${tile.tileType}`);
         }
-        /** Linear inflation factor. Deflation scales by 1/phi. */
+        /** Linear inflation factor. Deflation scales tiles by 1/phi. */
         getScaleFactor() {
             return PHI;
         }
-        substituteThick(tile) {
-            const [A, B, C] = tile.vertices;
-            // P = A + (B - A) / phi
-            const P = A.add(B.subtract(A).scale(INV_PHI));
-            return [
-                new PenroseTile([C.clone(), P.clone(), B.clone()], 'thick'),
-                new PenroseTile([P.clone(), C.clone(), A.clone()], 'thin'),
-            ];
-        }
         substituteThin(tile) {
             const [A, B, C] = tile.vertices;
-            // Q = B + (A - B) / phi ; R = B + (C - B) / phi
+            const P = A.add(B.subtract(A).scale(INV_PHI));
+            return [
+                new PenroseTile([C.clone(), P.clone(), B.clone()], 'thin'),
+                new PenroseTile([P.clone(), C.clone(), A.clone()], 'thick'),
+            ];
+        }
+        substituteThick(tile) {
+            const [A, B, C] = tile.vertices;
             const Q = B.add(A.subtract(B).scale(INV_PHI));
             const R = B.add(C.subtract(B).scale(INV_PHI));
             return [
-                new PenroseTile([R.clone(), C.clone(), A.clone()], 'thin'),
-                new PenroseTile([Q.clone(), R.clone(), B.clone()], 'thin'),
-                new PenroseTile([R.clone(), Q.clone(), A.clone()], 'thick'),
+                new PenroseTile([R.clone(), C.clone(), A.clone()], 'thick'),
+                new PenroseTile([Q.clone(), R.clone(), B.clone()], 'thick'),
+                new PenroseTile([R.clone(), Q.clone(), A.clone()], 'thin'),
             ];
         }
     }
     /**
      * Generates a Penrose P3 tiling by repeated deflation of an initial "sun"
-     * wheel of 10 thick half-rhombs arranged around the origin.
+     * wheel of 10 thin half-rhombs (acute triangles) around the centre of the
+     * configured bounds. The wheel is sized so that it covers the whole
+     * [0, width] x [0, height] rectangle, so `optimizeTiling()` crops it to a
+     * fully tiled rectangle.
+     *
+     * Deflation never changes the region covered, so the boundary is computed
+     * once and carried forward rather than recomputed every generation.
      */
     class PenroseTilingAlgorithm extends AbstractTilingAlgorithm {
         substitutionRule;
@@ -19802,55 +22441,64 @@
             this.substitutionRule = new PenroseSubstitutionRule();
         }
         /**
-         * Builds the standard 10-triangle wheel around the origin. Every other
-         * triangle is mirrored so that adjacent triangles meet along matching
-         * edges (forming complete thick rhombs).
+         * Builds the standard 10-triangle wheel. Every other triangle is mirrored
+         * so that, after deflation, neighbouring triangles meet along matching
+         * edges and pair up into complete rhombs.
          *
          * @param _prototypes unused — initial pattern is fixed
          */
         initialize(_prototypes = []) {
             const Vector2 = Vector.forDimension(2);
+            const { width, height } = this.config.bounds;
+            if (!(width > 0) || !(height > 0)) {
+                throw new Error('Penrose tiling bounds must have positive width and height');
+            }
+            const cx = width / 2;
+            const cy = height / 2;
+            // The decagon's inner radius is radius * cos(18°); make it reach the
+            // rectangle's corners so the whole rectangle is tiled.
+            const radius = Math.hypot(width, height) / 2 / Math.cos(Math.PI / 10);
+            const center = new Vector2([cx, cy]);
             const initialTiles = new Map();
-            const radius = this.config.bounds.width / 4;
-            const center = new Vector2([0, 0]);
+            const rim = [];
             for (let i = 0; i < 10; i++) {
                 // Two adjacent rim points 36° apart.
                 const angle1 = ((2 * i - 1) * Math.PI) / 10;
                 const angle2 = ((2 * i + 1) * Math.PI) / 10;
-                let B = new Vector2([radius * Math.cos(angle1), radius * Math.sin(angle1)]);
-                let C = new Vector2([radius * Math.cos(angle2), radius * Math.sin(angle2)]);
-                // Mirror every other triangle so adjacent pairs form complete rhombs.
+                let B = new Vector2([cx + radius * Math.cos(angle1), cy + radius * Math.sin(angle1)]);
+                let C = new Vector2([cx + radius * Math.cos(angle2), cy + radius * Math.sin(angle2)]);
+                rim.push(B.clone());
                 if (i % 2 === 0) {
                     const tmp = B;
                     B = C;
                     C = tmp;
                 }
                 // A is the 36° apex at the centre.
-                const tile = new PenroseTile([center.clone(), B, C], 'thick');
-                initialTiles.set(`initial_${i}`, tile);
+                initialTiles.set(`initial_${i}`, new PenroseTile([center.clone(), B, C], 'thin'));
             }
             this.state = {
                 tiles: initialTiles,
-                boundary: this.calculateBoundary(Array.from(initialTiles.values())),
+                boundary: rim, // the decagon, already in counter-clockwise order
                 generation: 0,
-                metadata: {}
+                metadata: { scaleFactor: 1 }
             };
         }
         generateNextIteration() {
             const newTiles = new Map();
-            let tileCount = 0;
             for (const [id, tile] of this.state.tiles) {
-                const substituted = this.substitutionRule.substitute(tile);
-                for (const newTile of substituted) {
-                    newTiles.set(`${id}_${tileCount++}`, newTile);
-                }
+                const children = this.substitutionRule.substitute(tile);
+                children.forEach((child, i) => newTiles.set(`${id}_${i}`, child));
             }
+            const generation = this.state.generation + 1;
             this.state = {
                 tiles: newTiles,
-                boundary: this.calculateBoundary(Array.from(newTiles.values())),
-                generation: this.state.generation + 1,
+                // Deflation subdivides tiles in place, so the covered region (and
+                // therefore its boundary) is unchanged.
+                boundary: this.state.boundary,
+                generation,
                 metadata: {
-                    scaleFactor: Math.pow(this.substitutionRule.getScaleFactor(), this.state.generation + 1)
+                    // How many times smaller each tile is than at generation 0.
+                    scaleFactor: Math.pow(this.substitutionRule.getScaleFactor(), generation)
                 }
             };
             return this.state;
@@ -19858,116 +22506,2259 @@
         createInitialState() {
             return { tiles: new Map(), boundary: [], generation: 0, metadata: {} };
         }
-        /* ----- boundary / convex hull helpers ----- */
-        calculateBoundary(tiles) {
-            const vertices = tiles.flatMap(t => t.vertices);
-            const unique = this.removeDuplicateVertices(vertices);
-            return this.computeConvexHull(unique);
-        }
-        computeConvexHull(points) {
-            if (points.length <= 3)
-                return points.slice();
-            let anchor = points[0];
-            for (const p of points) {
-                if (p.get(1) < anchor.get(1) ||
-                    (p.get(1) === anchor.get(1) && p.get(0) < anchor.get(0))) {
-                    anchor = p;
-                }
-            }
-            const sorted = points
-                .filter(p => p !== anchor)
-                .sort((a, b) => {
-                const angleA = Math.atan2(a.get(1) - anchor.get(1), a.get(0) - anchor.get(0));
-                const angleB = Math.atan2(b.get(1) - anchor.get(1), b.get(0) - anchor.get(0));
-                if (angleA === angleB) {
-                    return this.squaredDistance(anchor, a) - this.squaredDistance(anchor, b);
-                }
-                return angleA - angleB;
-            });
-            const hull = [anchor];
-            if (sorted.length === 0)
-                return hull;
-            hull.push(sorted[0]);
-            if (sorted.length === 1)
-                return hull;
-            hull.push(sorted[1]);
-            for (let i = 2; i < sorted.length; i++) {
-                while (hull.length >= 2 &&
-                    !this.isCounterClockwise(hull[hull.length - 2], hull[hull.length - 1], sorted[i])) {
-                    hull.pop();
-                }
-                hull.push(sorted[i]);
-            }
-            return hull;
-        }
-        squaredDistance(a, b) {
-            const dx = b.get(0) - a.get(0);
-            const dy = b.get(1) - a.get(1);
-            return dx * dx + dy * dy;
-        }
-        isCounterClockwise(p1, p2, p3) {
-            const cross = (p2.get(0) - p1.get(0)) * (p3.get(1) - p1.get(1)) -
-                (p2.get(1) - p1.get(1)) * (p3.get(0) - p1.get(0));
-            return cross > 0;
-        }
-        removeDuplicateVertices(vertices) {
-            const EPSILON = 1e-10;
-            const unique = [];
-            for (const v of vertices) {
-                let dup = false;
-                for (const u of unique) {
-                    if (Math.abs(v.get(0) - u.get(0)) < EPSILON &&
-                        Math.abs(v.get(1) - u.get(1)) < EPSILON) {
-                        dup = true;
-                        break;
-                    }
-                }
-                if (!dup)
-                    unique.push(v);
-            }
-            return unique;
-        }
-        getBoundingBox(points) {
-            if (points.length === 0)
-                return { minX: 0, maxX: 0, minY: 0, maxY: 0 };
-            let minX = points[0].get(0), maxX = minX;
-            let minY = points[0].get(1), maxY = minY;
-            for (const p of points) {
-                const x = p.get(0), y = p.get(1);
-                if (x < minX)
-                    minX = x;
-                if (x > maxX)
-                    maxX = x;
-                if (y < minY)
-                    minY = y;
-                if (y > maxY)
-                    maxY = y;
-            }
-            return { minX, maxX, minY, maxY };
-        }
         /**
-         * Discards tiles fully outside the configured bounds.
-         *
-         * Note: the initial wheel is centred at (0,0), so this clips against the
-         * rectangle [0,width]x[0,height]. Callers wanting a centred crop should
-         * translate first.
+         * Discards tiles that lie entirely outside [0, width] x [0, height] and
+         * recomputes the boundary (convex hull) of what remains.
          */
         optimizeTiling() {
             const w = this.config.bounds.width;
             const h = this.config.bounds.height;
             const newTiles = new Map();
             for (const [id, tile] of this.state.tiles) {
-                const box = this.getBoundingBox(tile.vertices);
-                if (box.maxX >= 0 && box.minX <= w && box.maxY >= 0 && box.minY <= h) {
+                if (this.triangleIntersectsRect(tile.vertices, w, h)) {
                     newTiles.set(id, tile);
                 }
             }
             this.state.tiles = newTiles;
             this.state.boundary = this.calculateBoundary(Array.from(newTiles.values()));
         }
+        /* ----- boundary / convex hull helpers ----- */
+        calculateBoundary(tiles) {
+            const unique = this.removeDuplicateVertices(tiles.flatMap(t => t.vertices));
+            return this.computeConvexHull(unique);
+        }
+        /** Andrew's monotone chain, O(n log n). Returns the hull counter-clockwise. */
+        computeConvexHull(points) {
+            if (points.length <= 2)
+                return points.slice();
+            const sorted = points.slice().sort((a, b) => a.get(0) - b.get(0) || a.get(1) - b.get(1));
+            const cross = (o, a, b) => (a.get(0) - o.get(0)) * (b.get(1) - o.get(1)) -
+                (a.get(1) - o.get(1)) * (b.get(0) - o.get(0));
+            const lower = [];
+            for (const p of sorted) {
+                while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+                    lower.pop();
+                lower.push(p);
+            }
+            const upper = [];
+            for (let i = sorted.length - 1; i >= 0; i--) {
+                const p = sorted[i];
+                while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0)
+                    upper.pop();
+                upper.push(p);
+            }
+            lower.pop();
+            upper.pop();
+            return lower.concat(upper);
+        }
+        /** O(n) de-duplication by snapping coordinates to a fine grid. */
+        removeDuplicateVertices(vertices) {
+            const QUANTUM = 1e-9;
+            const seen = new Map();
+            for (const v of vertices) {
+                const key = `${Math.round(v.get(0) / QUANTUM)},${Math.round(v.get(1) / QUANTUM)}`;
+                if (!seen.has(key))
+                    seen.set(key, v);
+            }
+            return Array.from(seen.values());
+        }
+        /** Exact triangle / axis-aligned rectangle overlap test (separating axes). */
+        triangleIntersectsRect(tri, w, h) {
+            const xs = tri.map(p => p.get(0));
+            const ys = tri.map(p => p.get(1));
+            // Rectangle axes.
+            if (Math.max(...xs) < 0 || Math.min(...xs) > w || Math.max(...ys) < 0 || Math.min(...ys) > h) {
+                return false;
+            }
+            // Triangle edge normals.
+            const corners = [[0, 0], [w, 0], [w, h], [0, h]];
+            for (let i = 0; i < 3; i++) {
+                const j = (i + 1) % 3;
+                const k = (i + 2) % 3;
+                const nx = ys[j] - ys[i];
+                const ny = xs[i] - xs[j];
+                const side = nx * (xs[k] - xs[i]) + ny * (ys[k] - ys[i]);
+                const allOutside = corners.every(([x, y]) => (nx * (x - xs[i]) + ny * (y - ys[i])) * side < 0);
+                if (allOutside)
+                    return false;
+            }
+            return true;
+        }
     }
 
-    var index$3 = /*#__PURE__*/Object.freeze({
+    const GEOMETRY_EPSILON = 1e-9;
+    /**
+     * Coordinates are screen-style: x grows to the right, y grows downward.
+     * Edge / direction indices: 0 = top, 1 = right, 2 = bottom, 3 = left.
+     */
+    const DIRECTIONS = [
+        [0, -1], // top
+        [1, 0], // right
+        [0, 1], // bottom
+        [-1, 0] // left
+    ];
+    const opposite = (direction) => (direction + 2) % 4;
+    /**
+     * @description A Wang tile: a unit square with a color on each edge.
+     *
+     * @summary Two tiles may sit side by side only if the colors on their shared
+     * edge are equal. Tiles are placed without rotation or reflection.
+     *
+     * @remark Wang tiles were introduced by Hao Wang in 1961. Whether the tilings
+     * they produce are aperiodic depends entirely on the tile set: most sets tile
+     * periodically, and only special sets (e.g. Kari–Culik, 13 tiles, or
+     * Jeandel–Rao, 11 tiles) force every tiling of the plane to be aperiodic.
+     */
+    class WangTile {
+        vertices;
+        tileType;
+        metadata;
+        edgeColors; // [top, right, bottom, left]
+        size;
+        /**
+         * Creates a new Wang tile with specified position, size, and edge colors.
+         *
+         * @param position - 2D vector specifying the top-left corner position of the tile
+         * @param size - The length of each side of the square tile
+         * @param edgeColors - Array of four colors [top, right, bottom, left] defining the tile's edges
+         * @param tileType - String identifier for categorizing the tile
+         *
+         * @throws {Error} If edgeColors array doesn't contain exactly 4 elements
+         * @throws {Error} If size is not a positive finite number
+         *
+         * @example
+         * ```typescript
+         * const Vector2 = Vector.forDimension(2);
+         * const tile = new WangTile(
+         *   new Vector2([0, 0]),  // top-left corner at origin
+         *   1,                    // unit size
+         *   [0, 1, 0, 1],         // alternating edge colors
+         *   'basic'               // tile type identifier
+         * );
+         * ```
+         */
+        constructor(position, size, edgeColors, tileType) {
+            if (!Array.isArray(edgeColors) || edgeColors.length !== 4) {
+                throw new Error(`WangTile expects exactly 4 edge colors, got ${Array.isArray(edgeColors) ? edgeColors.length : typeof edgeColors}`);
+            }
+            if (edgeColors.some(c => typeof c !== 'number' || Number.isNaN(c))) {
+                throw new Error('WangTile edge colors must be numbers');
+            }
+            if (typeof size !== 'number' || !Number.isFinite(size) || size <= 0) {
+                throw new Error(`WangTile size must be a positive finite number, got ${size}`);
+            }
+            const Vector2 = Vector.forDimension(2);
+            const x = position.get(0);
+            const y = position.get(1);
+            this.vertices = [
+                new Vector2([x, y]), // top-left
+                new Vector2([x + size, y]), // top-right
+                new Vector2([x + size, y + size]), // bottom-right
+                new Vector2([x, y + size]) // bottom-left
+            ];
+            this.edgeColors = [...edgeColors];
+            this.size = size;
+            this.tileType = tileType;
+            this.metadata = {
+                edgeColors: [...edgeColors],
+                size
+            };
+        }
+        /** Top-left corner. */
+        get position() {
+            return this.vertices[0];
+        }
+        getSize() {
+            return this.size;
+        }
+        /**
+         * Applies a transform to the tile.
+         *
+         * Supported: translation, uniform scaling and rotation by a multiple of
+         * 90°. A rotation also rotates the edge colors (e.g. a quarter turn
+         * clockwise moves the top color to the right edge).
+         *
+         * @throws {Error} If the transform would not map the square onto an
+         *   axis-aligned square with the same handedness (shear, non-uniform
+         *   scale, reflection, or a rotation that is not a multiple of 90°).
+         */
+        transform(matrix) {
+            const p = this.vertices.map(v => matrix.transform(v));
+            const ux = p[1].get(0) - p[0].get(0);
+            const uy = p[1].get(1) - p[0].get(1);
+            const vx = p[3].get(0) - p[0].get(0);
+            const vy = p[3].get(1) - p[0].get(1);
+            const newSize = Math.hypot(ux, uy);
+            const tolerance = GEOMETRY_EPSILON * Math.max(1, newSize);
+            // The original side vectors are u = (s, 0) and v = (0, s), i.e. v is u
+            // turned a quarter turn (x, y) -> (-y, x). A rigid motion with uniform
+            // scale must keep that relationship.
+            if (newSize <= tolerance || Math.abs(vx + uy) > tolerance || Math.abs(vy - ux) > tolerance) {
+                throw new Error('WangTile.transform supports only translation, uniform scaling and 90° rotations');
+            }
+            const quarter = Math.PI / 2;
+            const angle = Math.atan2(uy, ux);
+            const turns = Math.round(angle / quarter);
+            if (Math.abs(angle - turns * quarter) > 1e-9) {
+                throw new Error('WangTile.transform supports only rotations by multiples of 90°');
+            }
+            const k = ((turns % 4) + 4) % 4; // clockwise quarter turns (y points down)
+            const rotated = [0, 1, 2, 3].map(i => this.edgeColors[(i - k + 4) % 4]);
+            const Vector2 = Vector.forDimension(2);
+            const topLeft = new Vector2([
+                Math.min(...p.map(q => q.get(0))),
+                Math.min(...p.map(q => q.get(1)))
+            ]);
+            return new WangTile(topLeft, newSize, rotated, this.tileType);
+        }
+        /**
+         * Creates a deep copy of the tile
+         * @returns A new WangTile instance with identical properties
+         */
+        clone() {
+            return new WangTile(this.vertices[0].clone(), this.size, [...this.edgeColors], this.tileType);
+        }
+        /** Returns a copy of this tile with its top-left corner at `position`. */
+        placedAt(position, size = this.size) {
+            return new WangTile(position.clone(), size, [...this.edgeColors], this.tileType);
+        }
+        /**
+         * @description Retrieves the color of a specified edge of the tile.
+         *
+         * @param edge - Index of the edge (0: top, 1: right, 2: bottom, 3: left)
+         * @returns The color value assigned to the specified edge
+         *
+         * @throws {Error} If edge index is not an integer in range [0,3]
+         */
+        getEdgeColor(edge) {
+            if (!Number.isInteger(edge) || edge < 0 || edge > 3) {
+                throw new Error(`Invalid edge index ${edge}; expected 0 (top), 1 (right), 2 (bottom) or 3 (left)`);
+            }
+            return this.edgeColors[edge];
+        }
+        /** All four edge colors, [top, right, bottom, left]. */
+        getEdgeColors() {
+            return [...this.edgeColors];
+        }
+        /** Key that is equal for tiles with the same colors and type. */
+        signature() {
+            return `${this.edgeColors.join(',')}|${this.tileType}`;
+        }
+    }
+    /**
+     * @description Edge-matching constraint for Wang tiles.
+     *
+     * @summary A tile fits next to a neighbor when the colors on their shared
+     * edge are equal. That is the only Wang rule: there are no rules between the
+     * edges of one tile.
+     *
+     * Candidates come from the prototype tile set when one is given (via the
+     * constructor or `setPrototypes`). Without a tile set, every combination of
+     * the palette's colors is allowed, which models an unrestricted set of
+     * Wang tiles.
+     */
+    class WangConstraint {
+        prototypes;
+        palette;
+        /**
+         * @param prototypes - the tile set to draw candidates from (optional)
+         * @param palette - colors to combine when no tile set is given
+         */
+        constructor(prototypes, palette = [0, 1, 2, 3]) {
+            this.prototypes = prototypes ? [...prototypes] : null;
+            this.palette = [...new Set(palette)];
+        }
+        setPrototypes(prototypes) {
+            this.prototypes = [...prototypes];
+        }
+        /**
+         * @description Checks that a tile's edge colors match each given neighbor.
+         *
+         * @param tile - The tile to validate
+         * @param neighbors - Neighboring tiles keyed by direction (0 top, 1 right, 2 bottom, 3 left)
+         */
+        checkConstraint(tile, neighbors) {
+            for (const [edge, neighbor] of neighbors.entries()) {
+                if (!(neighbor instanceof WangTile)) {
+                    throw new Error('WangConstraint neighbors must be WangTiles');
+                }
+                if (tile.getEdgeColor(edge) !== neighbor.getEdgeColor(opposite(edge))) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        /**
+         * @description Returns every tile that fits all the given neighbors.
+         *
+         * @param neighbors - Neighboring tiles keyed by direction (0 top, 1 right, 2 bottom, 3 left)
+         * @returns New tile instances (at the origin, unit size) the caller may place freely
+         */
+        getPossibleTiles(neighbors) {
+            const required = new Map();
+            for (const [edge, neighbor] of neighbors.entries()) {
+                if (!(neighbor instanceof WangTile)) {
+                    throw new Error('WangConstraint neighbors must be WangTiles');
+                }
+                required.set(edge, neighbor.getEdgeColor(opposite(edge)));
+            }
+            const fits = (colors) => Array.from(required).every(([edge, color]) => colors[edge] === color);
+            if (this.prototypes) {
+                return this.prototypes
+                    .filter(p => fits(p.getEdgeColors()))
+                    .map(p => p.clone());
+            }
+            const Vector2 = Vector.forDimension(2);
+            const choices = (edge) => required.has(edge) ? [required.get(edge)] : this.palette;
+            const tiles = [];
+            for (const top of choices(0))
+                for (const right of choices(1))
+                    for (const bottom of choices(2))
+                        for (const left of choices(3))
+                            tiles.push(new WangTile(new Vector2([0, 0]), 1, [top, right, bottom, left], 'wang'));
+            return tiles;
+        }
+    }
+    /** Small seedable PRNG (mulberry32). */
+    function createRandom(seed) {
+        let a = seed >>> 0;
+        return () => {
+            a = (a + 0x6D2B79F5) >>> 0;
+            let t = a;
+            t = Math.imul(t ^ (t >>> 15), t | 1);
+            t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+    }
+    /**
+     * @description The Wave Function Collapse algorithm specialized for Wang tiles.
+     *
+     * @summary Fills a `width` x `height` grid of unit cells. Each call to
+     * `generateNextIteration()` collapses one cell (or backtracks), then
+     * propagates edge constraints to a fixed point (arc consistency). On a
+     * contradiction it undoes the most recent decision exactly and tries the next
+     * alternative, so the search is complete: it reports "No valid solution
+     * exists" only when there really is none.
+     *
+     * Placed tiles are copies of the prototypes positioned at their cells, with
+     * the top-left corner of cell (x, y) at (x, y) and unit size.
+     *
+     * Set `seed` in the config for reproducible output.
+     */
+    class WangTilingAlgorithm extends AbstractTilingAlgorithm {
+        prototypes = [];
+        weights = new Map();
+        random = Math.random;
+        /**
+         * @param config - Configuration; `bounds.width` and `bounds.height` are the grid size in cells
+         *
+         * @throws {Error} If bounds are not positive integers
+         *
+         * @example
+         * ```typescript
+         * const algorithm = new WangTilingAlgorithm({
+         *   bounds: { width: 10, height: 10 },
+         *   seed: 12345  // Optional random seed
+         * });
+         * ```
+         */
+        constructor(config) {
+            super(config);
+            const seed = config.seed;
+            if (typeof seed === 'number' && Number.isFinite(seed)) {
+                this.random = createRandom(seed);
+            }
+            this.state = this.createInitialState();
+        }
+        /**
+         * @description Creates a fresh state with every cell allowing every prototype.
+         */
+        createInitialState() {
+            const { width, height } = this.config.bounds;
+            if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+                throw new Error(`Wang tiling bounds must be positive integers (cells), got ${width} x ${height}`);
+            }
+            // May run from the base-class constructor, before field initializers.
+            const prototypes = this.prototypes ?? [];
+            const Vector2 = Vector.forDimension(2);
+            const cells = new Map();
+            const boundary = [
+                new Vector2([0, 0]),
+                new Vector2([width, 0]),
+                new Vector2([width, height]),
+                new Vector2([0, height])
+            ];
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    cells.set(`${x},${y}`, {
+                        position: new Vector2([x, y]),
+                        possibilities: new Set(prototypes),
+                        entropy: prototypes.length,
+                        collapsed: false
+                    });
+                }
+            }
+            return {
+                tiles: new Map(),
+                cells,
+                boundary,
+                generation: 0,
+                history: [],
+                trail: [],
+                metadata: {
+                    gridWidth: width,
+                    gridHeight: height
+                }
+            };
+        }
+        /**
+         * @description Sets the tile set and resets the grid.
+         *
+         * Duplicate prototypes (same colors and type) are merged; the number of
+         * copies becomes the tile's weight when choosing at random.
+         *
+         * @throws {Error} If the set is empty or contains anything other than WangTiles
+         * @throws {Error} If no tiling of the grid is possible with this set
+         */
+        initialize(prototypes) {
+            if (prototypes.length === 0) {
+                throw new Error('At least one prototype tile is required');
+            }
+            if (!prototypes.every(tile => tile instanceof WangTile)) {
+                throw new Error('All prototypes must be WangTiles');
+            }
+            const bySignature = new Map();
+            this.weights = new Map();
+            for (const tile of prototypes) {
+                const key = tile.signature();
+                const canonical = bySignature.get(key);
+                if (canonical) {
+                    this.weights.set(canonical, this.weights.get(canonical) + 1);
+                }
+                else {
+                    bySignature.set(key, tile);
+                    this.weights.set(tile, 1);
+                }
+            }
+            this.prototypes = Array.from(bySignature.values());
+            this.state = this.createInitialState();
+            // Remove tiles that can never fit (e.g. a top color no tile has on its
+            // bottom). This is permanent, so it is not recorded on the trail.
+            if (!this.propagate(Array.from(this.state.cells.keys()))) {
+                throw new Error('No valid solution exists');
+            }
+            this.state.trail = [];
+        }
+        /**
+         * @description Collapses one cell and propagates, backtracking if that
+         * leads to a contradiction.
+         *
+         * @returns Updated WFCState reflecting the new iteration
+         * @throws {Error} If initialize() has not been called
+         * @throws {Error} If no valid solution exists
+         */
+        generateNextIteration() {
+            if (this.prototypes.length === 0) {
+                throw new Error('Call initialize() with a tile set before generating');
+            }
+            if (this.isComplete()) {
+                return this.state;
+            }
+            const cell = this.getMinEntropyCell();
+            const position = this.getPositionKey(cell.position);
+            const choice = this.chooseRandomPossibility(cell.possibilities);
+            this.state.history.push({ position, choice, trailMark: this.state.trail.length });
+            this.collapseCell(cell, position, choice);
+            if (!this.propagate([position])) {
+                this.backtrack();
+            }
+            this.state.generation++;
+            return this.state;
+        }
+        /**
+         * Runs until the grid is complete.
+         *
+         * @param maxIterations - safety limit on calls to generateNextIteration()
+         * @throws {Error} If no valid solution exists or the limit is reached
+         */
+        solve(maxIterations = Infinity) {
+            let steps = 0;
+            while (!this.isComplete()) {
+                if (steps++ >= maxIterations) {
+                    throw new Error(`Wang tiling not complete after ${maxIterations} iterations`);
+                }
+                this.generateNextIteration();
+            }
+            return this.state;
+        }
+        isComplete() {
+            for (const cell of this.state.cells.values()) {
+                if (!cell.collapsed)
+                    return false;
+            }
+            return true;
+        }
+        /**
+         * @description Uncollapsed cell with the fewest possibilities; ties are
+         * broken at random.
+         */
+        getMinEntropyCell() {
+            let minEntropy = Infinity;
+            let candidates = [];
+            for (const cell of this.state.cells.values()) {
+                if (cell.collapsed)
+                    continue;
+                if (cell.entropy < minEntropy) {
+                    minEntropy = cell.entropy;
+                    candidates = [cell];
+                }
+                else if (cell.entropy === minEntropy) {
+                    candidates.push(cell);
+                }
+            }
+            if (candidates.length === 0)
+                return null;
+            return candidates[Math.floor(this.random() * candidates.length)];
+        }
+        /** Weighted random choice; weights are the prototype multiplicities. */
+        chooseRandomPossibility(possibilities) {
+            const options = Array.from(possibilities);
+            const weights = options.map(tile => this.weights.get(tile) ?? 1);
+            const total = weights.reduce((sum, w) => sum + w, 0);
+            let r = this.random() * total;
+            for (let i = 0; i < options.length; i++) {
+                r -= weights[i];
+                if (r < 0)
+                    return options[i];
+            }
+            return options[options.length - 1];
+        }
+        /* ----- trail-recorded state changes ----- */
+        record(position, cell) {
+            this.state.trail.push({
+                position,
+                possibilities: cell.possibilities, // sets are never mutated in place
+                collapsed: cell.collapsed
+            });
+        }
+        setPossibilities(cell, position, possibilities) {
+            this.record(position, cell);
+            cell.possibilities = possibilities;
+            cell.entropy = cell.collapsed ? 0 : possibilities.size;
+        }
+        collapseCell(cell, position, choice) {
+            this.record(position, cell);
+            cell.possibilities = new Set([choice]);
+            cell.entropy = 0;
+            cell.collapsed = true;
+            this.state.tiles.set(position, choice.placedAt(cell.position, 1));
+        }
+        /** Restores every cell changed since the trail had length `mark`. */
+        undoTo(mark) {
+            const trail = this.state.trail;
+            while (trail.length > mark) {
+                const entry = trail.pop();
+                const cell = this.state.cells.get(entry.position);
+                if (cell.collapsed && !entry.collapsed) {
+                    this.state.tiles.delete(entry.position);
+                }
+                cell.possibilities = entry.possibilities;
+                cell.collapsed = entry.collapsed;
+                cell.entropy = entry.collapsed ? 0 : entry.possibilities.size;
+            }
+        }
+        /**
+         * Arc consistency: repeatedly removes tiles that have no compatible tile
+         * in some neighbor, until nothing changes. A cell is re-examined every
+         * time its possibilities shrink.
+         *
+         * @returns false if some cell is left with no possibilities
+         */
+        propagate(start) {
+            const stack = [...start];
+            const queued = new Set(start);
+            while (stack.length > 0) {
+                const key = stack.pop();
+                queued.delete(key);
+                const cell = this.state.cells.get(key);
+                for (const [direction, neighborKey, neighbor] of this.getNeighborCells(cell)) {
+                    const allowed = new Set();
+                    for (const tile of cell.possibilities) {
+                        allowed.add(tile.getEdgeColor(direction));
+                    }
+                    const back = opposite(direction);
+                    const filtered = new Set();
+                    for (const tile of neighbor.possibilities) {
+                        if (allowed.has(tile.getEdgeColor(back)))
+                            filtered.add(tile);
+                    }
+                    if (filtered.size === neighbor.possibilities.size)
+                        continue;
+                    if (filtered.size === 0)
+                        return false;
+                    this.setPossibilities(neighbor, neighborKey, filtered);
+                    if (!queued.has(neighborKey)) {
+                        queued.add(neighborKey);
+                        stack.push(neighborKey);
+                    }
+                }
+            }
+            return true;
+        }
+        /**
+         * Undoes the latest decision exactly, rules out the tile it chose, and
+         * propagates. If that also fails, moves on to the decision before it.
+         *
+         * @throws {Error} If every alternative has been exhausted
+         */
+        backtrack() {
+            for (;;) {
+                const decision = this.state.history.pop();
+                if (!decision) {
+                    throw new Error('No valid solution exists');
+                }
+                this.undoTo(decision.trailMark);
+                const cell = this.state.cells.get(decision.position);
+                const remaining = new Set(cell.possibilities);
+                remaining.delete(decision.choice);
+                if (remaining.size === 0)
+                    continue;
+                // Recorded after the parent decision's mark, so undoing the parent
+                // also restores this tile.
+                this.setPossibilities(cell, decision.position, remaining);
+                if (this.propagate([decision.position]))
+                    return;
+            }
+        }
+        /* ----- grid helpers ----- */
+        getNeighborCells(cell) {
+            const neighbors = [];
+            const { x, y } = this.getCoordinates(cell.position);
+            DIRECTIONS.forEach(([dx, dy], direction) => {
+                const key = `${x + dx},${y + dy}`;
+                const neighbor = this.state.cells.get(key);
+                if (neighbor)
+                    neighbors.push([direction, key, neighbor]);
+            });
+            return neighbors;
+        }
+        getPositionKey(position) {
+            const { x, y } = this.getCoordinates(position);
+            return `${x},${y}`;
+        }
+        getCoordinates(position) {
+            return {
+                x: position.get(0),
+                y: position.get(1)
+            };
+        }
+        /**
+         * @description Checks that every pair of adjacent placed tiles has
+         * matching edge colors.
+         */
+        validate() {
+            for (const [key, tile] of this.state.tiles.entries()) {
+                const cell = this.state.cells.get(key);
+                for (const [direction, neighborKey] of this.getNeighborCells(cell)) {
+                    const neighborTile = this.state.tiles.get(neighborKey);
+                    if (!neighborTile)
+                        continue;
+                    if (tile.getEdgeColor(direction) !==
+                        neighborTile.getEdgeColor(opposite(direction))) {
+                        return false;
+                    }
+                }
+            }
+            return true;
+        }
+    }
+
+    const Vec2$2 = Vector.forDimension(2);
+    /**
+     * General 2D affine transform. Immutable.
+     *
+     * x' = a·x + b·y + tx
+     * y' = c·x + d·y + ty
+     *
+     * `elements` is the row-major 3×3 homogeneous matrix [a, b, tx, c, d, ty, 0, 0, 1].
+     */
+    class AffineTransform2D {
+        elements;
+        constructor(a, b, c, d, tx, ty) {
+            this.elements = new Float64Array([a, b, tx, c, d, ty, 0, 0, 1]);
+        }
+        get a() { return this.elements[0]; }
+        get b() { return this.elements[1]; }
+        get tx() { return this.elements[2]; }
+        get c() { return this.elements[3]; }
+        get d() { return this.elements[4]; }
+        get ty() { return this.elements[5]; }
+        // --- constructors -----------------------------------------------------------
+        static identity() {
+            return new AffineTransform2D(1, 0, 0, 1, 0, 0);
+        }
+        static translation(tx, ty) {
+            return new AffineTransform2D(1, 0, 0, 1, tx, ty);
+        }
+        /** Rotation by `angle` radians (counter-clockwise in y-up coordinates) about `center`. */
+        static rotation(angle, center = [0, 0]) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return AffineTransform2D.aboutPoint(new AffineTransform2D(cos, -sin, sin, cos, 0, 0), center);
+        }
+        /** Uniform scale about `center`. */
+        static scale(s, center = [0, 0]) {
+            return AffineTransform2D.aboutPoint(new AffineTransform2D(s, 0, 0, s, 0, 0), center);
+        }
+        /** Reflection across the line through `center` at angle `angle`. */
+        static reflection(angle, center = [0, 0]) {
+            const cos = Math.cos(2 * angle);
+            const sin = Math.sin(2 * angle);
+            return AffineTransform2D.aboutPoint(new AffineTransform2D(cos, sin, sin, -cos, 0, 0), center);
+        }
+        /** Accepts a 3×3 row-major homogeneous matrix (9 values) or [a, b, tx, c, d, ty] (6 values). */
+        static fromElements(e) {
+            if (e.length !== 9 && e.length !== 6) {
+                throw new Error(`AffineTransform2D.fromElements: expected 6 or 9 values, got ${e.length}`);
+            }
+            return new AffineTransform2D(e[0], e[1], e[3], e[4], e[2], e[5]);
+        }
+        /**
+         * Converts any TransformMatrix to an AffineTransform2D. Other implementations
+         * are read by probing `transform()` at three points, so this works whatever
+         * their `elements` layout is (assuming they are affine).
+         */
+        static from(m) {
+            if (m instanceof AffineTransform2D)
+                return m;
+            const probe = (x, y) => {
+                const v = m.transform(new Vec2$2([x, y]));
+                return [v.get(0), v.get(1)];
+            };
+            const [tx, ty] = probe(0, 0);
+            const [ax, cx] = probe(1, 0);
+            const [by, dy] = probe(0, 1);
+            return new AffineTransform2D(ax - tx, by - tx, cx - ty, dy - ty, tx, ty);
+        }
+        /**
+         * Least-squares affine map sending each `src[i]` to `dst[i]`. Exact when an
+         * exact map exists. Needs at least three non-collinear source points.
+         * Check `maxResidual` afterwards if you need the fit to be exact.
+         */
+        static fromPointPairs(src, dst) {
+            if (src.length !== dst.length)
+                throw new Error('fromPointPairs: point lists differ in length');
+            const n = src.length;
+            if (n < 3)
+                throw new Error('fromPointPairs: need at least 3 point pairs');
+            let sx = 0, sy = 0, dx = 0, dy = 0;
+            for (let i = 0; i < n; i++) {
+                sx += src[i][0];
+                sy += src[i][1];
+                dx += dst[i][0];
+                dy += dst[i][1];
+            }
+            sx /= n;
+            sy /= n;
+            dx /= n;
+            dy /= n;
+            // Centered normal equations: [Sxx Sxy; Sxy Syy] [a b]^T = [SxX SyX]^T, same for (c, d).
+            let sxx = 0, sxy = 0, syy = 0, sxX = 0, syX = 0, sxY = 0, syY = 0;
+            for (let i = 0; i < n; i++) {
+                const x = src[i][0] - sx, y = src[i][1] - sy;
+                const X = dst[i][0] - dx, Y = dst[i][1] - dy;
+                sxx += x * x;
+                sxy += x * y;
+                syy += y * y;
+                sxX += x * X;
+                syX += y * X;
+                sxY += x * Y;
+                syY += y * Y;
+            }
+            const det = sxx * syy - sxy * sxy;
+            if (Math.abs(det) <= 1e-12 * Math.max(sxx * syy, 1e-300)) {
+                throw new Error('fromPointPairs: source points are collinear');
+            }
+            const a = (sxX * syy - syX * sxy) / det;
+            const b = (syX * sxx - sxX * sxy) / det;
+            const c = (sxY * syy - syY * sxy) / det;
+            const d = (syY * sxx - sxY * sxy) / det;
+            return new AffineTransform2D(a, b, c, d, dx - a * sx - b * sy, dy - c * sx - d * sy);
+        }
+        static aboutPoint(linear, [x, y]) {
+            if (x === 0 && y === 0)
+                return linear;
+            return AffineTransform2D.translation(x, y).compose(linear).compose(AffineTransform2D.translation(-x, -y));
+        }
+        // --- properties -----------------------------------------------------------------
+        get determinant() {
+            return this.a * this.d - this.b * this.c;
+        }
+        get scaleFactor() {
+            return Math.sqrt(Math.abs(this.determinant));
+        }
+        get isOrientationReversing() {
+            return this.determinant < 0;
+        }
+        /** Rotation angle of the linear part (meaningful for similarities). */
+        get rotationAngle() {
+            return Math.atan2(this.c, this.a);
+        }
+        /** True if the map is a rotation/reflection times a uniform scale, plus translation. */
+        isSimilarity(tolerance = 1e-9) {
+            const n1 = this.a * this.a + this.c * this.c;
+            const n2 = this.b * this.b + this.d * this.d;
+            const dot = this.a * this.b + this.c * this.d;
+            const s = Math.max(n1, n2, 1e-300);
+            return Math.abs(n1 - n2) <= tolerance * s && Math.abs(dot) <= tolerance * s;
+        }
+        // --- application ------------------------------------------------------------
+        apply([x, y]) {
+            return [this.a * x + this.b * y + this.tx, this.c * x + this.d * y + this.ty];
+        }
+        applyAll(points) {
+            return points.map((p) => this.apply(p));
+        }
+        transform(vector) {
+            return new Vec2$2(this.apply([vector.get(0), vector.get(1)]));
+        }
+        /** Largest distance between `this.apply(src[i])` and `dst[i]`. */
+        maxResidual(src, dst) {
+            let worst = 0;
+            for (let i = 0; i < src.length; i++) {
+                const [x, y] = this.apply(src[i]);
+                worst = Math.max(worst, Math.hypot(x - dst[i][0], y - dst[i][1]));
+            }
+            return worst;
+        }
+        // --- algebra ----------------------------------------------------------------
+        compose(other) {
+            const o = AffineTransform2D.from(other);
+            return new AffineTransform2D(this.a * o.a + this.b * o.c, this.a * o.b + this.b * o.d, this.c * o.a + this.d * o.c, this.c * o.b + this.d * o.d, this.a * o.tx + this.b * o.ty + this.tx, this.c * o.tx + this.d * o.ty + this.ty);
+        }
+        then(other) {
+            return AffineTransform2D.from(other).compose(this);
+        }
+        inverse() {
+            const det = this.determinant;
+            if (det === 0 || !Number.isFinite(det))
+                throw new Error('AffineTransform2D.inverse: singular transform');
+            const a = this.d / det, b = -this.b / det, c = -this.c / det, d = this.a / det;
+            return new AffineTransform2D(a, b, c, d, -(a * this.tx + b * this.ty), -(c * this.tx + d * this.ty));
+        }
+        equals(other, tolerance = 1e-9) {
+            const o = AffineTransform2D.from(other);
+            for (let i = 0; i < 6; i++) {
+                if (Math.abs(this.elements[i] - o.elements[i]) > tolerance)
+                    return false;
+            }
+            return true;
+        }
+        /** SVG `transform` attribute value. */
+        toSVG() {
+            return `matrix(${this.a} ${this.c} ${this.b} ${this.d} ${this.tx} ${this.ty})`;
+        }
+        toString() {
+            return `AffineTransform2D[${this.a}, ${this.b}, ${this.tx}; ${this.c}, ${this.d}, ${this.ty}]`;
+        }
+    }
+
+    function toPoint(v) {
+        return [v.get(0), v.get(1)];
+    }
+    /** Positive for counter-clockwise in y-up coordinates. */
+    function signedArea(poly) {
+        let s = 0;
+        for (let i = 0, n = poly.length; i < n; i++) {
+            const [x1, y1] = poly[i];
+            const [x2, y2] = poly[(i + 1) % n];
+            s += x1 * y2 - x2 * y1;
+        }
+        return s / 2;
+    }
+    function polygonCentroid(poly) {
+        let cx = 0, cy = 0, a = 0;
+        for (let i = 0, n = poly.length; i < n; i++) {
+            const [x1, y1] = poly[i];
+            const [x2, y2] = poly[(i + 1) % n];
+            const cross = x1 * y2 - x2 * y1;
+            a += cross;
+            cx += (x1 + x2) * cross;
+            cy += (y1 + y2) * cross;
+        }
+        if (Math.abs(a) < 1e-300) {
+            // Degenerate: fall back to vertex mean.
+            let mx = 0, my = 0;
+            for (const [x, y] of poly) {
+                mx += x;
+                my += y;
+            }
+            return [mx / poly.length, my / poly.length];
+        }
+        return [cx / (3 * a), cy / (3 * a)];
+    }
+    /** Even–odd rule. Points exactly on an edge may go either way. */
+    function pointInPolygon([x, y], poly) {
+        let inside = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+            const [xi, yi] = poly[i];
+            const [xj, yj] = poly[j];
+            if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi)
+                inside = !inside;
+        }
+        return inside;
+    }
+    function distanceToSegment([px, py], [ax, ay], [bx, by]) {
+        const dx = bx - ax, dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
+    }
+    function distanceToBoundary(p, poly) {
+        let d = Infinity;
+        for (let i = 0, n = poly.length; i < n; i++)
+            d = Math.min(d, distanceToSegment(p, poly[i], poly[(i + 1) % n]));
+        return d;
+    }
+    function boundingBox(points) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const [x, y] of points) {
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
+            if (y < minY)
+                minY = y;
+            if (y > maxY)
+                maxY = y;
+        }
+        return { minX, minY, maxX, maxY };
+    }
+    function rectsOverlap(r, s) {
+        return r.minX <= s.maxX && s.minX <= r.maxX && r.minY <= s.maxY && s.minY <= r.maxY;
+    }
+    function orient(a, b, c) {
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    }
+    function onSegment(a, b, p) {
+        return Math.min(a[0], b[0]) <= p[0] && p[0] <= Math.max(a[0], b[0])
+            && Math.min(a[1], b[1]) <= p[1] && p[1] <= Math.max(a[1], b[1]);
+    }
+    /** Closed segments intersect (touching counts). */
+    function segmentsIntersect(a, b, c, d) {
+        const o1 = orient(a, b, c), o2 = orient(a, b, d), o3 = orient(c, d, a), o4 = orient(c, d, b);
+        if (((o1 > 0 && o2 < 0) || (o1 < 0 && o2 > 0)) && ((o3 > 0 && o4 < 0) || (o3 < 0 && o4 > 0)))
+            return true;
+        return (o1 === 0 && onSegment(a, b, c)) || (o2 === 0 && onSegment(a, b, d))
+            || (o3 === 0 && onSegment(c, d, a)) || (o4 === 0 && onSegment(c, d, b));
+    }
+    /** Exact test for any simple polygon (convex or not) against a rectangle. */
+    function polygonIntersectsRect(poly, rect, polyBox = boundingBox(poly)) {
+        if (!rectsOverlap(polyBox, rect))
+            return false;
+        for (const [x, y] of poly) {
+            if (x >= rect.minX && x <= rect.maxX && y >= rect.minY && y <= rect.maxY)
+                return true;
+        }
+        const corners = [
+            [rect.minX, rect.minY], [rect.maxX, rect.minY], [rect.maxX, rect.maxY], [rect.minX, rect.maxY],
+        ];
+        if (pointInPolygon(corners[0], poly))
+            return true;
+        for (let i = 0, n = poly.length; i < n; i++) {
+            const p = poly[i], q = poly[(i + 1) % n];
+            for (let k = 0; k < 4; k++) {
+                if (segmentsIntersect(p, q, corners[k], corners[(k + 1) % 4]))
+                    return true;
+            }
+        }
+        return false;
+    }
+    /** Andrew's monotone chain. Returns the hull counter-clockwise (y-up). */
+    function convexHull(points) {
+        const pts = [...points].sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+        if (pts.length < 3)
+            return pts;
+        const lower = [];
+        for (const p of pts) {
+            while (lower.length >= 2 && orient(lower[lower.length - 2], lower[lower.length - 1], p) <= 0)
+                lower.pop();
+            lower.push(p);
+        }
+        const upper = [];
+        for (let i = pts.length - 1; i >= 0; i--) {
+            const p = pts[i];
+            while (upper.length >= 2 && orient(upper[upper.length - 2], upper[upper.length - 1], p) <= 0)
+                upper.pop();
+            upper.push(p);
+        }
+        lower.pop();
+        upper.pop();
+        return lower.concat(upper);
+    }
+    /** Radical inverse in `base`: the i-th element of a Halton sequence. Deterministic, low-discrepancy. */
+    function halton(index, base) {
+        let f = 1, r = 0, i = index;
+        while (i > 0) {
+            f /= base;
+            r += f * (i % base);
+            i = Math.floor(i / base);
+        }
+        return r;
+    }
+    /**
+     * Approximate largest circle inside the union of `polygons` (which should
+     * form one connected patch). Works for non-convex shapes and multi-tile
+     * patches: the union's boundary is found by sampling every edge and keeping
+     * samples whose outward side is not covered by another polygon. The radius
+     * returned is conservative (slightly too small, never too large) up to the
+     * sampling resolution.
+     */
+    function largestInscribedCircle(polygons) {
+        const box = boundingBox(polygons.flat());
+        const size = Math.max(box.maxX - box.minX, box.maxY - box.minY);
+        const spacing = size / 400;
+        const eps = size * 1e-6;
+        const insideUnion = (p) => polygons.some((poly) => pointInPolygon(p, poly));
+        const boundary = [];
+        for (const poly of polygons) {
+            const ccw = signedArea(poly) > 0;
+            for (let i = 0, n = poly.length; i < n; i++) {
+                const a = poly[i], b = poly[(i + 1) % n];
+                const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+                if (len === 0)
+                    continue;
+                // Outward normal: right of the edge for CCW polygons.
+                const nx = ((ccw ? 1 : -1) * (b[1] - a[1])) / len;
+                const ny = ((ccw ? -1 : 1) * (b[0] - a[0])) / len;
+                const steps = Math.max(1, Math.ceil(len / spacing));
+                for (let k = 0; k <= steps; k++) {
+                    const t = k / steps;
+                    const p = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+                    // Test slightly inside the edge span so shared vertices don't confuse us.
+                    const tt = Math.min(Math.max(t, 0.001), 0.999);
+                    const probe = [a[0] + tt * (b[0] - a[0]) + nx * eps, a[1] + tt * (b[1] - a[1]) + ny * eps];
+                    if (!insideUnion(probe))
+                        boundary.push(p);
+                }
+            }
+        }
+        const radiusAt = (c) => {
+            if (!insideUnion(c))
+                return -Infinity;
+            let r = Infinity;
+            for (const q of boundary)
+                r = Math.min(r, Math.hypot(q[0] - c[0], q[1] - c[1]));
+            return r - spacing;
+        };
+        let best = polygonCentroid(polygons[0]);
+        let bestR = radiusAt(best);
+        const G = 40;
+        for (let i = 0; i <= G; i++) {
+            for (let j = 0; j <= G; j++) {
+                const c = [box.minX + ((box.maxX - box.minX) * i) / G, box.minY + ((box.maxY - box.minY) * j) / G];
+                const r = radiusAt(c);
+                if (r > bestR) {
+                    bestR = r;
+                    best = c;
+                }
+            }
+        }
+        // Pattern-search refinement.
+        let step = size / G;
+        while (step > spacing / 4) {
+            let improved = false;
+            for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+                const c = [best[0] + dx * step, best[1] + dy * step];
+                const r = radiusAt(c);
+                if (r > bestR) {
+                    bestR = r;
+                    best = c;
+                    improved = true;
+                }
+            }
+            if (!improved)
+                step /= 2;
+        }
+        if (!(bestR > 0))
+            throw new Error('largestInscribedCircle: patch has no interior');
+        return { center: best, radius: bestR };
+    }
+
+    var geometry = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        boundingBox: boundingBox,
+        convexHull: convexHull,
+        distanceToBoundary: distanceToBoundary,
+        distanceToSegment: distanceToSegment,
+        halton: halton,
+        largestInscribedCircle: largestInscribedCircle,
+        pointInPolygon: pointInPolygon,
+        polygonCentroid: polygonCentroid,
+        polygonIntersectsRect: polygonIntersectsRect,
+        rectsOverlap: rectsOverlap,
+        segmentsIntersect: segmentsIntersect,
+        signedArea: signedArea,
+        toPoint: toPoint
+    });
+
+    const Vec2$1 = Vector.forDimension(2);
+    /**
+     * A prototile placed in the world by an affine frame.
+     *
+     * Vertices (as `Vector<2>`) and metadata are built lazily on first access,
+     * so large tilings that only read `points()` stay cheap.
+     */
+    class SubstitutionTile {
+        prototile;
+        frame;
+        depth;
+        path;
+        _points;
+        _vertices;
+        _metadata;
+        extraMetadata;
+        constructor(prototile, frame, options = {}) {
+            this.prototile = prototile;
+            this.frame = AffineTransform2D.from(frame);
+            this.depth = options.depth ?? 0;
+            this.path = options.path ?? [0];
+            if (options.metadata)
+                this.extraMetadata = options.metadata;
+        }
+        get tileType() {
+            return this.prototile.type;
+        }
+        get id() {
+            return this.path.join('.');
+        }
+        get mirrored() {
+            return this.frame.isOrientationReversing;
+        }
+        /** World-space vertices, in the prototile's canonical order (so clockwise only if the canonical order is). */
+        get vertices() {
+            return (this._vertices ??= this.points().map((p) => new Vec2$1(p)));
+        }
+        /**
+         * Prototile metadata, plus depth, path, id and mirrored. Built on first
+         * access and then kept, so you can add your own keys (colours, labels).
+         */
+        get metadata() {
+            return (this._metadata ??= {
+                ...this.prototile.metadata,
+                depth: this.depth,
+                path: this.path,
+                id: this.id,
+                mirrored: this.mirrored,
+                ...this.extraMetadata,
+            });
+        }
+        points() {
+            return (this._points ??= this.prototile.vertices.map((p) => this.frame.apply(p)));
+        }
+        area() {
+            return this.prototile.area * Math.abs(this.frame.determinant);
+        }
+        /** Affine maps preserve centroids, so this is exact. */
+        centroid() {
+            return this.frame.apply(this.prototile.centroid);
+        }
+        contains(p) {
+            return pointInPolygon(p, this.points());
+        }
+        /** Characteristic length, √area. */
+        size() {
+            return Math.sqrt(this.area());
+        }
+        ancestorId(levelsUp) {
+            const keep = Math.max(1, this.path.length - Math.max(0, levelsUp));
+            return this.path.slice(0, keep).join('.');
+        }
+        /** The child described by `placement`. */
+        child(placement, prototile) {
+            return new SubstitutionTile(prototile, this.frame.compose(placement.transform), {
+                depth: this.depth + 1,
+                path: [...this.path, placement.index],
+            });
+        }
+        /** Same tile with `matrix` applied in world space. Keeps depth and path. */
+        transform(matrix) {
+            return new SubstitutionTile(this.prototile, AffineTransform2D.from(matrix).compose(this.frame), {
+                depth: this.depth,
+                path: this.path,
+                metadata: this._metadata ? { ...this._metadata } : this.extraMetadata,
+            });
+        }
+        clone() {
+            return this.transform(AffineTransform2D.identity());
+        }
+        /** Copy with a different path (used to renumber seed tiles). */
+        withPath(path, depth = this.depth) {
+            return new SubstitutionTile(this.prototile, this.frame, { depth, path, metadata: this.extraMetadata });
+        }
+        /**
+         * Converts any Tile whose `tileType` is a prototile of `system` by fitting a
+         * frame to its vertices. Vertices are tried in the given order first, then
+         * every rotation and reversal of it, so the tile's starting vertex and
+         * winding don't matter. For prototiles with symmetries the first exact fit
+         * wins, which can flip an invisible decoration (e.g. Penrose chirality).
+         * Pass a SubstitutionTile to avoid any guessing.
+         */
+        static fromTile(tile, system, tolerance = 1e-7) {
+            if (tile instanceof SubstitutionTile)
+                return tile;
+            const prototile = system.prototiles.get(tile.tileType);
+            if (!prototile) {
+                throw new Error(`SubstitutionTile.fromTile: "${tile.tileType}" is not a prototile of ${system.name}`);
+            }
+            const pts = tile.vertices.map((v) => [v.get(0), v.get(1)]);
+            const n = prototile.vertices.length;
+            if (pts.length !== n) {
+                throw new Error(`SubstitutionTile.fromTile: ${tile.tileType} needs ${n} vertices, got ${pts.length}`);
+            }
+            const scale = Math.sqrt(Math.abs(signedArea(pts))) || 1;
+            for (const reversed of [false, true]) {
+                const ordered = reversed ? [...pts].reverse() : pts;
+                for (let shift = 0; shift < n; shift++) {
+                    const dst = ordered.map((_, i) => ordered[(i + shift) % n]);
+                    const fit = AffineTransform2D.fromPointPairs(prototile.vertices, dst);
+                    if (fit.maxResidual(prototile.vertices, dst) <= tolerance * scale) {
+                        return new SubstitutionTile(prototile, fit, { metadata: tile.metadata ? { ...tile.metadata } : undefined });
+                    }
+                }
+            }
+            throw new Error(`SubstitutionTile.fromTile: vertices are not an affine image of prototile "${tile.tileType}"`);
+        }
+    }
+
+    class SubstitutionDefinitionError extends Error {
+        system;
+        issues;
+        constructor(system, issues) {
+            super(`Invalid substitution "${system}":\n  - ${issues.join('\n  - ')}`);
+            this.system = system;
+            this.issues = issues;
+            this.name = 'SubstitutionDefinitionError';
+        }
+    }
+    /**
+     * Builds a SubstitutionSystem from a drawing of each subdivision.
+     *
+     * For every prototile you draw the parent and its children in whatever
+     * coordinates are convenient (lattice coordinates, an inflated copy, the
+     * canonical tile itself). The builder:
+     *   1. fits the map drawing → canonical parent from `parent`,
+     *   2. fits each child's map canonical child → drawing from its vertices,
+     *   3. composes them into exact child placements,
+     *   4. derives λ and checks it is the same for every child of every tile,
+     *   5. checks area conservation, the substitution matrix's eigenvalue, and
+     *      (by sampling) that the children cover the parent with no gaps or overlaps.
+     *
+     * Any problem throws a SubstitutionDefinitionError listing all of them.
+     *
+     * @example
+     * const dominoes = defineSubstitution({
+     *   name: 'domino',
+     *   prototiles: { domino: [[0, 0], [2, 0], [2, 1], [0, 1]] },
+     *   subdivisions: {
+     *     domino: {
+     *       parent: [[0, 0], [4, 0], [4, 2], [0, 2]],
+     *       children: [
+     *         { type: 'domino', vertices: [[0, 0], [2, 0], [2, 1], [0, 1]] },
+     *         { type: 'domino', vertices: [[0, 1], [2, 1], [2, 2], [0, 2]] },
+     *         { type: 'domino', vertices: [[2, 0], [4, 0], [4, 1], [2, 1]] },
+     *         { type: 'domino', vertices: [[2, 1], [4, 1], [4, 2], [2, 2]] },
+     *       ],
+     *     },
+     *   },
+     * });
+     */
+    function defineSubstitution(spec) {
+        const tol = spec.tolerance ?? 1e-9;
+        const requireSimilarity = spec.requireSimilarity ?? true;
+        const issues = [];
+        // 1. Prototiles.
+        const prototiles = new Map();
+        for (const [type, raw] of Object.entries(spec.prototiles)) {
+            const vertices = (isPointList(raw) ? raw : raw.vertices).map((p) => [p[0], p[1]]);
+            const metadata = isPointList(raw) ? undefined : raw.metadata;
+            const area = Math.abs(signedArea(vertices));
+            if (vertices.length < 3 || !(area > 0)) {
+                issues.push(`prototile "${type}" must be a polygon with positive area`);
+                continue;
+            }
+            prototiles.set(type, { type, vertices, area, centroid: polygonCentroid(vertices), ...(metadata ? { metadata } : {}) });
+        }
+        if (prototiles.size === 0)
+            issues.push('no prototiles');
+        if (issues.length)
+            throw new SubstitutionDefinitionError(spec.name, issues);
+        // 2. Child placements.
+        const children = new Map();
+        const inflations = [];
+        for (const [type, proto] of prototiles) {
+            const sub = spec.subdivisions[type];
+            if (!sub) {
+                issues.push(`no subdivision given for prototile "${type}"`);
+                continue;
+            }
+            if (sub.parent.length !== proto.vertices.length) {
+                issues.push(`"${type}": parent has ${sub.parent.length} vertices, prototile has ${proto.vertices.length}`);
+                continue;
+            }
+            const drawingToParent = AffineTransform2D.fromPointPairs(sub.parent, proto.vertices);
+            if (drawingToParent.maxResidual(sub.parent, proto.vertices) > tol * 10 * Math.sqrt(proto.area)) {
+                issues.push(`"${type}": the drawn parent is not an affine image of the prototile`);
+                continue;
+            }
+            const list = [];
+            sub.children.forEach((childSpec, index) => {
+                const where = `"${type}" child ${index} (${childSpec.label ?? childSpec.type})`;
+                const childProto = prototiles.get(childSpec.type);
+                if (!childProto) {
+                    issues.push(`${where}: unknown prototile "${childSpec.type}"`);
+                    return;
+                }
+                let childToDrawing;
+                if (childSpec.transform) {
+                    childToDrawing = AffineTransform2D.from(childSpec.transform);
+                }
+                else if (childSpec.vertices) {
+                    if (childSpec.vertices.length !== childProto.vertices.length) {
+                        issues.push(`${where}: has ${childSpec.vertices.length} vertices, prototile has ${childProto.vertices.length}`);
+                        return;
+                    }
+                    childToDrawing = AffineTransform2D.fromPointPairs(childProto.vertices, childSpec.vertices);
+                    const residual = childToDrawing.maxResidual(childProto.vertices, childSpec.vertices);
+                    const drawnSize = Math.sqrt(childProto.area) * childToDrawing.scaleFactor;
+                    if (residual > tol * 10 * Math.max(drawnSize, 1e-300)) {
+                        issues.push(`${where}: vertices are not an affine image of "${childSpec.type}" in canonical order ` +
+                            `(residual ${residual.toExponential(2)}); check the vertex order`);
+                        return;
+                    }
+                }
+                else {
+                    issues.push(`${where}: give vertices or transform`);
+                    return;
+                }
+                const transform = drawingToParent.compose(childToDrawing);
+                if (requireSimilarity && !transform.isSimilarity(Math.max(tol, 1e-9) * 1e3)) {
+                    issues.push(`${where}: is not a similar copy of its prototile (sheared or stretched)`);
+                    return;
+                }
+                inflations.push({ where, value: 1 / transform.scaleFactor });
+                list.push({ type: childSpec.type, transform, index, ...(childSpec.label ? { label: childSpec.label } : {}) });
+            });
+            if (list.length === 0 && sub.children.length === 0)
+                issues.push(`"${type}": subdivision has no children`);
+            children.set(type, list);
+        }
+        if (issues.length)
+            throw new SubstitutionDefinitionError(spec.name, issues);
+        // 3. Inflation factor.
+        const inflation = inflations[0].value;
+        for (const { where, value } of inflations) {
+            if (Math.abs(value - inflation) > 1e-7 * inflation) {
+                issues.push(`${where}: scale 1/${value.toPrecision(10)} differs from 1/${inflation.toPrecision(10)}`);
+            }
+        }
+        if (!(inflation > 1))
+            issues.push(`inflation factor must exceed 1, got ${inflation}`);
+        if (spec.inflation !== undefined && Math.abs(spec.inflation - inflation) > 1e-7 * inflation) {
+            issues.push(`declared inflation ${spec.inflation} but the drawing gives ${inflation}`);
+        }
+        if (issues.length)
+            throw new SubstitutionDefinitionError(spec.name, issues);
+        // 4. Seed.
+        const seed = [];
+        const seedSpecs = spec.seed ?? [{ type: prototiles.keys().next().value }];
+        seedSpecs.forEach((s, i) => {
+            const proto = prototiles.get(s.type);
+            if (!proto) {
+                issues.push(`seed ${i}: unknown prototile "${s.type}"`);
+                return;
+            }
+            if (s.transform)
+                seed.push({ type: s.type, transform: AffineTransform2D.from(s.transform) });
+            else if (s.vertices) {
+                const t = AffineTransform2D.fromPointPairs(proto.vertices, s.vertices);
+                if (t.maxResidual(proto.vertices, s.vertices) > tol * 10 * Math.sqrt(proto.area) * t.scaleFactor) {
+                    issues.push(`seed ${i}: vertices are not an affine image of "${s.type}"`);
+                }
+                else
+                    seed.push({ type: s.type, transform: t });
+            }
+            else
+                seed.push({ type: s.type, transform: AffineTransform2D.identity() });
+        });
+        if (issues.length)
+            throw new SubstitutionDefinitionError(spec.name, issues);
+        const system = {
+            name: spec.name,
+            ...(spec.description ? { description: spec.description } : {}),
+            inflation,
+            prototiles,
+            children,
+            seed,
+        };
+        // 5. Consistency checks.
+        const analysis = analyzeSubstitution(system, { coverageSamples: spec.coverageSamples ?? 2000 });
+        if (analysis.issues.length)
+            throw new SubstitutionDefinitionError(spec.name, analysis.issues);
+        return system;
+    }
+    function isPointList(x) {
+        return Array.isArray(x);
+    }
+    /**
+     * Samples points inside the canonical parent and counts how many children
+     * contain each. Points within a tiny distance of a child's edge are skipped,
+     * since they are legitimately ambiguous.
+     */
+    function checkSubdivisionCoverage(system, type, samples = 2000) {
+        const parent = system.prototiles.get(type);
+        const placements = system.children.get(type);
+        if (!parent || !placements)
+            throw new Error(`checkSubdivisionCoverage: unknown prototile "${type}"`);
+        const polys = placements.map((p) => p.transform.applyAll(system.prototiles.get(p.type).vertices));
+        const box = boundingBox(parent.vertices);
+        const edgeEps = 1e-7 * Math.sqrt(parent.area);
+        let tested = 0, gaps = 0, overlaps = 0;
+        for (let i = 1; tested < samples && i < samples * 50; i++) {
+            const p = [
+                box.minX + halton(i, 2) * (box.maxX - box.minX),
+                box.minY + halton(i, 3) * (box.maxY - box.minY),
+            ];
+            if (!pointInPolygon(p, parent.vertices) || distanceToBoundary(p, parent.vertices) < edgeEps)
+                continue;
+            if (polys.some((poly) => distanceToBoundary(p, poly) < edgeEps))
+                continue;
+            tested++;
+            let count = 0;
+            for (const poly of polys)
+                if (pointInPolygon(p, poly))
+                    count++;
+            if (count === 0)
+                gaps++;
+            else if (count > 1)
+                overlaps++;
+        }
+        return { type, samples: tested, gaps, overlaps };
+    }
+    /** Substitution matrix, eigen-analysis, area conservation and coverage. */
+    function analyzeSubstitution(system, options = {}) {
+        const types = [...system.prototiles.keys()];
+        const index = new Map(types.map((t, i) => [t, i]));
+        const n = types.length;
+        const issues = [];
+        const matrix = types.map(() => new Array(n).fill(0));
+        types.forEach((t, j) => {
+            for (const c of system.children.get(t) ?? [])
+                matrix[index.get(c.type)][j] += 1;
+        });
+        // Perron–Frobenius by power iteration (M is non-negative).
+        let v = new Array(n).fill(1 / n);
+        let eigen = 0;
+        for (let iter = 0; iter < 2000; iter++) {
+            const w = matrix.map((row) => row.reduce((s, m, j) => s + m * v[j], 0));
+            const total = w.reduce((s, x) => s + x, 0);
+            if (!(total > 0))
+                break;
+            const next = w.map((x) => x / total);
+            const delta = next.reduce((s, x, i) => s + Math.abs(x - v[i]), 0);
+            eigen = total;
+            v = next;
+            if (delta < 1e-15)
+                break;
+        }
+        const lambda2 = system.inflation ** 2;
+        if (Math.abs(eigen - lambda2) > 1e-6 * lambda2) {
+            issues.push(`Perron–Frobenius eigenvalue ${eigen.toPrecision(8)} ≠ λ² = ${lambda2.toPrecision(8)}`);
+        }
+        const areaDefects = {};
+        for (const t of types) {
+            const parentArea = system.prototiles.get(t).area;
+            let childArea = 0;
+            for (const c of system.children.get(t) ?? []) {
+                childArea += system.prototiles.get(c.type).area * Math.abs(c.transform.determinant);
+            }
+            const defect = childArea / parentArea - 1;
+            areaDefects[t] = defect;
+            if (Math.abs(defect) > 1e-7) {
+                issues.push(`"${t}": children cover ${(100 * (1 + defect)).toFixed(4)}% of the parent's area`);
+            }
+        }
+        const frequencies = {};
+        const areaFractions = {};
+        const areaTotal = types.reduce((s, t, i) => s + v[i] * system.prototiles.get(t).area, 0);
+        types.forEach((t, i) => {
+            frequencies[t] = v[i];
+            areaFractions[t] = (v[i] * system.prototiles.get(t).area) / areaTotal;
+        });
+        const coverage = [];
+        const samples = options.coverageSamples ?? 2000;
+        if (samples > 0) {
+            for (const t of types) {
+                const c = checkSubdivisionCoverage(system, t, samples);
+                coverage.push(c);
+                if (c.gaps || c.overlaps) {
+                    issues.push(`"${t}": children leave ${c.gaps} gap and ${c.overlaps} overlap samples out of ${c.samples}`);
+                }
+            }
+        }
+        return {
+            types,
+            matrix,
+            perronEigenvalue: eigen,
+            inflation: system.inflation,
+            isPrimitive: isPrimitive(matrix),
+            frequencies,
+            areaFractions,
+            areaDefects,
+            coverage,
+            issues,
+        };
+    }
+    /** Some power M^k (k ≤ (n−1)² + 1, Wielandt's bound) has all entries positive. */
+    function isPrimitive(matrix) {
+        const n = matrix.length;
+        const base = matrix.map((row) => row.map((x) => x > 0));
+        let power = base.map((row) => [...row]);
+        const limit = (n - 1) * (n - 1) + 1;
+        for (let k = 1; k <= limit; k++) {
+            if (power.every((row) => row.every(Boolean)))
+                return true;
+            power = power.map((row) => base[0].map((_, j) => row.some((x, m) => x && base[m][j])));
+        }
+        return false;
+    }
+
+    /**
+     * The `SubstitutionRule` for any SubstitutionSystem. Children come out 1/λ
+     * the size of their parent, in the parent's place (deflation).
+     */
+    class GenericSubstitutionRule {
+        system;
+        analysis;
+        constructor(system) {
+            this.system = system;
+        }
+        getScaleFactor() {
+            return this.system.inflation;
+        }
+        /** Accepts any Tile; tiles that aren't SubstitutionTiles are fitted with `SubstitutionTile.fromTile`. */
+        substitute(tile) {
+            const parent = SubstitutionTile.fromTile(tile, this.system);
+            const placements = this.system.children.get(parent.tileType);
+            if (!placements)
+                throw new Error(`No substitution for tile type "${parent.tileType}"`);
+            return placements.map((p) => parent.child(p, this.system.prototiles.get(p.type)));
+        }
+        /** Substitutes `generations` times. Grows fast: about λ^(2·generations) tiles per input tile. */
+        substituteRepeatedly(tile, generations) {
+            let tiles = [SubstitutionTile.fromTile(tile, this.system)];
+            for (let g = 0; g < generations; g++)
+                tiles = tiles.flatMap((t) => this.substitute(t));
+            return tiles;
+        }
+        /** Cached; the system was already validated by `defineSubstitution`. */
+        analyze() {
+            return (this.analysis ??= analyzeSubstitution(this.system, { coverageSamples: 0 }));
+        }
+    }
+
+    const Vec2 = Vector.forDimension(2);
+    /**
+     * Runs any SubstitutionSystem as a TilingAlgorithm.
+     *
+     * ```ts
+     * const algo = SubstitutionTilingAlgorithm.create(pinwheel, { width: 800, height: 600 });
+     * algo.initialize();               // default seed, scaled to cover the rectangle
+     * algo.generate(5);                // five substitutions
+     * for (const tile of algo.tiles()) draw(tile.points());
+     * ```
+     *
+     * Bounds are the rectangle [0, width] × [0, height]. In `deflate` mode
+     * (default) the seed is scaled to cover it and each generation replaces
+     * every tile by its 1/λ-sized children; tiles that no longer touch the
+     * rectangle are dropped, so the cost tracks the visible area. In `inflate`
+     * mode tiles keep their size and the patch grows about the rectangle's centre.
+     */
+    class SubstitutionTilingAlgorithm extends AbstractTilingAlgorithm {
+        system;
+        rule;
+        mode;
+        clip;
+        params;
+        rect;
+        center;
+        tileList = [];
+        /** Seed tiles after placement; with `growth`, they define the region the tiling should cover. */
+        seedPolygons = [];
+        growth = AffineTransform2D.identity();
+        initialized = false;
+        handlers = new Map();
+        constructor(config) {
+            super(config);
+            const params = config.parameters;
+            if (!params?.system)
+                throw new Error('SubstitutionTilingAlgorithm: config.parameters.system is required');
+            const { width, height } = config.bounds;
+            if (!(width > 0 && height > 0))
+                throw new Error('SubstitutionTilingAlgorithm: bounds must be positive');
+            this.params = params;
+            this.system = params.system;
+            this.rule = new GenericSubstitutionRule(this.system);
+            this.mode = params.mode ?? 'deflate';
+            this.clip = params.clip ?? this.mode === 'deflate';
+            this.rect = { minX: 0, minY: 0, maxX: width, maxY: height };
+            this.center = [width / 2, height / 2];
+            this.state = this.createInitialState();
+        }
+        /** Convenience constructor. */
+        static create(system, bounds, options = {}) {
+            const { maxIterations, ...rest } = options;
+            return new SubstitutionTilingAlgorithm({
+                bounds,
+                ...(maxIterations !== undefined ? { maxIterations } : {}),
+                parameters: { system, ...rest },
+            });
+        }
+        // --- TilingAlgorithm --------------------------------------------------------
+        /**
+         * Sets the starting patch.
+         *
+         * @param prototypes Optional starting tiles. Each must have a `tileType`
+         *   that is a prototile of the system; plain Tiles are fitted with
+         *   `SubstitutionTile.fromTile`. When omitted, the system's default seed is
+         *   used. Given tiles are used where they are unless `seedPlacement` says
+         *   otherwise; the default seed is placed per `seedPlacement` (default
+         *   `cover` for deflate, `center` for inflate).
+         */
+        initialize(prototypes = []) {
+            let seed;
+            let placement;
+            if (prototypes.length > 0) {
+                seed = prototypes.map((t) => SubstitutionTile.fromTile(t, this.system));
+                placement = this.params.seedPlacement ?? 'none';
+            }
+            else {
+                seed = this.system.seed.map((s) => new SubstitutionTile(this.system.prototiles.get(s.type), s.transform));
+                placement = this.params.seedPlacement ?? (this.mode === 'deflate' ? 'cover' : 'center');
+            }
+            const place = this.placementTransform(seed, placement);
+            seed = seed.map((t, i) => t.transform(place).withPath([i], 0));
+            this.seedPolygons = seed.map((t) => t.points());
+            this.growth = AffineTransform2D.identity();
+            this.tileList = this.clip ? seed.filter((t) => this.touchesBounds(t)) : seed;
+            this.initialized = true;
+            this.commit(0);
+            this.emit(TilingEvent.ITERATION_COMPLETE, { generation: 0, tiles: this.tileList.length });
+        }
+        generateNextIteration() {
+            if (!this.initialized)
+                throw new Error('SubstitutionTilingAlgorithm: call initialize() first');
+            const max = this.config.maxIterations;
+            if (max !== undefined && this.state.generation >= max) {
+                this.emit(TilingEvent.TILING_COMPLETE, { generation: this.state.generation });
+                return this.state;
+            }
+            const maxTiles = this.params.maxTiles ?? 250_000;
+            const inflate = this.mode === 'inflate'
+                ? AffineTransform2D.scale(this.system.inflation, this.center)
+                : undefined;
+            const next = [];
+            for (const tile of this.tileList) {
+                const parent = inflate ? tile.transform(inflate) : tile;
+                for (const child of this.rule.substitute(parent)) {
+                    if (this.clip && !this.touchesBounds(child))
+                        continue;
+                    next.push(child);
+                    if (next.length > maxTiles) {
+                        const error = new RangeError(`SubstitutionTilingAlgorithm: generation ${this.state.generation + 1} would exceed maxTiles (${maxTiles})`);
+                        this.emit(TilingEvent.ERROR, error);
+                        throw error;
+                    }
+                }
+            }
+            if (inflate)
+                this.growth = inflate.compose(this.growth);
+            this.tileList = next;
+            this.commit(this.state.generation + 1);
+            this.emit(TilingEvent.SUBSTITUTION_APPLIED, { generation: this.state.generation, tiles: next.length });
+            this.emit(TilingEvent.ITERATION_COMPLETE, { generation: this.state.generation, tiles: next.length });
+            if (max !== undefined && this.state.generation >= max) {
+                this.emit(TilingEvent.TILING_COMPLETE, { generation: this.state.generation });
+            }
+            return this.state;
+        }
+        /** Runs `generations` more substitutions (stops early at `maxIterations`). */
+        generate(generations) {
+            for (let i = 0; i < generations; i++) {
+                const before = this.state.generation;
+                this.generateNextIteration();
+                if (this.state.generation === before)
+                    break;
+            }
+            return this.state;
+        }
+        /**
+         * Deflate mode: substitutes until the typical tile size (√ mean area) is at
+         * most `size` (default: `parameters.tileSize`).
+         */
+        generateToTileSize(size = this.params.tileSize) {
+            if (size === undefined || !(size > 0))
+                throw new Error('generateToTileSize: give a positive size');
+            if (this.mode !== 'deflate')
+                throw new Error('generateToTileSize only applies in deflate mode');
+            if (!this.initialized)
+                this.initialize();
+            while (this.typicalTileSize() > size) {
+                const before = this.state.generation;
+                this.generateNextIteration();
+                if (this.state.generation === before)
+                    break;
+            }
+            return this.state;
+        }
+        /**
+         * Checks the current tiling: all tiles are finite and the expected size,
+         * and sampled points of the covered region lie in exactly one tile.
+         * Emits CONSTRAINT_VIOLATION with the report when it fails.
+         */
+        validate() {
+            if (!this.initialized)
+                return false;
+            const finite = this.tileList.every((t) => t.points().every(([x, y]) => Number.isFinite(x) && Number.isFinite(y)));
+            const report = this.checkCoverage(1500);
+            const ok = finite && report.ok;
+            if (!ok)
+                this.emit(TilingEvent.CONSTRAINT_VIOLATION, { finite, ...report });
+            return ok;
+        }
+        createInitialState() {
+            return {
+                tiles: new Map(),
+                tileList: [],
+                countsByType: {},
+                boundary: [],
+                generation: 0,
+                metadata: {
+                    gridWidth: this.config.bounds.width,
+                    gridHeight: this.config.bounds.height,
+                    system: this.params?.system?.name,
+                },
+            };
+        }
+        // --- Queries -------------------------------------------------------------------
+        tiles() {
+            return this.tileList;
+        }
+        tilesOfType(type) {
+            return this.tileList.filter((t) => t.tileType === type);
+        }
+        /** Current tiles grouped by the supertile `levelsUp` generations above them. */
+        supertiles(levelsUp) {
+            const groups = new Map();
+            for (const t of this.tileList) {
+                const key = t.ancestorId(levelsUp);
+                let g = groups.get(key);
+                if (!g)
+                    groups.set(key, (g = []));
+                g.push(t);
+            }
+            return groups;
+        }
+        /** √ of the mean tile area. */
+        typicalTileSize() {
+            if (this.tileList.length === 0)
+                return 0;
+            const mean = this.tileList.reduce((s, t) => s + t.area(), 0) / this.tileList.length;
+            return Math.sqrt(mean);
+        }
+        /**
+         * Samples points in the region the tiling should cover (the placed seed,
+         * grown in inflate mode, cut to the bounds if clipping) and counts tiles
+         * containing each. Points within a hair of a tile edge are skipped.
+         */
+        checkCoverage(samples = 2000) {
+            const seedNow = this.seedPolygons.map((poly) => this.growth.applyAll(poly));
+            const inRegion = (p) => (!this.clip || (p[0] >= this.rect.minX && p[0] <= this.rect.maxX && p[1] >= this.rect.minY && p[1] <= this.rect.maxY))
+                && seedNow.some((poly) => pointInPolygon(p, poly));
+            let box = boundingBox(seedNow.flat());
+            if (this.clip) {
+                box = {
+                    minX: Math.max(box.minX, this.rect.minX), minY: Math.max(box.minY, this.rect.minY),
+                    maxX: Math.min(box.maxX, this.rect.maxX), maxY: Math.min(box.maxY, this.rect.maxY),
+                };
+            }
+            if (!(box.maxX > box.minX && box.maxY > box.minY))
+                return { samples: 0, gaps: 0, overlaps: 0, ok: true };
+            // Uniform grid over tile bounding boxes.
+            const cells = Math.max(1, Math.ceil(Math.sqrt(this.tileList.length)));
+            const cw = (box.maxX - box.minX) / cells, ch = (box.maxY - box.minY) / cells;
+            const grid = new Map();
+            const clampCell = (v) => Math.max(0, Math.min(cells - 1, v));
+            for (const t of this.tileList) {
+                const b = boundingBox(t.points());
+                const x0 = clampCell(Math.floor((b.minX - box.minX) / cw)), x1 = clampCell(Math.floor((b.maxX - box.minX) / cw));
+                const y0 = clampCell(Math.floor((b.minY - box.minY) / ch)), y1 = clampCell(Math.floor((b.maxY - box.minY) / ch));
+                for (let x = x0; x <= x1; x++)
+                    for (let y = y0; y <= y1; y++) {
+                        const k = x * cells + y;
+                        let list = grid.get(k);
+                        if (!list)
+                            grid.set(k, (list = []));
+                        list.push(t);
+                    }
+            }
+            const eps = 1e-6 * (this.typicalTileSize() || 1);
+            const seedEps = seedNow.length ? eps : 0;
+            let tested = 0, gaps = 0, overlaps = 0;
+            for (let i = 1; tested < samples && i < samples * 50; i++) {
+                const p = [box.minX + halton(i, 2) * (box.maxX - box.minX), box.minY + halton(i, 3) * (box.maxY - box.minY)];
+                if (!inRegion(p))
+                    continue;
+                if (seedNow.some((poly) => distanceToBoundary(p, poly) < seedEps))
+                    continue;
+                const k = clampCell(Math.floor((p[0] - box.minX) / cw)) * cells + clampCell(Math.floor((p[1] - box.minY) / ch));
+                const candidates = grid.get(k) ?? [];
+                if (candidates.some((t) => distanceToBoundary(p, t.points()) < eps))
+                    continue;
+                tested++;
+                let count = 0;
+                for (const t of candidates)
+                    if (pointInPolygon(p, t.points()))
+                        count++;
+                if (count === 0)
+                    gaps++;
+                else if (count > 1)
+                    overlaps++;
+            }
+            return { samples: tested, gaps, overlaps, ok: gaps === 0 && overlaps === 0 };
+        }
+        // --- Events ---------------------------------------------------------------------
+        on(event, handler) {
+            let set = this.handlers.get(event);
+            if (!set)
+                this.handlers.set(event, (set = new Set()));
+            set.add(handler);
+        }
+        off(event, handler) {
+            this.handlers.get(event)?.delete(handler);
+        }
+        emit(event, data) {
+            for (const h of this.handlers.get(event) ?? [])
+                h(data);
+        }
+        // --- internals --------------------------------------------------------------------
+        touchesBounds(tile) {
+            return polygonIntersectsRect(tile.points(), this.rect);
+        }
+        placementTransform(seed, mode) {
+            if (mode === 'none' || seed.length === 0)
+                return AffineTransform2D.identity();
+            const rotation = AffineTransform2D.rotation(this.params.rotation ?? 0);
+            const polys = seed.map((t) => t.points());
+            if (mode === 'cover') {
+                const { center, radius } = largestInscribedCircle(polys);
+                const needed = (Math.hypot(this.rect.maxX - this.rect.minX, this.rect.maxY - this.rect.minY) / 2)
+                    * (1 + (this.params.padding ?? 0.02));
+                return AffineTransform2D.translation(this.center[0], this.center[1])
+                    .compose(rotation)
+                    .compose(AffineTransform2D.scale(needed / radius))
+                    .compose(AffineTransform2D.translation(-center[0], -center[1]));
+            }
+            // 'center'
+            const meanSize = Math.sqrt(seed.reduce((s, t) => s + t.area(), 0) / seed.length);
+            const tileSize = this.params.tileSize ?? Math.min(this.rect.maxX, this.rect.maxY) / 12;
+            const all = polys.flat();
+            const b = boundingBox(all);
+            const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
+            return AffineTransform2D.translation(this.center[0], this.center[1])
+                .compose(rotation)
+                .compose(AffineTransform2D.scale(tileSize / meanSize))
+                .compose(AffineTransform2D.translation(-cx, -cy));
+        }
+        commit(generation) {
+            const tiles = new Map();
+            const countsByType = {};
+            const allPoints = [];
+            for (const t of this.tileList) {
+                tiles.set(t.id, t);
+                countsByType[t.tileType] = (countsByType[t.tileType] ?? 0) + 1;
+                for (const p of t.points())
+                    allPoints.push(p);
+            }
+            this.state = {
+                tiles,
+                tileList: this.tileList,
+                countsByType,
+                boundary: convexHull(allPoints).map((p) => new Vec2(p)),
+                generation,
+                metadata: {
+                    ...this.state.metadata,
+                    system: this.system.name,
+                    mode: this.mode,
+                    inflation: this.system.inflation,
+                    tileCount: this.tileList.length,
+                    typicalTileSize: this.typicalTileSize(),
+                },
+            };
+        }
+    }
+
+    /** Post-processing: shared vertex mesh, and merging half-tiles back into whole tiles. */
+    /**
+     * Snaps tile vertices into a shared vertex list (vertices closer than
+     * `tolerance` become one). Handy for meshes, edge drawing without double
+     * strokes, and graph algorithms on the tiling.
+     *
+     * Note: substitution tilings that are not edge-to-edge (chair, pinwheel,
+     * sphinx) have vertices lying in the middle of neighbours' edges; those
+     * neighbours' faces will not list them.
+     */
+    function buildMesh(tiles, tolerance) {
+        const tol = tolerance ?? 1e-6 * (meanSize(tiles) || 1);
+        const vertices = [];
+        const buckets = new Map();
+        const key = (x, y) => `${Math.floor(x / tol)},${Math.floor(y / tol)}`;
+        const lookup = ([x, y]) => {
+            const bx = Math.floor(x / tol), by = Math.floor(y / tol);
+            for (let dx = -1; dx <= 1; dx++)
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (const i of buckets.get(`${bx + dx},${by + dy}`) ?? []) {
+                        const v = vertices[i];
+                        if (Math.abs(v[0] - x) <= tol && Math.abs(v[1] - y) <= tol)
+                            return i;
+                    }
+                }
+            vertices.push([x, y]);
+            const k = key(x, y);
+            const list = buckets.get(k);
+            if (list)
+                list.push(vertices.length - 1);
+            else
+                buckets.set(k, [vertices.length - 1]);
+            return vertices.length - 1;
+        };
+        const faces = tiles.map((t) => t.points().map(lookup));
+        const edgeSet = new Set();
+        const edges = [];
+        for (const f of faces) {
+            for (let i = 0; i < f.length; i++) {
+                const a = f[i], b = f[(i + 1) % f.length];
+                const k = a < b ? `${a},${b}` : `${b},${a}`;
+                if (!edgeSet.has(k)) {
+                    edgeSet.add(k);
+                    edges.push(a < b ? [a, b] : [b, a]);
+                }
+            }
+        }
+        return { vertices, faces, edges };
+    }
+    /**
+     * Joins pairs of tiles of type `type` that share their canonical edge
+     * (`edge[0]`, `edge[1]`) (vertex indices in the prototile's order).
+     *
+     * Example: Penrose Robinson triangles are [apex, B, C]; pairing on edge [1, 2]
+     * turns half-rhombs into rhombs. Tiles without a partner are returned alone.
+     */
+    function mergeAcrossEdge(tiles, type, edge, tolerance) {
+        const tol = tolerance ?? 1e-6 * (meanSize(tiles) || 1);
+        const snap = ([x, y]) => `${Math.round(x / tol)},${Math.round(y / tol)}`;
+        const open = new Map();
+        const out = [];
+        for (const t of tiles) {
+            if (t.tileType !== type)
+                continue;
+            const pts = t.points();
+            const ka = snap(pts[edge[0]]), kb = snap(pts[edge[1]]);
+            const key = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
+            const partner = open.get(key);
+            if (partner) {
+                open.delete(key);
+                out.push({ type, points: joinPolygons(partner.points(), t.points(), pts[edge[0]], pts[edge[1]]), parts: [partner, t] });
+            }
+            else
+                open.set(key, t);
+        }
+        for (const t of open.values())
+            out.push({ type, points: t.points(), parts: [t] });
+        return out;
+    }
+    /** Union of two polygons that share the edge u–v, returned counter-clockwise (y-up). */
+    function joinPolygons(p, q, u, v) {
+        const ccw = (poly) => (signedArea(poly) < 0 ? [...poly].reverse() : [...poly]);
+        const P = ccw(p), Q = ccw(q);
+        const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9 * (1 + Math.hypot(a[0], a[1]));
+        const idx = (poly, w) => poly.findIndex((x) => near(x, w));
+        // In CCW P the shared edge runs s→e; in CCW Q it runs e→s.
+        let s = idx(P, u), e = idx(P, v);
+        if ((s + 1) % P.length !== e)
+            [s, e] = [e, s];
+        const out = [];
+        for (let i = 0; i < P.length; i++)
+            out.push(P[(e + i) % P.length]); // e … s
+        const qs = idx(Q, P[s]);
+        for (let i = 1; i < Q.length - 1; i++)
+            out.push(Q[(qs + i) % Q.length]); // Q's vertices strictly between s and e
+        return out;
+    }
+    function meanSize(tiles) {
+        if (tiles.length === 0)
+            return 0;
+        return Math.sqrt(tiles.reduce((s, t) => s + t.area(), 0) / tiles.length);
+    }
+
+    const DEFAULT_PALETTE = ['#e9c46a', '#2a9d8f', '#e76f51', '#264653', '#f4a261', '#8ab17d', '#b56576'];
+    /** A fill function that colours by tile type, then shades mirrored tiles slightly. */
+    function colorByType(types, palette = DEFAULT_PALETTE) {
+        const map = new Map(types.map((t, i) => [t, palette[i % palette.length]]));
+        return (tile) => {
+            const base = map.get(tile.tileType) ?? '#999';
+            return tile.mirrored ? shade(base, -0.12) : base;
+        };
+    }
+    /** Colours each tile by the supertile `levelsUp` levels above it. */
+    function colorBySupertile(levelsUp, palette = DEFAULT_PALETTE) {
+        return (tile) => palette[hash(tile.ancestorId(levelsUp)) % palette.length];
+    }
+    function toSVG(tiles, options) {
+        const view = options.view ?? { minX: 0, minY: 0, maxX: options.width, maxY: options.height };
+        const sx = options.width / (view.maxX - view.minX);
+        const sy = options.height / (view.maxY - view.minY);
+        const map = ([x, y]) => {
+            const px = (x - view.minX) * sx;
+            const py = options.flipY ? (view.maxY - y) * sy : (y - view.minY) * sy;
+            return `${px.toFixed(2)},${py.toFixed(2)}`;
+        };
+        const fill = options.fill ?? colorByType([...new Set(tiles.map((t) => t.tileType))]);
+        const stroke = options.stroke ?? '#1d1d1d';
+        const sw = options.strokeWidth ?? 0.6;
+        const parts = [
+            `<svg xmlns="http://www.w3.org/2000/svg" width="${options.width}" height="${options.height}" viewBox="0 0 ${options.width} ${options.height}">`,
+        ];
+        if (options.background)
+            parts.push(`<rect width="100%" height="100%" fill="${options.background}"/>`);
+        parts.push(`<g stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round">`);
+        tiles.forEach((t, i) => parts.push(`<polygon points="${t.points().map(map).join(' ')}" fill="${fill(t, i)}"/>`));
+        for (const o of options.overlays ?? []) {
+            parts.push(`<polygon points="${o.points.map(map).join(' ')}" fill="${o.fill ?? 'none'}" stroke="${o.stroke ?? stroke}"/>`);
+        }
+        parts.push('</g></svg>');
+        return parts.join('\n');
+    }
+    function shade(hex, amount) {
+        const n = parseInt(hex.slice(1), 16);
+        const ch = (v) => Math.max(0, Math.min(255, Math.round(v + 255 * amount)));
+        const r = ch((n >> 16) & 255), g = ch((n >> 8) & 255), b = ch(n & 255);
+        return `#${((r << 16) | (g << 8) | b).toString(16).padStart(6, '0')}`;
+    }
+    function hash(s) {
+        let h = 2166136261;
+        for (let i = 0; i < s.length; i++) {
+            h ^= s.charCodeAt(i);
+            h = Math.imul(h, 16777619);
+        }
+        return h >>> 0;
+    }
+
+    /**
+     * Classic substitution tilings, each written as a drawing of its subdivision.
+     * `defineSubstitution` derives the exact placements and checks each one
+     * (inflation, area, eigenvalue, gap/overlap sampling) when this module loads.
+     */
+    const SQRT3_2 = Math.sqrt(3) / 2;
+    /** Triangular-lattice coordinates → Cartesian: a·(1, 0) + b·(½, √3⁄2). */
+    const tri = (a, b) => [a + b / 2, b * SQRT3_2];
+    const triAll = (pts) => pts.map(([a, b]) => tri(a, b));
+    const scaled = (pts, k) => pts.map(([x, y]) => [x * k, y * k]);
+    /**
+     * Chair (L-tromino) tiling, λ = 2. One prototile, four rotated children.
+     * Non-periodic, though the chair also tiles periodically without the rule.
+     */
+    const chair = (() => {
+        const L = [[0, 0], [2, 0], [2, 1], [1, 1], [1, 2], [0, 2]];
+        return defineSubstitution({
+            name: 'chair',
+            description: 'L-tromino substitution, inflation 2',
+            prototiles: { chair: L },
+            subdivisions: {
+                chair: {
+                    parent: scaled(L, 2),
+                    children: [
+                        { type: 'chair', label: 'corner', vertices: L },
+                        { type: 'chair', label: 'centre', vertices: [[1, 1], [3, 1], [3, 2], [2, 2], [2, 3], [1, 3]] },
+                        { type: 'chair', label: 'right arm', vertices: [[4, 0], [4, 2], [3, 2], [3, 1], [2, 1], [2, 0]] },
+                        { type: 'chair', label: 'top arm', vertices: [[0, 4], [0, 2], [1, 2], [1, 3], [2, 3], [2, 4]] },
+                    ],
+                },
+            },
+            inflation: 2,
+        });
+    })();
+    /**
+     * Sphinx tiling, λ = 2. The sphinx hexiamond (six unit triangles) splits
+     * into four half-size sphinxes, two of them mirrored.
+     */
+    const sphinx = (() => {
+        const S = [[0, 0], [3, 0], [2, 1], [1, 1], [0, 2]];
+        return defineSubstitution({
+            name: 'sphinx',
+            description: 'Sphinx hexiamond substitution, inflation 2 (uses reflections)',
+            prototiles: { sphinx: triAll(S) },
+            subdivisions: {
+                sphinx: {
+                    parent: triAll(S.map(([a, b]) => [2 * a, 2 * b])),
+                    children: [
+                        { type: 'sphinx', vertices: triAll([[3, 0], [0, 0], [0, 1], [1, 1], [1, 2]]) },
+                        { type: 'sphinx', vertices: triAll([[0, 4], [0, 1], [1, 1], [1, 2], [2, 2]]) },
+                        { type: 'sphinx', vertices: triAll([[1, 2], [4, 2], [4, 1], [3, 1], [3, 0]]) },
+                        { type: 'sphinx', vertices: triAll([[6, 0], [3, 0], [3, 1], [4, 1], [4, 2]]) },
+                    ],
+                },
+            },
+            inflation: 2,
+        });
+    })();
+    /**
+     * Half-hex tiling, λ = 2. Each half-hexagon (an isosceles trapezoid of three
+     * unit triangles) splits into four half-size half-hexagons.
+     */
+    const halfHex = (() => {
+        const H = [[0, 0], [2, 0], [1, 1], [0, 1]];
+        return defineSubstitution({
+            name: 'half-hex',
+            description: 'Half-hexagon substitution, inflation 2',
+            prototiles: { halfHex: triAll(H) },
+            subdivisions: {
+                halfHex: {
+                    parent: triAll(H.map(([a, b]) => [2 * a, 2 * b])),
+                    children: [
+                        { type: 'halfHex', vertices: triAll([[0, 2], [0, 0], [1, 0], [1, 1]]) },
+                        { type: 'halfHex', vertices: triAll([[2, 2], [0, 2], [1, 1], [2, 1]]) },
+                        { type: 'halfHex', vertices: triAll([[1, 0], [3, 0], [2, 1], [1, 1]]) },
+                        { type: 'halfHex', vertices: triAll([[4, 0], [2, 2], [2, 1], [3, 0]]) },
+                    ],
+                },
+            },
+            inflation: 2,
+        });
+    })();
+    /**
+     * Conway–Radin pinwheel tiling, λ = √5. A 1–2–√5 right triangle splits into
+     * five copies. Tiles appear in infinitely many orientations.
+     *
+     * Canonical vertices: [right angle, end of long leg, end of short leg].
+     * Default seed: two triangles forming a 2×1 rectangle.
+     */
+    const pinwheel = (() => {
+        const T = [[0, 0], [2, 0], [0, 1]];
+        return defineSubstitution({
+            name: 'pinwheel',
+            description: 'Conway–Radin pinwheel, inflation √5, statistically rotation-invariant',
+            prototiles: { triangle: T },
+            subdivisions: {
+                triangle: {
+                    // The inflated triangle drawn with its hypotenuse on the x-axis.
+                    parent: [[1, 2], [5, 0], [0, 0]],
+                    children: [
+                        { type: 'triangle', vertices: [[1, 0], [1, 2], [0, 0]] },
+                        { type: 'triangle', vertices: [[1, 0], [3, 0], [1, 1]] },
+                        { type: 'triangle', vertices: [[3, 0], [5, 0], [3, 1]] },
+                        { type: 'triangle', vertices: [[1, 1], [3, 1], [1, 2]] },
+                        { type: 'triangle', vertices: [[3, 1], [1, 1], [3, 0]] },
+                    ],
+                },
+            },
+            seed: [
+                { type: 'triangle', vertices: T },
+                { type: 'triangle', vertices: [[2, 1], [0, 1], [2, 0]] },
+            ],
+            inflation: Math.sqrt(5),
+        });
+    })();
+    /**
+     * Penrose P3 (rhomb) tiling via Robinson half-rhombs, λ = φ.
+     * Same rules as PenroseTilingAlgorithm, expressed as data. Vertices are
+     * [apex, B, C]; use `mergeAcrossEdge(tiles, type, [1, 2])` to get whole rhombs.
+     * Default seed: the 10-triangle "sun".
+     */
+    const penroseRhomb = (() => {
+        const phi = (1 + Math.sqrt(5)) / 2;
+        const iso = (apexDeg) => {
+            const h = (apexDeg / 2) * (Math.PI / 180);
+            return [[0, 0], [Math.cos(h), -Math.sin(h)], [Math.cos(h), Math.sin(h)]];
+        };
+        const thin = iso(36);
+        const thick = iso(108);
+        const lerp = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+        const [A1, B1, C1] = thin;
+        const P = lerp(A1, B1, 1 / phi);
+        const [A2, B2, C2] = thick;
+        const Q = lerp(B2, A2, 1 / phi);
+        const R = lerp(B2, C2, 1 / phi);
+        const flip = AffineTransform2D.reflection(0);
+        return defineSubstitution({
+            name: 'penrose-rhomb',
+            description: 'Penrose P3 via Robinson triangles, inflation φ',
+            prototiles: {
+                thin: { vertices: thin, metadata: { rhomb: 'thin', pairEdge: [1, 2] } },
+                thick: { vertices: thick, metadata: { rhomb: 'thick', pairEdge: [1, 2] } },
+            },
+            subdivisions: {
+                thin: {
+                    parent: thin,
+                    children: [
+                        { type: 'thin', vertices: [C1, P, B1] },
+                        { type: 'thick', vertices: [P, C1, A1] },
+                    ],
+                },
+                thick: {
+                    parent: thick,
+                    children: [
+                        { type: 'thick', vertices: [R, C2, A2] },
+                        { type: 'thick', vertices: [Q, R, B2] },
+                        { type: 'thin', vertices: [R, Q, A2] },
+                    ],
+                },
+            },
+            seed: Array.from({ length: 10 }, (_, i) => ({
+                type: 'thin',
+                transform: AffineTransform2D.rotation((i * Math.PI) / 5).compose(i % 2 ? flip : AffineTransform2D.identity()),
+            })),
+            inflation: phi,
+        });
+    })();
+    const catalog = { chair, sphinx, halfHex, pinwheel, penroseRhomb };
+
+    var index$6 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        AffineTransform2D: AffineTransform2D,
+        GenericSubstitutionRule: GenericSubstitutionRule,
+        SubstitutionDefinitionError: SubstitutionDefinitionError,
+        SubstitutionTile: SubstitutionTile,
+        SubstitutionTilingAlgorithm: SubstitutionTilingAlgorithm,
+        analyzeSubstitution: analyzeSubstitution,
+        buildMesh: buildMesh,
+        catalog: catalog,
+        chair: chair,
+        checkSubdivisionCoverage: checkSubdivisionCoverage,
+        colorBySupertile: colorBySupertile,
+        colorByType: colorByType,
+        defineSubstitution: defineSubstitution,
+        geometry: geometry,
+        halfHex: halfHex,
+        mergeAcrossEdge: mergeAcrossEdge,
+        penroseRhomb: penroseRhomb,
+        pinwheel: pinwheel,
+        sphinx: sphinx,
+        toSVG: toSVG
+    });
+
+    var index$5 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AmmannBeenkerMatchingRule: AmmannBeenkerMatchingRule,
         AmmannBeenkerSubstitutionRule: AmmannBeenkerSubstitutionRule,
@@ -19978,7 +24769,11 @@
         PenroseSubstitutionRule: PenroseSubstitutionRule,
         PenroseTile: PenroseTile,
         PenroseTilingAlgorithm: PenroseTilingAlgorithm,
-        PenroseTransform: PenroseTransform
+        PenroseTransform: PenroseTransform,
+        WangConstraint: WangConstraint,
+        WangTile: WangTile,
+        WangTilingAlgorithm: WangTilingAlgorithm,
+        substitution: index$6
     });
 
     /**
@@ -20304,7 +25099,7 @@
         }
     }
 
-    var index$2 = /*#__PURE__*/Object.freeze({
+    var index$4 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         HexagonalTiling: HexagonalTiling,
         RegularTilingAlgorithm: RegularTilingAlgorithm,
@@ -20312,24 +25107,686 @@
         TriangularTiling: TriangularTiling
     });
 
+    var index$3 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        regular: index$4
+    });
+
+    var index$2 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        tessellation: index$3,
+        tiling: index$5
+    });
+
+    // ---------------------------------------------------------------------------
+    // WebGPU helper
+    // ---------------------------------------------------------------------------
+    /** Lazily initialised singleton GPU device. */
+    let _device = null;
+    let _pipeline = null;
+    async function getDevice() {
+        if (_device)
+            return _device;
+        if (!navigator.gpu) {
+            throw new Error("WebGPU is not supported in this environment.");
+        }
+        const adapter = await navigator.gpu.requestAdapter();
+        if (!adapter)
+            throw new Error("Failed to obtain a WebGPU adapter.");
+        _device = await adapter.requestDevice();
+        _device.lost.then(() => { _device = null; _pipeline = null; });
+        return _device;
+    }
+    async function getPipeline(device, code) {
+        if (_pipeline)
+            return _pipeline;
+        const module = device.createShaderModule({ code: code });
+        _pipeline = await device.createComputePipelineAsync({
+            layout: "auto",
+            compute: { module, entryPoint: "main" },
+        });
+        return _pipeline;
+    }
+
+    // ---------------------------------------------------------------------------
+    // WGSL compute shader
+    // ---------------------------------------------------------------------------
+    // Pipeline:  sRGB (0-1) → linear RGB → OKLab → OKLCh
+    //
+    // Input  buffer layout: [r0, g0, b0, _pad0,  r1, g1, b1, _pad1, ...]  (f32 × 4 per pixel)
+    // Output buffer layout: [L0, C0, h0, _pad0,  L1, C1, h1, _pad1, ...]  (f32 × 4 per pixel)
+    //
+    // The padding element keeps each entry aligned to a vec4<f32> (16 bytes), which
+    // is required by WebGPU's uniform/storage buffer rules.
+    // ---------------------------------------------------------------------------
+    const RGB_TO_OKLCH_SHADER_SRC = /* wgsl */ `
+// ── Storage buffers ─────────────────────────────────────────────────────────
+@group(0) @binding(0) var<storage, read>       rgb_in  : array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read_write> lch_out : array<vec4<f32>>;
+ 
+// ── sRGB gamma → linear ────────────────────────────────────────────────────
+fn srgb_to_linear(c: f32) -> f32 {
+  if (c <= 0.04045) {
+    return c / 12.92;
+  }
+  return pow((c + 0.055) / 1.055, 2.4);
+}
+
+fn fast_cbrt(x: f32) -> f32 {
+  if (x == 0.0) { return 0.0; }
+  let ax = abs(x);
+
+  // Initial estimate via bit-manipulation approximation (cast trick not available
+  // in WGSL, so use a log2-based estimate instead)
+  var t = pow(ax, 0.3333333333);  // seed — one pow() for the estimate only
+
+  // Two Newton-Raphson iterations: t = (2t + x/t²) / 3
+  t = (2.0 * t + ax / (t * t)) * 0.3333333333;
+  t = (2.0 * t + ax / (t * t)) * 0.3333333333;
+
+  return select(-t, t, x >= 0.0);
+}
+ 
+// ── Linear RGB → OKLab ─────────────────────────────────────────────────────
+// Based on Björn Ottosson's OKLab formulation.
+// https://bottosson.github.io/posts/oklab/
+fn linear_rgb_to_oklab(rgb: vec3<f32>) -> vec3<f32> {
+  // M1 – RGB → approximate LMS
+  let l = 0.4122214708 * rgb.r + 0.5363325363 * rgb.g + 0.0514459929 * rgb.b;
+  let m = 0.2119034982 * rgb.r + 0.6806995451 * rgb.g + 0.1073969566 * rgb.b;
+  let s = 0.0883024619 * rgb.r + 0.2817188376 * rgb.g + 0.6299787005 * rgb.b;
+ 
+  // Cube-root non-linearity
+  let l_ = fast_cbrt(l);
+  let m_ = fast_cbrt(m);
+  let s_ = fast_cbrt(s);
+  
+  // M2 – cone responses → Lab
+  let L =  0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+  let a =  1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+  let b =  0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+ 
+  return vec3<f32>(L, a, b);
+}
+ 
+// ── OKLab → OKLCh ──────────────────────────────────────────────────────────
+fn oklab_to_oklch(lab: vec3<f32>) -> vec3<f32> {
+  let C = sqrt(lab.y * lab.y + lab.z * lab.z);
+  var h = atan2(lab.z, lab.y);          // range: (-π, π]
+  if (h < 0.0) { h = h + 6.28318530718; } // normalise to [0, 2π)
+  return vec3<f32>(lab.x, C, h);
+}
+ 
+// ── Entry point ─────────────────────────────────────────────────────────────
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&rgb_in)) { return; }
+ 
+  let srgb = rgb_in[idx].rgb;
+ 
+  // Linearise each channel
+  let linear = vec3<f32>(
+    srgb_to_linear(srgb.r),
+    srgb_to_linear(srgb.g),
+    srgb_to_linear(srgb.b),
+  );
+ 
+  let lab = linear_rgb_to_oklab(linear);
+  let lch = oklab_to_oklch(lab);
+ 
+  lch_out[idx] = vec4<f32>(lch, 0.0); // 4th component is padding
+}
+`;
+    /**
+     * Converts an array of sRGB colours to OKLCh on the GPU.
+     *
+     * @param colors - Array of {@link RGB} values (channels in [0, 1]).
+     * @returns      Promise resolving to an equal-length array of {@link OKLCh} values.
+     *
+     * @example
+     * ```ts
+     * const result = await rgbToOKLChBatch([
+     *   { r: 1, g: 0, b: 0 },   // red
+     *   { r: 0, g: 1, b: 0 },   // lime
+     *   { r: 0, g: 0, b: 1 },   // blue
+     * ]);
+     * // result[0] ≈ { L: 0.6279554, C: 0.2576985, h: 0.5477955 }
+     * ```
+     */
+    async function rgbToOKLChBatch(colors) {
+        if (colors.length === 0)
+            return [];
+        const device = await getDevice();
+        const pipeline = await getPipeline(device, RGB_TO_OKLCH_SHADER_SRC);
+        const count = colors.length;
+        // Each entry = vec4<f32> = 4 × 4 bytes = 16 bytes
+        const byteSize = count * 4 * Float32Array.BYTES_PER_ELEMENT;
+        // ── Upload input ──────────────────────────────────────────────────────────
+        const inputData = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+            inputData[i * 4 + 0] = colors[i].r;
+            inputData[i * 4 + 1] = colors[i].g;
+            inputData[i * 4 + 2] = colors[i].b;
+            inputData[i * 4 + 3] = 0; // padding
+        }
+        const inputBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        device.queue.writeBuffer(inputBuffer, 0, inputData);
+        // ── Output buffer (GPU-side) ──────────────────────────────────────────────
+        const outputBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+        });
+        // ── Staging buffer (CPU-readable) ─────────────────────────────────────────
+        const stagingBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+        });
+        // ── Bind group ────────────────────────────────────────────────────────────
+        const bindGroup = device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: [
+                { binding: 0, resource: { buffer: inputBuffer } },
+                { binding: 1, resource: { buffer: outputBuffer } },
+            ],
+        });
+        // ── Dispatch ──────────────────────────────────────────────────────────────
+        const commandEncoder = device.createCommandEncoder();
+        const pass = commandEncoder.beginComputePass();
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        // workgroup_size = 64; ceil(count / 64) workgroups
+        pass.dispatchWorkgroups(Math.ceil(count / 64));
+        pass.end();
+        // Copy result to staging
+        commandEncoder.copyBufferToBuffer(outputBuffer, 0, stagingBuffer, 0, byteSize);
+        device.queue.submit([commandEncoder.finish()]);
+        // ── Read back ─────────────────────────────────────────────────────────────
+        await stagingBuffer.mapAsync(GPUMapMode.READ);
+        const raw = new Float32Array(stagingBuffer.getMappedRange().slice(0));
+        stagingBuffer.unmap();
+        // ── Cleanup ───────────────────────────────────────────────────────────────
+        inputBuffer.destroy();
+        outputBuffer.destroy();
+        stagingBuffer.destroy();
+        // ── Unpack ───────────────────────────────────────────────────────────────
+        const result = [];
+        for (let i = 0; i < count; i++) {
+            result.push({
+                L: raw[i * 4 + 0],
+                C: raw[i * 4 + 1],
+                h: raw[i * 4 + 2],
+            });
+        }
+        return result;
+    }
+    /**
+     * Convenience wrapper that converts a single colour.
+     *
+     * For bulk work prefer {@link rgbToOKLChBatch} to amortise GPU overhead.
+     */
+    async function rgbToOKLCh(color) {
+        const [result] = await rgbToOKLChBatch([color]);
+        return result;
+    }
+    // ---------------------------------------------------------------------------
+    // WGSL compute shader
+    // ---------------------------------------------------------------------------
+    // Pipeline:  sRGB (0-1) → linear RGB → XYZ (D65) → CIE L*a*b*
+    //
+    // Input  buffer: [r, g, b, _pad, ...]  vec4<f32> per pixel
+    // Output buffer: [L, a, b, _pad, ...]  vec4<f32> per pixel
+    //
+    // D65 white point:  Xn = 0.95047,  Yn = 1.00000,  Zn = 1.08883
+    // ---------------------------------------------------------------------------
+    const RGB_TO_OKLAB_SHADER_SRC = /* wgsl */ `
+@group(0) @binding(0) var<storage, read>       rgb_in  : array<vec4<f32>>;
+@group(0) @binding(1) var<storage, read_write> lab_out : array<vec4<f32>>;
+ 
+// ── sRGB gamma → linear ────────────────────────────────────────────────────
+fn srgb_to_linear(c: f32) -> f32 {
+  if (c <= 0.04045) {
+    return c / 12.92;
+  }
+  return pow((c + 0.055) / 1.055, 2.4);
+}
+ 
+// ── Linear RGB → CIE XYZ (D65, sRGB primaries) ────────────────────────────
+// IEC 61966-2-1 matrix
+fn linear_rgb_to_xyz(rgb: vec3<f32>) -> vec3<f32> {
+  return vec3<f32>(
+    0.4124564 * rgb.r + 0.3575761 * rgb.g + 0.1804375 * rgb.b,
+    0.2126729 * rgb.r + 0.7151522 * rgb.g + 0.0721750 * rgb.b,
+    0.0193339 * rgb.r + 0.1191920 * rgb.g + 0.9503041 * rgb.b,
+  );
+}
+
+fn fast_cbrt(x: f32) -> f32 {
+  if (x == 0.0) { return 0.0; }
+  let ax = abs(x);
+
+  // Initial estimate via bit-manipulation approximation (cast trick not available
+  // in WGSL, so use a log2-based estimate instead)
+  var t = pow(ax, 0.3333333333);  // seed — one pow() for the estimate only
+
+  // Two Newton-Raphson iterations: t = (2t + x/t²) / 3
+  t = (2.0 * t + ax / (t * t)) * 0.3333333333;
+  t = (2.0 * t + ax / (t * t)) * 0.3333333333;
+
+  return select(-t, t, x >= 0.0);
+}
+ 
+// ── CIE f() – the cube-root / linear piecewise function ───────────────────
+// delta  = 6/29  ≈ 0.20690
+// delta² = 36/841
+// delta³ = 216/24389 ≈ 0.008856
+fn cie_f(t: f32) -> f32 {
+  if (t > 0.008856) {
+    return fast_cbrt(t);
+  }
+  // Linear segment:  (1/3) * (29/6)^2 * t  +  4/29
+  return 7.787037 * t + 0.137931;
+}
+ 
+// ── CIE XYZ → L*a*b* ──────────────────────────────────────────────────────
+// D65 reference white: Xn=0.95047, Yn=1.00000, Zn=1.08883
+fn xyz_to_lab(xyz: vec3<f32>) -> vec3<f32> {
+  let fx = cie_f(xyz.x / 0.95047);
+  let fy = cie_f(xyz.y / 1.00000);
+  let fz = cie_f(xyz.z / 1.08883);
+ 
+  let L = 116.0 * fy - 16.0;
+  let a = 500.0 * (fx - fy);
+  let b = 200.0 * (fy - fz);
+ 
+  return vec3<f32>(L, a, b);
+}
+ 
+// ── Entry point ─────────────────────────────────────────────────────────────
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let idx = gid.x;
+  if (idx >= arrayLength(&rgb_in)) { return; }
+ 
+  let srgb = rgb_in[idx].rgb;
+ 
+  let linear = vec3<f32>(
+    srgb_to_linear(srgb.r),
+    srgb_to_linear(srgb.g),
+    srgb_to_linear(srgb.b),
+  );
+ 
+  let xyz = linear_rgb_to_xyz(linear);
+  let lab = xyz_to_lab(xyz);
+ 
+  lab_out[idx] = vec4<f32>(lab, 0.0);
+}
+`;
+    /**
+     * Converts an array of sRGB colours to CIE L*a*b* on the GPU.
+     *
+     * @param colors - Array of {@link RGB} values (channels in [0, 1]).
+     * @returns      Promise resolving to an equal-length array of {@link CIELab} values.
+     *
+     * @example
+     * ```ts
+     * const result = await rgbToLabBatch([
+     *   { r: 1, g: 0, b: 0 },  // red
+     *   { r: 1, g: 1, b: 1 },  // white
+     *   { r: 0, g: 0, b: 0 },  // black
+     * ]);
+     * // result[0] ≈ { L: 53.389,  a:  80.105, b:  67.202 }
+     * // result[1] ≈ { L: 100.000, a:   0.000, b:   0.000 }
+     * // result[2] ≈ { L:   0.000, a:   0.000, b:   0.000 }
+     * ```
+     */
+    async function rgbToLabBatch(colors) {
+        if (colors.length === 0)
+            return [];
+        const device = await getDevice();
+        const pipeline = await getPipeline(device, RGB_TO_OKLAB_SHADER_SRC);
+        const count = colors.length;
+        const byteSize = count * 4 * Float32Array.BYTES_PER_ELEMENT; // vec4<f32> per pixel
+        // ── Upload input ──────────────────────────────────────────────────────────
+        const inputData = new Float32Array(count * 4);
+        for (let i = 0; i < count; i++) {
+            inputData[i * 4 + 0] = colors[i].r;
+            inputData[i * 4 + 1] = colors[i].g;
+            inputData[i * 4 + 2] = colors[i].b;
+            inputData[i * 4 + 3] = 0;
+        }
+        const inputBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        device.queue.writeBuffer(inputBuffer, 0, inputData);
+        // ── Output + staging buffers ──────────────────────────────────────────────
+        const outputBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+        });
+        const stagingBuffer = device.createBuffer({
+            size: byteSize,
+            usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+        });
+        // ── Bind group ────────────────────────────────────────────────────────────
+        const bindGroup = device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: [
+                { binding: 0, resource: { buffer: inputBuffer } },
+                { binding: 1, resource: { buffer: outputBuffer } },
+            ],
+        });
+        // ── Dispatch ──────────────────────────────────────────────────────────────
+        const commandEncoder = device.createCommandEncoder();
+        const pass = commandEncoder.beginComputePass();
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.dispatchWorkgroups(Math.ceil(count / 64));
+        pass.end();
+        commandEncoder.copyBufferToBuffer(outputBuffer, 0, stagingBuffer, 0, byteSize);
+        device.queue.submit([commandEncoder.finish()]);
+        // ── Read back ─────────────────────────────────────────────────────────────
+        await stagingBuffer.mapAsync(GPUMapMode.READ);
+        const raw = new Float32Array(stagingBuffer.getMappedRange().slice(0));
+        stagingBuffer.unmap();
+        // ── Cleanup ───────────────────────────────────────────────────────────────
+        inputBuffer.destroy();
+        outputBuffer.destroy();
+        stagingBuffer.destroy();
+        // ── Unpack ────────────────────────────────────────────────────────────────
+        const result = [];
+        for (let i = 0; i < count; i++) {
+            result.push({
+                L: raw[i * 4 + 0],
+                a: raw[i * 4 + 1],
+                b: raw[i * 4 + 2],
+            });
+        }
+        return result;
+    }
+    /**
+     * Convenience wrapper that converts a single colour.
+     *
+     * For bulk work prefer {@link rgbToLabBatch} to amortise GPU overhead.
+     */
+    async function rgbToLab(color) {
+        const [result] = await rgbToLabBatch([color]);
+        return result;
+    }
+    // ---------------------------------------------------------------------------
+    // WGSL compute shader
+    // ---------------------------------------------------------------------------
+    // Computes the full n * n DeltaE 2000 matrix in one dispatch.
+    // Each thread handles one (i, j) pair.
+    //
+    // Input  buffer : array<vec4<f32>>  – [L, a, b, pad] per colour
+    // Output buffer : array<f32>        – flat row-major n×n matrix
+    //                                     out[i * n + j] = deltaE(i, j)
+    //
+    // Params uniform : count (n), kL, kC, kH (default 1.0 each)
+    //
+    // The matrix is symmetric, but computing both triangles lets every thread
+    // stay independent (no cross-thread writes), which is faster on GPU than
+    // the synchronisation overhead of a triangular dispatch.
+    // ---------------------------------------------------------------------------
+    const DELTA_E2000_SHADER_SRC = /* wgsl */ `
+const POW_25_7   : f32 = 6103515625.0;  // 25^7
+const DEG_TO_RAD : f32 = 0.01745329252; // π / 180
+const RAD_TO_DEG : f32 = 57.2957795131; // 180 / π
+
+struct Params {
+  count : u32,
+  kL    : f32,
+  kC    : f32,
+  kH    : f32,
+}
+
+@group(0) @binding(0) var<uniform>            params    : Params;
+@group(0) @binding(1) var<storage, read>       lab_in   : array<vec4<f32>>;
+@group(0) @binding(2) var<storage, read_write> delta_out : array<f32>;
+
+fn delta_e_2000(labA: vec3<f32>, labB: vec3<f32>, kl: f32, kc: f32, kh: f32) -> f32 {
+  let l1 = labA.x; let a1 = labA.y; let b1 = labA.z;
+  let l2 = labB.x; let a2 = labB.y; let b2 = labB.z;
+
+  // ── Average L*, C* ────────────────────────────────────────────────────────
+  let avgL     = (l1 + l2) * 0.5;
+  let avgLm50  = avgL - 50.0;
+  let avgLm50Sq = avgLm50 * avgLm50;
+
+  let c1 = sqrt(a1 * a1 + b1 * b1);
+  let c2 = sqrt(a2 * a2 + b2 * b2);
+  let avgC  = (c1 + c2) * 0.5;
+
+  // ── G factor – chroma correction ──────────────────────────────────────────
+  let avgC2  = avgC  * avgC;
+  let avgC4  = avgC2 * avgC2;
+  let avgC7  = avgC4 * avgC2 * avgC;
+  let g      = (1.0 - sqrt(avgC7 / (avgC7 + POW_25_7))) * 0.5;
+  let onePlusG = 1.0 + g;
+
+  let a1p = a1 * onePlusG;
+  let a2p = a2 * onePlusG;
+  let c1p = sqrt(a1p * a1p + b1 * b1);
+  let c2p = sqrt(a2p * a2p + b2 * b2);
+  let avgCp = (c1p + c2p) * 0.5;
+
+  // ── Hue angles h'₁, h'₂ ──────────────────────────────────────────────────
+  var h1p = atan2(b1, a1p) * RAD_TO_DEG;
+  if (h1p < 0.0) { h1p += 360.0; }
+  var h2p = atan2(b2, a2p) * RAD_TO_DEG;
+  if (h2p < 0.0) { h2p += 360.0; }
+
+  // ── Average hue H̄' ────────────────────────────────────────────────────────
+  var avghp: f32;
+  if (abs(h1p - h2p) > 180.0) {
+    avghp = (h1p + h2p + 360.0) * 0.5;
+  } else {
+    avghp = (h1p + h2p) * 0.5;
+  }
+  let avghpRad = avghp * DEG_TO_RAD;
+
+  // ── T factor – hue rotation correction ───────────────────────────────────
+  let t = 1.0
+    - 0.17 * cos(avghpRad - 30.0  * DEG_TO_RAD)
+    + 0.24 * cos(2.0 * avghpRad)
+    + 0.32 * cos(3.0 * avghpRad + 6.0  * DEG_TO_RAD)
+    - 0.20 * cos(4.0 * avghpRad - 63.0 * DEG_TO_RAD);
+
+  // ── Δh' ───────────────────────────────────────────────────────────────────
+  var deltahp = h2p - h1p;
+  if (abs(deltahp) > 180.0) {
+    if (h2p <= h1p) { deltahp += 360.0; } else { deltahp -= 360.0; }
+  }
+
+  // ── Primary deltas ────────────────────────────────────────────────────────
+  let deltalp = l2 - l1;
+  let deltacp = c2p - c1p;
+  let deltahpFinal = 2.0 * sqrt(c1p * c2p) * sin(deltahp * DEG_TO_RAD * 0.5);
+
+  // ── Weighting functions ───────────────────────────────────────────────────
+  let sl = 1.0 + (0.015 * avgLm50Sq) / sqrt(20.0 + avgLm50Sq);
+  let sc = 1.0 + 0.045 * avgCp;
+  let sh = 1.0 + 0.015 * avgCp * t;
+
+  // ── Rotation term R_T ─────────────────────────────────────────────────────
+  let avgCp2 = avgCp * avgCp;
+  let avgCp4 = avgCp2 * avgCp2;
+  let avgCp7 = avgCp4 * avgCp2 * avgCp;
+  let deltaroArg = (avghp - 275.0) / 25.0;
+  let deltaro = 30.0 * exp(-(deltaroArg * deltaroArg));
+  let rc = 2.0 * sqrt(avgCp7 / (avgCp7 + POW_25_7));
+  let rt = -rc * sin(2.0 * deltaro * DEG_TO_RAD);
+
+  // ── Final ΔE₀₀ ────────────────────────────────────────────────────────────
+  let lTerm = deltalp       / (kl * sl);
+  let cTerm = deltacp       / (kc * sc);
+  let hTerm = deltahpFinal  / (kh * sh);
+
+  return sqrt(lTerm * lTerm + cTerm * cTerm + hTerm * hTerm + rt * cTerm * hTerm);
+}
+
+@compute @workgroup_size(8, 8)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let i = gid.x;
+  let j = gid.y;
+  let n = params.count;
+
+  if (i >= n || j >= n) { return; }
+
+  // Identical pair – skip the arithmetic
+  if (i == j) {
+    delta_out[i * n + j] = 0.0;
+    return;
+  }
+
+  let labA = lab_in[i].xyz;
+  let labB = lab_in[j].xyz;
+
+  delta_out[i * n + j] = delta_e_2000(labA, labB, params.kL, params.kC, params.kH);
+}
+`;
+    /**
+     * Computes the full n×n DeltaE 2000 matrix for an array of Lab colours on
+     * the GPU.  Every pair (i, j) is evaluated in parallel, making this suitable
+     * for the n^2 call patterns common in palette analysis or colour clustering.
+     *
+     * @param colors  - Array of n Lab colours.
+     * @param options - Optional kL / kC / kH weighting factors (default all 1).
+     * @returns       - Flat Float32Array of length n^2, row-major:
+     *                  `result[i * n + j]` is DeltaE2000(colors[i], colors[j]).
+     *                  The matrix is symmetric and the diagonal is always 0.
+     *
+     * @example
+     * ```ts
+     * const colors = [
+     *   { L: 50, a: 25, b: -30 },
+     *   { L: 55, a: 20, b: -25 },
+     *   { L: 40, a: -10, b: 15 },
+     * ];
+     * const matrix = await deltaE2000Matrix(colors);
+     * const de01 = matrix[0 * 3 + 1]; // ΔE between colors[0] and colors[1]
+     * ```
+     */
+    async function deltaE2000Matrix(colors, options = {}) {
+        const n = colors.length;
+        if (n === 0)
+            return new Float32Array(0);
+        const device = await getDevice();
+        const pipeline = await getPipeline(device, DELTA_E2000_SHADER_SRC);
+        const kL = Math.min(Math.max(options.kL ?? 1.0, 0.0), 2.0);
+        const kC = Math.min(Math.max(options.kC ?? 1.0, 0.0), 2.0);
+        const kH = Math.min(Math.max(options.kH ?? 1.0, 0.0), 2.0);
+        // ── Params uniform (count, kL, kC, kH) → 4 × f32 = 16 bytes ─────────────
+        const paramsBuffer = device.createBuffer({
+            size: 16,
+            usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+        });
+        const paramsData = new ArrayBuffer(16); // 4 × f32/u32
+        const view = new DataView(paramsData);
+        view.setUint32(0, n, true); // count as u32
+        view.setFloat32(4, kL, true);
+        view.setFloat32(8, kC, true);
+        view.setFloat32(12, kH, true);
+        device.queue.writeBuffer(paramsBuffer, 0, paramsData);
+        // ── Lab input: vec4<f32> per colour ──────────────────────────────────────
+        const labByteSize = n * 4 * Float32Array.BYTES_PER_ELEMENT;
+        const labData = new Float32Array(n * 4);
+        for (let i = 0; i < n; i++) {
+            labData[i * 4 + 0] = colors[i].L;
+            labData[i * 4 + 1] = colors[i].a;
+            labData[i * 4 + 2] = colors[i].b;
+            labData[i * 4 + 3] = 0;
+        }
+        const labBuffer = device.createBuffer({
+            size: labByteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST,
+        });
+        device.queue.writeBuffer(labBuffer, 0, labData);
+        // ── Output: n×n f32 matrix ────────────────────────────────────────────────
+        const outByteSize = n * n * Float32Array.BYTES_PER_ELEMENT;
+        const outputBuffer = device.createBuffer({
+            size: outByteSize,
+            usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC,
+        });
+        const stagingBuffer = device.createBuffer({
+            size: outByteSize,
+            usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+        });
+        // ── Bind group ────────────────────────────────────────────────────────────
+        const bindGroup = device.createBindGroup({
+            layout: pipeline.getBindGroupLayout(0),
+            entries: [
+                { binding: 0, resource: { buffer: paramsBuffer } },
+                { binding: 1, resource: { buffer: labBuffer } },
+                { binding: 2, resource: { buffer: outputBuffer } },
+            ],
+        });
+        // ── Dispatch (8×8 workgroups, each thread = one matrix cell) ─────────────
+        const wg = 8;
+        const commandEncoder = device.createCommandEncoder();
+        const pass = commandEncoder.beginComputePass();
+        pass.setPipeline(pipeline);
+        pass.setBindGroup(0, bindGroup);
+        pass.dispatchWorkgroups(Math.ceil(n / wg), Math.ceil(n / wg));
+        pass.end();
+        commandEncoder.copyBufferToBuffer(outputBuffer, 0, stagingBuffer, 0, outByteSize);
+        device.queue.submit([commandEncoder.finish()]);
+        // ── Read back ─────────────────────────────────────────────────────────────
+        await stagingBuffer.mapAsync(GPUMapMode.READ);
+        const result = new Float32Array(stagingBuffer.getMappedRange().slice(0));
+        stagingBuffer.unmap();
+        // ── Cleanup ───────────────────────────────────────────────────────────────
+        paramsBuffer.destroy();
+        labBuffer.destroy();
+        outputBuffer.destroy();
+        stagingBuffer.destroy();
+        return result;
+    }
+    /**
+     * Convenience helper: returns the DeltaE2000 for a single pair.
+     *
+     * For bulk work always prefer {@link deltaE2000Matrix} — the per-call GPU
+     * overhead dominates for small n.
+     */
+    async function deltaE2000(a, b, options) {
+        const m = await deltaE2000Matrix([a, b], options);
+        return m[0 * 2 + 1]; // [0,1] cell
+    }
+
+    var color = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        deltaE2000: deltaE2000,
+        deltaE2000Matrix: deltaE2000Matrix,
+        rgbToLab: rgbToLab,
+        rgbToLabBatch: rgbToLabBatch,
+        rgbToOKLCh: rgbToOKLCh,
+        rgbToOKLChBatch: rgbToOKLChBatch
+    });
+
     var index$1 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        regular: index$2
+        color: color
     });
 
     var index = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        tessellation: index$1,
-        tiling: index$3
+        core: index$1
     });
 
-    exports.composition = index$m;
-    exports.core = index$n;
-    exports.distribution = index$4;
-    exports.layout = index$k;
-    exports.lindenmayer = index$i;
-    exports.math = index$8;
-    exports.pattern = index;
+    exports.algorithms = index$r;
+    exports.composition = index$p;
+    exports.core = index$s;
+    exports.distribution = index$7;
+    exports.gpu = index;
+    exports.layout = index$n;
+    exports.lindenmayer = index$l;
+    exports.math = index$b;
+    exports.pattern = index$2;
 
 }));
 //# sourceMappingURL=index.umd.js.map
