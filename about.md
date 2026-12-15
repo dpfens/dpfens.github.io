@@ -13,13 +13,13 @@ last_modified_at: 2026-12-01
         <p></p>
     </div>
     <div class="hero-right hero-content hero-bottom px-0 pt-0 min-vh-50 h-lg-100 paper-texture maxh-100vh">
-        <img class="w-100 h-100 object-fit-cover" src="/assets/img/me-tritone.webp">
+        <img class="w-100 h-100 object-fit-cover" src="/assets/img/me-tritone.webp" alt="Portrait of Doug, smiling, in a red and yellow tritone style.">
     </div>
 </div>
 
 <div class="hero bg-orange-3 border-3 border-bottom border-black">
     <div class="hero-left hero-content hero-bottom px-0 pt-0 min-vh-50 h-lg-100 paper-texture">
-        <img class="w-100 h-100 object-fit-cover" src="/assets/img/1cdaab4b-605f-4c49-92fb-338f65ddf1b6.jpeg">
+        <img class="w-100 h-100 object-fit-cover" src="/assets/img/1cdaab4b-605f-4c49-92fb-338f65ddf1b6.jpeg" alt="A multi-monitor workstation facing a window onto farmland.">
     </div>
     <div class="hero-right hero-content hero-top d-flex flex-column justify-content-center border-lg-3 border-end-lg border-lg-black py-4 min-vh-50">
         <h2 class="headline">Research Engineering: From Paper to Production</h2>
@@ -31,11 +31,11 @@ last_modified_at: 2026-12-01
 <div class="hero bg-orange-3 border-3 border-bottom border-black">
     <div class="hero-left hero-top hero-content d-flex flex-column justify-content-center pt-3 min-vh-50">
         <h2 class="headline">Engineering for both corporate and customer budgets</h2>
-        <p class="tagline">In the Tidewater region people are constantly on a budget, technical literacy varies dramatically, and broadband and cell phone service are not ubiquitous. This makes more it more important for the software they use to be designed for backward compatibility & in-place upgrades, use a <a href="https://gordonbrander.com/notes/low-floor-wide-walls-high-ceiling/">low-floor, high ceiling & wide walls</a> approach, and be <a href="https://www.inkandswitch.com/essay/local-first/">local-first</a> when possible to avoid further compressing their margins .</p>
+        <p class="tagline">In the Tidewater region people are constantly on a budget, technical literacy varies dramatically, and broadband and cell phone service are not ubiquitous. This makes it more important for the software they use to be designed for backward compatibility & in-place upgrades, use a <a href="https://gordonbrander.com/notes/low-floor-wide-walls-high-ceiling/">low-floor, high ceiling & wide walls</a> approach, and be <a href="https://www.inkandswitch.com/essay/local-first/">local-first</a> when possible to avoid further compressing their margins .</p>
         <p class="tagline">It's why I <a href="{% link project/_posts/2026-10-05-petgraph-wasm.md %}">ported a Rust graph library to WebAssembly</a> to run graph algorithms 2x to 300x faster in the web browsers people already have, why <a href="{% link project/_posts/2026-07-27-dog-studio.md %}">DoG Studio</a> for sketchifying images runs on-device and gracefully degrades from WebGPU to WebGL to plain CPU instead of requiring a graphics card, and why <a href="{% link project/_posts/2026-08-11-epochron-stopwatch.md %}">Epochron multi-stopwatch</a> works regardless of cell reception and is upgradeable in-place.</p>
     </div>
     <div class="hero-right hero-bottom hero-content border-lg-3 border-end-lg border-lg-black px-0 pt-0 min-vh-50 h-lg-100 paper-texture">
-        <img class="w-100 h-100 object-fit-cover" src="/assets/img/53c23ce7-7706-405d-a366-2a5e85e46749.jpg">
+        <img class="w-100 h-100 object-fit-cover" src="/assets/img/53c23ce7-7706-405d-a366-2a5e85e46749.jpg" alt="">
     </div>
 </div>
 
@@ -74,7 +74,7 @@ last_modified_at: 2026-12-01
 
 <div class="hero bg-blue-2 border-3 border-bottom border-black">
     <div class="hero-left hero-content hero-top border-lg-3 border-end-lg border-lg-black px-0 pt-0 min-vh-50 h-lg-100 paper-texture">
-        <img class="w-100 h-100 object-fit-cover" src="/assets/img/3e7a9410-3454-4fbc-a75d-266be5048481.jpeg">
+        <img class="w-100 h-100 object-fit-cover" src="/assets/img/3e7a9410-3454-4fbc-a75d-266be5048481.jpeg" alt="A child reading in bed while the window opens onto spaceships and fantastical worlds.">
     </div>
     <div class="hero-right hero-content hero-bottom d-flex flex-column justify-content-center pt-3 min-vh-50">
         <h2 class="headline">Compounding Interest of Reading</h2>
@@ -93,7 +93,7 @@ last_modified_at: 2026-12-01
         <p class="tagline">Software is similar. Whether a thing turns out to be easy or difficult is mostly decided by small choices made long ago. When a seemingly hard feature is quickly added, it's mostly because someone carefully laid foundation and designed components long before. When it fights you, you're paying for a carelessly-laid foundation.</p>
     </div>
     <div class="hero-right hero-content hero-bottom px-0 pt-0 min-vh-50 h-lg-100 paper-texture">
-        <img class="w-100 h-100 object-fit-cover" src="/assets/img/e75eeaea-6eb8-4869-81c3-4444517da83d.jpeg">
+        <img class="w-100 h-100 object-fit-cover" src="/assets/img/e75eeaea-6eb8-4869-81c3-4444517da83d.jpeg" alt="A runner on a sunlit road between autumn trees and the shore.">
     </div>
 </div>
 
