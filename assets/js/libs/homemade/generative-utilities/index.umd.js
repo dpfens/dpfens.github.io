@@ -4561,7 +4561,7 @@
         }
     }
 
-    var index$v = /*#__PURE__*/Object.freeze({
+    var index$w = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinarySplitStrategy: BinarySplitStrategy,
         FibonacciSplitStrategy: FibonacciSplitStrategy,
@@ -5283,7 +5283,7 @@
         };
     }
 
-    var index$u = /*#__PURE__*/Object.freeze({
+    var index$v = /*#__PURE__*/Object.freeze({
         __proto__: null,
         buildGridEdges: buildGridEdges,
         remapLabelsDense: remapLabelsDense,
@@ -5291,22 +5291,22 @@
         segmentGrid: segmentGrid
     });
 
-    var index$t = /*#__PURE__*/Object.freeze({
+    var index$u = /*#__PURE__*/Object.freeze({
         __proto__: null,
         IndexedUnionFind: IndexedUnionFind,
         KeyedUnionFind: KeyedUnionFind,
         SpatialHash: SpatialHash,
         conversion: conversion,
-        felzenszwalbHuttenlocher: index$u,
+        felzenszwalbHuttenlocher: index$v,
         mapping: mapping,
-        trees: index$v
+        trees: index$w
     });
 
-    var index$s = /*#__PURE__*/Object.freeze({
+    var index$t = /*#__PURE__*/Object.freeze({
         __proto__: null,
         color: color$1,
         types: vector,
-        utils: index$t
+        utils: index$u
     });
 
     /**
@@ -6172,7 +6172,7 @@
         XMeans: XMeans
     });
 
-    var index$r = /*#__PURE__*/Object.freeze({
+    var index$s = /*#__PURE__*/Object.freeze({
         __proto__: null,
         clustering: clustering
     });
@@ -7706,7 +7706,7 @@
         regionMeanColors: regionMeanColors
     });
 
-    var index$q = /*#__PURE__*/Object.freeze({
+    var index$r = /*#__PURE__*/Object.freeze({
         __proto__: null,
         balance: balance$1,
         dabLayout: dabLayout,
@@ -7716,9 +7716,9 @@
         weight: weight
     });
 
-    var index$p = /*#__PURE__*/Object.freeze({
+    var index$q = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        color: index$q
+        color: index$r
     });
 
     /**
@@ -7988,16 +7988,16 @@
         }
     }
 
-    var index$o = /*#__PURE__*/Object.freeze({
+    var index$p = /*#__PURE__*/Object.freeze({
         __proto__: null,
         HaltonSampler: HaltonSampler,
         RobertsSampler: RobertsSampler,
         SobolSampler: SobolSampler
     });
 
-    var index$n = /*#__PURE__*/Object.freeze({
+    var index$o = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        lowDiscrepancy: index$o
+        lowDiscrepancy: index$p
     });
 
     /** Construct a module. Params default to empty for non-parametric use. */
@@ -8832,7 +8832,7 @@
         };
     }
 
-    var index$m = /*#__PURE__*/Object.freeze({
+    var index$n = /*#__PURE__*/Object.freeze({
         __proto__: null,
         Turtle2D: Turtle2D,
         Turtle3D: Turtle3D,
@@ -9632,7 +9632,7 @@
      *   parser/        — classic L-system text syntax
      */
 
-    var index$l = /*#__PURE__*/Object.freeze({
+    var index$m = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ALWAYS: ALWAYS,
         And: And,
@@ -9670,7 +9670,7 @@
         rule: rule,
         tmpl: tmpl,
         traceRewrite: traceRewrite,
-        turtle: index$m,
+        turtle: index$n,
         wordToString: wordToString
     });
 
@@ -10673,7 +10673,7 @@
         }
     }
 
-    var index$k = /*#__PURE__*/Object.freeze({
+    var index$l = /*#__PURE__*/Object.freeze({
         __proto__: null,
         CatmullRomInterpolator: CatmullRomInterpolator,
         CubicBezierInterpolator: CubicBezierInterpolator,
@@ -10848,7 +10848,7 @@
         }
     }
 
-    var index$j = /*#__PURE__*/Object.freeze({
+    var index$k = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BilinearInterpolator: BilinearInterpolator,
         LinearInterpolator: LinearInterpolator,
@@ -10976,7 +10976,7 @@
         }
     }
 
-    var index$i = /*#__PURE__*/Object.freeze({
+    var index$j = /*#__PURE__*/Object.freeze({
         __proto__: null,
         PerlinInterpolator: PerlinInterpolator
     });
@@ -11746,7 +11746,7 @@
     const result = interpolator.interpolate(points, 0.5);
     */
 
-    var index$h = /*#__PURE__*/Object.freeze({
+    var index$i = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ASpline: ASpline,
         BSpline: BSpline,
@@ -11758,12 +11758,12 @@
         UniformBSplineInterpolator: UniformBSplineInterpolator
     });
 
-    var index$g = /*#__PURE__*/Object.freeze({
+    var index$h = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        cubic: index$k,
-        linear: index$j,
-        miscellaneous: index$i,
-        spline: index$h
+        cubic: index$l,
+        linear: index$k,
+        miscellaneous: index$j,
+        spline: index$i
     });
 
     /**
@@ -16322,7 +16322,7 @@
         }
     }
 
-    var index$f = /*#__PURE__*/Object.freeze({
+    var index$g = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BetaBinomialDistribution: BetaBinomialDistribution$1,
         BetaDistribution: BetaDistribution,
@@ -16803,10 +16803,10 @@
         OrdinalDistribution: OrdinalDistribution
     });
 
-    var index$e = /*#__PURE__*/Object.freeze({
+    var index$f = /*#__PURE__*/Object.freeze({
         __proto__: null,
         categorical: categorical,
-        continuous: index$f,
+        continuous: index$g,
         ordinal: ordinal
     });
 
@@ -17482,7 +17482,7 @@
         }
     }
 
-    var index$d = /*#__PURE__*/Object.freeze({
+    var index$e = /*#__PURE__*/Object.freeze({
         __proto__: null,
         LCGRandom: LCGRandom,
         MersenneTwister: MersenneTwister,
@@ -17492,10 +17492,10 @@
         XORShiftRandom: XORShiftRandom
     });
 
-    var index$c = /*#__PURE__*/Object.freeze({
+    var index$d = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        distribution: index$e,
-        generator: index$d
+        distribution: index$f,
+        generator: index$e
     });
 
     /**
@@ -17962,12 +17962,12 @@
         tanimotoCoefficient: tanimotoCoefficient
     });
 
-    var index$b = /*#__PURE__*/Object.freeze({
+    var index$c = /*#__PURE__*/Object.freeze({
         __proto__: null,
         algorithms: algorithms,
-        interpolation: index$g,
+        interpolation: index$h,
         metricSpace: metricSpace,
-        random: index$c,
+        random: index$d,
         similarity: similarity
     });
 
@@ -20285,7 +20285,7 @@
         }
     }
 
-    var index$a = /*#__PURE__*/Object.freeze({
+    var index$b = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BitangentNoise3D: BitangentNoise3D,
         BitangentNoise4D: BitangentNoise4D,
@@ -21168,7 +21168,7 @@
         }
     }
 
-    var index$9 = /*#__PURE__*/Object.freeze({
+    var index$a = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinPacker: BinPacker,
         CirclePacker: CirclePacker,
@@ -21490,17 +21490,17 @@
         }
     }
 
-    var index$8 = /*#__PURE__*/Object.freeze({
+    var index$9 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         PoissonDiskSampler: PoissonDiskSampler,
         assignMeanBalanced: assignMeanBalanced
     });
 
-    var index$7 = /*#__PURE__*/Object.freeze({
+    var index$8 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        noise: index$a,
-        packing: index$9,
-        sampling: index$8
+        noise: index$b,
+        packing: index$a,
+        sampling: index$9
     });
 
     class AbstractTilingAlgorithm {
@@ -22033,7 +22033,7 @@
     /* ------------------------------------------------------------------ *
      * Winding helpers
      * ------------------------------------------------------------------ */
-    function signedArea$1(verts) {
+    function signedArea$2(verts) {
         let s = 0;
         for (let i = 0; i < verts.length; i++) {
             const a = verts[i];
@@ -22043,7 +22043,7 @@
         return s / 2;
     }
     function ensureTriangleCCW(t) {
-        if (signedArea$1(t.vertices) < 0) {
+        if (signedArea$2(t.vertices) < 0) {
             // Reverse v[1] and v[2] only; vertex 0 stays the right-angle anchor,
             // and reversing those two flips chirality.
             const tmp = t.vertices[1];
@@ -22055,7 +22055,7 @@
         }
     }
     function ensureRhombCCW(t) {
-        if (signedArea$1(t.vertices) < 0) {
+        if (signedArea$2(t.vertices) < 0) {
             // Reverse winding while preserving "vertex 0 is acute". Reversing
             // [V0,V1,V2,V3] gives [V3,V2,V1,V0]; rotate by 1 to get [V0,V3,V2,V1].
             const v = t.vertices;
@@ -23367,7 +23367,7 @@
         return [v.get(0), v.get(1)];
     }
     /** Positive for counter-clockwise in y-up coordinates. */
-    function signedArea(poly) {
+    function signedArea$1(poly) {
         let s = 0;
         for (let i = 0, n = poly.length; i < n; i++) {
             const [x1, y1] = poly[i];
@@ -23523,7 +23523,7 @@
         const insideUnion = (p) => polygons.some((poly) => pointInPolygon(p, poly));
         const boundary = [];
         for (const poly of polygons) {
-            const ccw = signedArea(poly) > 0;
+            const ccw = signedArea$1(poly) > 0;
             for (let i = 0, n = poly.length; i < n; i++) {
                 const a = poly[i], b = poly[(i + 1) % n];
                 const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -23599,7 +23599,7 @@
         polygonIntersectsRect: polygonIntersectsRect,
         rectsOverlap: rectsOverlap,
         segmentsIntersect: segmentsIntersect,
-        signedArea: signedArea,
+        signedArea: signedArea$1,
         toPoint: toPoint
     });
 
@@ -23717,7 +23717,7 @@
             if (pts.length !== n) {
                 throw new Error(`SubstitutionTile.fromTile: ${tile.tileType} needs ${n} vertices, got ${pts.length}`);
             }
-            const scale = Math.sqrt(Math.abs(signedArea(pts))) || 1;
+            const scale = Math.sqrt(Math.abs(signedArea$1(pts))) || 1;
             for (const reversed of [false, true]) {
                 const ordered = reversed ? [...pts].reverse() : pts;
                 for (let shift = 0; shift < n; shift++) {
@@ -23783,7 +23783,7 @@
         for (const [type, raw] of Object.entries(spec.prototiles)) {
             const vertices = (isPointList(raw) ? raw : raw.vertices).map((p) => [p[0], p[1]]);
             const metadata = isPointList(raw) ? undefined : raw.metadata;
-            const area = Math.abs(signedArea(vertices));
+            const area = Math.abs(signedArea$1(vertices));
             if (vertices.length < 3 || !(area > 0)) {
                 issues.push(`prototile "${type}" must be a polygon with positive area`);
                 continue;
@@ -24490,7 +24490,7 @@
     }
     /** Union of two polygons that share the edge u–v, returned counter-clockwise (y-up). */
     function joinPolygons(p, q, u, v) {
-        const ccw = (poly) => (signedArea(poly) < 0 ? [...poly].reverse() : [...poly]);
+        const ccw = (poly) => (signedArea$1(poly) < 0 ? [...poly].reverse() : [...poly]);
         const P = ccw(p), Q = ccw(q);
         const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1e-9 * (1 + Math.hypot(a[0], a[1]));
         const idx = (poly, w) => poly.findIndex((x) => near(x, w));
@@ -24734,7 +24734,7 @@
     })();
     const catalog = { chair, sphinx, halfHex, pinwheel, penroseRhomb };
 
-    var index$6 = /*#__PURE__*/Object.freeze({
+    var index$7 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AffineTransform2D: AffineTransform2D,
         GenericSubstitutionRule: GenericSubstitutionRule,
@@ -24758,6 +24758,1900 @@
         toSVG: toSVG
     });
 
+    function vec2$4(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    /** Maps -0 to 0 so elements and results compare cleanly. */
+    const clean = (n) => (n === 0 ? 0 : n);
+    /** [cos, sin] for 0, 1, 2, 3 quarter turns. Exact, unlike Math.cos(k * PI / 2). */
+    const QUARTER_TURN = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+    ];
+    /**
+     * 2D affine transform implementing the `TransformMatrix` interface.
+     *
+     * Element layout is the SVG one, `[a, b, c, d, e, f]`, representing
+     *
+     *     | a  c  e |
+     *     | b  d  f |
+     *     | 0  0  1 |
+     *
+     * so a point maps as `x' = a*x + c*y + e`, `y' = b*x + d*y + f`, and
+     * `toSvg()` can be dropped straight into a `transform` attribute.
+     *
+     * Conventions:
+     * - Coordinates are y-down (screen/SVG). A positive rotation angle therefore
+     *   appears clockwise on screen.
+     * - `a.compose(b)` is the matrix product `a · b`: **`b` is applied first**,
+     *   then `a`. `a.then(b)` reads left to right: `a` first, then `b`.
+     * - Instances are immutable.
+     */
+    class Affine2D {
+        elements;
+        constructor(a, b, c, d, e, f) {
+            if (![a, b, c, d, e, f].every((n) => Number.isFinite(n))) {
+                throw new Error('Affine2D elements must be finite numbers');
+            }
+            this.elements = new Float64Array([clean(a), clean(b), clean(c), clean(d), clean(e), clean(f)]);
+        }
+        // ---- factories --------------------------------------------------------
+        static identity() {
+            return new Affine2D(1, 0, 0, 1, 0, 0);
+        }
+        static fromElements(a, b, c, d, e, f) {
+            return new Affine2D(a, b, c, d, e, f);
+        }
+        /** Adopts any `TransformMatrix` that uses the 6-element SVG layout. */
+        static from(m) {
+            if (m instanceof Affine2D)
+                return m;
+            // `TransformMatrix.elements` has no agreed layout (6 numbers [a b c d e f], or a 3x3 of 9), so
+            // do not read it. An affine map is fixed by where it sends the origin and the two unit vectors.
+            const o = m.transform(vec2$4(0, 0));
+            const x = m.transform(vec2$4(1, 0));
+            const y = m.transform(vec2$4(0, 1));
+            const e = o.get(0), f = o.get(1);
+            return new Affine2D(x.get(0) - e, x.get(1) - f, y.get(0) - e, y.get(1) - f, e, f);
+        }
+        static translation(tx, ty) {
+            return new Affine2D(1, 0, 0, 1, tx, ty);
+        }
+        /** Rotation by `angle` radians (clockwise on screen), about `center` or the origin. */
+        static rotation(angle, center) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return Affine2D.linearAbout(cos, sin, -sin, cos, center);
+        }
+        /**
+         * Exact rotation by a whole number of quarter turns (clockwise on screen).
+         * Negative values turn the other way. Entries are exactly 0 or ±1, so
+         * repeated tile rotations never accumulate floating-point error.
+         */
+        static quarterTurns(turns, center) {
+            if (!Number.isInteger(turns)) {
+                throw new Error(`quarterTurns expects an integer, got ${turns}`);
+            }
+            const k = ((turns % 4) + 4) % 4;
+            const [cos, sin] = QUARTER_TURN[k];
+            return Affine2D.linearAbout(cos, sin, -sin, cos, center);
+        }
+        static scaling(sx, sy = sx, center) {
+            return Affine2D.linearAbout(sx, 0, 0, sy, center);
+        }
+        /** Mirror across the vertical line `x = cx`. */
+        static flipHorizontal(cx = 0) {
+            return new Affine2D(-1, 0, 0, 1, 2 * cx, 0);
+        }
+        /** Mirror across the horizontal line `y = cy`. */
+        static flipVertical(cy = 0) {
+            return new Affine2D(1, 0, 0, -1, 0, 2 * cy);
+        }
+        /** Linear part `[[a, c], [b, d]]` applied about `center` (or the origin). */
+        static linearAbout(a, b, c, d, center) {
+            if (!center)
+                return new Affine2D(a, b, c, d, 0, 0);
+            const cx = center.get(0);
+            const cy = center.get(1);
+            return new Affine2D(a, b, c, d, cx - (a * cx + c * cy), cy - (b * cx + d * cy));
+        }
+        // ---- element accessors -----------------------------------------------
+        get a() { return this.elements[0]; }
+        get b() { return this.elements[1]; }
+        get c() { return this.elements[2]; }
+        get d() { return this.elements[3]; }
+        get e() { return this.elements[4]; }
+        get f() { return this.elements[5]; }
+        // ---- TransformMatrix --------------------------------------------------
+        transform(vector) {
+            const x = vector.get(0);
+            const y = vector.get(1);
+            return vec2$4(this.a * x + this.c * y + this.e, this.b * x + this.d * y + this.f);
+        }
+        /** Matrix product `this · other`: `other` is applied first, then `this`. */
+        compose(other) {
+            const o = Affine2D.from(other);
+            return new Affine2D(this.a * o.a + this.c * o.b, this.b * o.a + this.d * o.b, this.a * o.c + this.c * o.d, this.b * o.c + this.d * o.d, this.a * o.e + this.c * o.f + this.e, this.b * o.e + this.d * o.f + this.f);
+        }
+        /** Left-to-right chaining: apply `this` first, then `next`. */
+        then(next) {
+            return Affine2D.from(next).compose(this);
+        }
+        /** @throws if the matrix is singular. */
+        inverse() {
+            const det = this.determinant;
+            if (Math.abs(det) < 1e-12) {
+                throw new Error('Cannot invert a singular transform');
+            }
+            const { a, b, c, d, e, f } = this;
+            return new Affine2D(d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det);
+        }
+        // ---- inspection -------------------------------------------------------
+        get determinant() {
+            return this.a * this.d - this.b * this.c;
+        }
+        /** True for rotations/translations/scalings; false once a mirror is involved. */
+        get isOrientationPreserving() {
+            return this.determinant > 0;
+        }
+        /**
+         * If this transform is a similarity (rotation, uniform scale, translation,
+         * optionally with one mirror), returns its decomposition. Otherwise `undefined`.
+         *
+         * For a mirrored similarity the linear part is `scale · R(angle) · diag(1, -1)`.
+         */
+        similarity(epsilon = 1e-9) {
+            const { a, b, c, d } = this;
+            const scale = Math.hypot(a, b);
+            if (scale <= epsilon)
+                return undefined;
+            const rotation = Math.abs(a - d) <= epsilon && Math.abs(b + c) <= epsilon;
+            const mirror = Math.abs(a + d) <= epsilon && Math.abs(b - c) <= epsilon;
+            if (!rotation && !mirror)
+                return undefined;
+            return { scale, angle: Math.atan2(b, a), mirrored: mirror && !rotation };
+        }
+        isSimilarity(epsilon = 1e-9) {
+            return this.similarity(epsilon) !== undefined;
+        }
+        isIdentity(epsilon = 1e-12) {
+            return this.equals(Affine2D.identity(), epsilon);
+        }
+        equals(other, epsilon = 1e-12) {
+            const o = other.elements;
+            if (o.length !== 6)
+                return false;
+            for (let i = 0; i < 6; i++) {
+                if (Math.abs(this.elements[i] - o[i]) > epsilon)
+                    return false;
+            }
+            return true;
+        }
+        /** SVG `transform` attribute value, e.g. `matrix(0 1 -1 0 10 0)`. */
+        toSvg(precision = 6) {
+            const parts = Array.from(this.elements, (n) => {
+                const r = Number(n.toFixed(precision));
+                return String(r === 0 ? 0 : r);
+            });
+            return `matrix(${parts.join(' ')})`;
+        }
+        toString() {
+            return `Affine2D${this.toSvg()}`;
+        }
+    }
+
+    function vec2$3(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    // ---------------------------------------------------------------------------
+    // Builders
+    // ---------------------------------------------------------------------------
+    const moveTo = (to) => ({ kind: 'M', to });
+    const lineTo = (to) => ({ kind: 'L', to });
+    const cubicTo = (c1, c2, to) => ({ kind: 'C', c1, c2, to });
+    const closePath = () => ({ kind: 'Z' });
+    /** Full SVG-style elliptical arc. `xAxisRotation` is in radians. */
+    function arcTo(to, rx, ry, xAxisRotation, largeArc, sweep) {
+        if (!Number.isFinite(rx) || !Number.isFinite(ry) || !Number.isFinite(xAxisRotation)) {
+            throw new Error('Arc radii and rotation must be finite numbers');
+        }
+        return { kind: 'A', rx, ry, xAxisRotation, largeArc, sweep, to };
+    }
+    /** Circular arc of the given radius. */
+    function circularArcTo(to, radius, sweep, largeArc = false) {
+        return arcTo(to, radius, radius, 0, largeArc, sweep);
+    }
+    /** `M p0 L p1 L p2 ...` (plus `Z` if `closed`). Empty input gives an empty path. */
+    function segmentsFromPoints(points, closed = false) {
+        if (points.length === 0)
+            return [];
+        const out = [moveTo(points[0])];
+        for (let i = 1; i < points.length; i++)
+            out.push(lineTo(points[i]));
+        if (closed)
+            out.push(closePath());
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Arc -> cubic Béziers
+    // ---------------------------------------------------------------------------
+    function lineAsCubic(from, to) {
+        const x0 = from.get(0), y0 = from.get(1);
+        const x1 = to.get(0), y1 = to.get(1);
+        return cubicTo(vec2$3(x0 + (x1 - x0) / 3, y0 + (y1 - y0) / 3), vec2$3(x0 + (2 * (x1 - x0)) / 3, y0 + (2 * (y1 - y0)) / 3), to);
+    }
+    /**
+     * Converts an arc to cubic Béziers (at most 90° each), following the SVG
+     * implementation notes (F.6.5/F.6.6). Maximum radial error is about 0.03% of
+     * the radius.
+     *
+     * Degenerate cases follow SVG: identical endpoints give no segments, a zero
+     * radius gives a straight line.
+     *
+     * @param from - The current point the arc starts from.
+     */
+    function arcToCubics(from, arc) {
+        const x1 = from.get(0), y1 = from.get(1);
+        const x2 = arc.to.get(0), y2 = arc.to.get(1);
+        if (x1 === x2 && y1 === y2)
+            return [];
+        let rx = Math.abs(arc.rx);
+        let ry = Math.abs(arc.ry);
+        if (rx === 0 || ry === 0)
+            return [lineAsCubic(from, arc.to)];
+        const cosPhi = Math.cos(arc.xAxisRotation);
+        const sinPhi = Math.sin(arc.xAxisRotation);
+        // Step 1: midpoint in the ellipse's rotated frame.
+        const dx2 = (x1 - x2) / 2;
+        const dy2 = (y1 - y2) / 2;
+        const x1p = cosPhi * dx2 + sinPhi * dy2;
+        const y1p = -sinPhi * dx2 + cosPhi * dy2;
+        // Scale radii up if they cannot span the endpoints.
+        const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lambda > 1) {
+            const s = Math.sqrt(lambda);
+            rx *= s;
+            ry *= s;
+        }
+        // Step 2: center in the rotated frame.
+        const rx2 = rx * rx;
+        const ry2 = ry * ry;
+        const num = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p;
+        const den = rx2 * y1p * y1p + ry2 * x1p * x1p;
+        const sign = arc.largeArc === arc.sweep ? -1 : 1;
+        const coef = den === 0 ? 0 : sign * Math.sqrt(Math.max(0, num / den));
+        const cxp = (coef * rx * y1p) / ry;
+        const cyp = (-coef * ry * x1p) / rx;
+        // Step 3: center in user space.
+        const cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+        const cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+        // Step 4: start angle and sweep angle.
+        const ux = (x1p - cxp) / rx;
+        const uy = (y1p - cyp) / ry;
+        const vx = (-x1p - cxp) / rx;
+        const vy = (-y1p - cyp) / ry;
+        const theta1 = Math.atan2(uy, ux);
+        let dTheta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+        if (!arc.sweep && dTheta > 0)
+            dTheta -= 2 * Math.PI;
+        else if (arc.sweep && dTheta < 0)
+            dTheta += 2 * Math.PI;
+        // Split into pieces of at most 90 degrees.
+        const n = Math.max(1, Math.ceil(Math.abs(dTheta) / (Math.PI / 2) - 1e-9));
+        const delta = dTheta / n;
+        const k = (4 / 3) * Math.tan(delta / 4);
+        const toUser = (px, py) => vec2$3(cx + cosPhi * rx * px - sinPhi * ry * py, cy + sinPhi * rx * px + cosPhi * ry * py);
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const a0 = theta1 + i * delta;
+            const a1 = theta1 + (i + 1) * delta;
+            const cos0 = Math.cos(a0), sin0 = Math.sin(a0);
+            const cos1 = Math.cos(a1), sin1 = Math.sin(a1);
+            out.push(cubicTo(toUser(cos0 - k * sin0, sin0 + k * cos0), toUser(cos1 + k * sin1, sin1 - k * cos1), i === n - 1 ? arc.to : toUser(cos1, sin1)));
+        }
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Transform
+    // ---------------------------------------------------------------------------
+    /**
+     * Applies an affine transform to a path.
+     *
+     * Arcs stay arcs under similarities (rotation, uniform scale, translation,
+     * mirroring), which covers tile placement. A mirror flips the sweep direction.
+     * Under a general affine map (e.g. non-uniform scale) a circle becomes a
+     * rotated ellipse, so arcs are converted to cubic Béziers first.
+     */
+    function transformSegments(segments, m) {
+        const sim = m.similarity();
+        const out = [];
+        let current;
+        let start;
+        for (const seg of segments) {
+            switch (seg.kind) {
+                case 'M':
+                    current = start = seg.to;
+                    out.push(moveTo(m.transform(seg.to)));
+                    break;
+                case 'L':
+                    current = seg.to;
+                    out.push(lineTo(m.transform(seg.to)));
+                    break;
+                case 'C':
+                    current = seg.to;
+                    out.push(cubicTo(m.transform(seg.c1), m.transform(seg.c2), m.transform(seg.to)));
+                    break;
+                case 'A':
+                    if (sim) {
+                        // Linear part = scale * R(angle) [* diag(1,-1) if mirrored].
+                        out.push({
+                            kind: 'A',
+                            rx: seg.rx * sim.scale,
+                            ry: seg.ry * sim.scale,
+                            xAxisRotation: sim.mirrored ? sim.angle - seg.xAxisRotation : sim.angle + seg.xAxisRotation,
+                            largeArc: seg.largeArc,
+                            sweep: sim.mirrored ? !seg.sweep : seg.sweep,
+                            to: m.transform(seg.to),
+                        });
+                    }
+                    else {
+                        if (!current)
+                            throw new Error('Path must start with a moveTo (M) segment');
+                        for (const c of arcToCubics(current, seg)) {
+                            out.push(cubicTo(m.transform(c.c1), m.transform(c.c2), m.transform(c.to)));
+                        }
+                    }
+                    current = seg.to;
+                    break;
+                case 'Z':
+                    current = start;
+                    out.push(seg);
+                    break;
+            }
+        }
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Flatten (bridge to the points-only interfaces)
+    // ---------------------------------------------------------------------------
+    function flattenCubic(from, c, tolerance, out) {
+        const x0 = from.get(0), y0 = from.get(1);
+        const x1 = c.c1.get(0), y1 = c.c1.get(1);
+        const x2 = c.c2.get(0), y2 = c.c2.get(1);
+        const x3 = c.to.get(0), y3 = c.to.get(1);
+        // Wang's formula: n segments keep the deviation below `tolerance`.
+        const m = Math.max(Math.hypot(x0 - 2 * x1 + x2, y0 - 2 * y1 + y2), Math.hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3));
+        const n = Math.max(1, Math.ceil(Math.sqrt((0.75 * m) / tolerance)));
+        for (let i = 1; i < n; i++) {
+            const t = i / n;
+            const mt = 1 - t;
+            const w0 = mt * mt * mt, w1 = 3 * mt * mt * t, w2 = 3 * mt * t * t, w3 = t * t * t;
+            out.push(vec2$3(w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3, w0 * y0 + w1 * y1 + w2 * y2 + w3 * y3));
+        }
+        out.push(c.to);
+    }
+    /**
+     * Flattens a path into polylines so it can feed the points-based interfaces
+     * (`IPointReducer`, `ICurveFitter`, `IPathCommandGenerator`).
+     *
+     * @param tolerance - Maximum distance between a curve and its polyline.
+     *   Arcs are approximated by cubics first (see `arcToCubics`).
+     */
+    function flattenSegments(segments, tolerance = 0.01) {
+        if (!(tolerance > 0))
+            throw new RangeError('tolerance must be positive');
+        const out = [];
+        let poly;
+        let start;
+        let cur;
+        // Drawing after `Z` (or after `M`) lazily opens a subpath at the current point.
+        const ensure = () => {
+            if (poly)
+                return poly;
+            if (!cur)
+                throw new Error('Path must start with a moveTo (M) segment');
+            poly = { points: [cur], closed: false };
+            out.push(poly);
+            return poly;
+        };
+        for (const seg of segments) {
+            switch (seg.kind) {
+                case 'M':
+                    start = cur = seg.to;
+                    poly = undefined;
+                    break;
+                case 'L':
+                    ensure().points.push(seg.to);
+                    cur = seg.to;
+                    break;
+                case 'C': {
+                    const p = ensure();
+                    flattenCubic(cur, seg, tolerance, p.points);
+                    cur = seg.to;
+                    break;
+                }
+                case 'A': {
+                    const p = ensure();
+                    let from = cur;
+                    for (const c of arcToCubics(from, seg)) {
+                        flattenCubic(from, c, tolerance, p.points);
+                        from = c.to;
+                    }
+                    cur = seg.to;
+                    break;
+                }
+                case 'Z':
+                    if (poly) {
+                        poly.closed = true;
+                        const pts = poly.points;
+                        if (pts.length > 1 && pts[0].equals(pts[pts.length - 1]))
+                            pts.pop();
+                    }
+                    poly = undefined;
+                    cur = start;
+                    break;
+            }
+        }
+        return out;
+    }
+    /**
+     * Reverses an open subpath. `start` is where it begins and `segments` are the
+     * drawing segments after the `M` (`L`, `C` and `A` only). Returns a path that
+     * starts with a `moveTo` at the old end and finishes at `start`, tracing the
+     * same curve backwards: cubic control points swap, arc sweep flips.
+     * @throws on `M` or `Z` inside `segments`
+     */
+    function reverseSubpath(start, segments) {
+        const starts = [];
+        let cur = start;
+        for (const s of segments) {
+            if (s.kind === 'M' || s.kind === 'Z')
+                throw new Error(`reverseSubpath takes only L, C and A segments, got ${s.kind}`);
+            starts.push(cur);
+            cur = s.to;
+        }
+        const out = [moveTo(cur)];
+        for (let i = segments.length - 1; i >= 0; i--) {
+            const s = segments[i];
+            const to = starts[i];
+            if (s.kind === 'L')
+                out.push(lineTo(to));
+            else if (s.kind === 'C')
+                out.push(cubicTo(s.c2, s.c1, to));
+            else
+                out.push({ ...s, sweep: !s.sweep, to });
+        }
+        return out;
+    }
+
+    /**
+     * Writes `PathSegment`s as an SVG path `d` string.
+     *
+     * - Supports M, L, C, A and Z. (H, V, S, Q and T are never emitted, so
+     *   `supportsCommand` reports false for them.)
+     * - Relative mode keeps the first `M` absolute, as SVG treats it that way
+     *   anyway. Deltas are computed from the already-rounded absolute positions,
+     *   so rounding error does not accumulate along a long path.
+     * - Arc `xAxisRotation` is converted from radians to the degrees SVG expects.
+     */
+    class SvgSegmentCommandGenerator {
+        relative;
+        precision;
+        constructor(options = {}) {
+            const precision = options.precision ?? 3;
+            if (!Number.isInteger(precision) || precision < 0 || precision > 12) {
+                throw new RangeError('precision must be an integer between 0 and 12');
+            }
+            this.precision = precision;
+            this.relative = options.relative ?? false;
+        }
+        setRelativeCommands(useRelative) {
+            this.relative = useRelative;
+        }
+        supportsCommand(command) {
+            return command === 'M' || command === 'L' || command === 'C' || command === 'A';
+        }
+        /** Points-only entry point required by `IPathCommandGenerator`: emits `M p0 L p1 L p2 ...`. */
+        generateCommands(points) {
+            return this.generateFromSegments(segmentsFromPoints(points));
+        }
+        generateFromSegments(segments) {
+            const rel = this.relative;
+            const q = (n) => {
+                const r = Number(n.toFixed(this.precision));
+                return r === 0 ? 0 : r; // no "-0"
+            };
+            const num = (n) => String(q(n));
+            let first = true;
+            let cx = 0, cy = 0; // current point, quantized
+            let sx = 0, sy = 0; // subpath start, quantized
+            const parts = [];
+            for (const seg of segments) {
+                if (first && seg.kind !== 'M') {
+                    throw new Error('Path must start with a moveTo (M) segment');
+                }
+                switch (seg.kind) {
+                    case 'M': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel && !first ? `m${num(x - cx)} ${num(y - cy)}` : `M${num(x)} ${num(y)}`);
+                        cx = sx = x;
+                        cy = sy = y;
+                        break;
+                    }
+                    case 'L': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel ? `l${num(x - cx)} ${num(y - cy)}` : `L${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'C': {
+                        const x1 = q(seg.c1.get(0)), y1 = q(seg.c1.get(1));
+                        const x2 = q(seg.c2.get(0)), y2 = q(seg.c2.get(1));
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel
+                            ? `c${num(x1 - cx)} ${num(y1 - cy)} ${num(x2 - cx)} ${num(y2 - cy)} ${num(x - cx)} ${num(y - cy)}`
+                            : `C${num(x1)} ${num(y1)} ${num(x2)} ${num(y2)} ${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'A': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        const head = `${num(seg.rx)} ${num(seg.ry)} ${num((seg.xAxisRotation * 180) / Math.PI)} ${seg.largeArc ? 1 : 0} ${seg.sweep ? 1 : 0}`;
+                        parts.push(rel ? `a${head} ${num(x - cx)} ${num(y - cy)}` : `A${head} ${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'Z':
+                        parts.push(rel ? 'z' : 'Z');
+                        cx = sx;
+                        cy = sy;
+                        break;
+                }
+                first = false;
+            }
+            return parts.join('');
+        }
+    }
+
+    function vec2$2(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    /** The first cell `lattice.cells` yields, or throws if it has none. */
+    function firstCell(lattice) {
+        for (const cell of lattice.cells(1, 1))
+            return cell;
+        throw new Error('The lattice has no cells');
+    }
+    // ---------------------------------------------------------------------------
+    // Helpers that work for any lattice
+    // ---------------------------------------------------------------------------
+    /** Edge index after `turns` clockwise rotation steps (negative turns go the other way). */
+    function rotateEdgeIndex(edge, turns, sides) {
+        return (((edge + turns) % sides) + sides) % sides;
+    }
+    /** Midpoint of edge `edge` of a polygon (edge i runs from vertex i to vertex i + 1). */
+    function polygonEdgeMidpoint(polygon, edge) {
+        if (!Number.isInteger(edge) || edge < 0 || edge >= polygon.length) {
+            throw new RangeError(`edge ${edge} out of range for a ${polygon.length}-sided cell`);
+        }
+        const p = polygon[edge];
+        const q = polygon[(edge + 1) % polygon.length];
+        return vec2$2((p.get(0) + q.get(0)) / 2, (p.get(1) + q.get(1)) / 2);
+    }
+    /** Midpoint of one edge of a cell. Truchet strokes meet at these points. */
+    function edgeMidpoint(lattice, cell, edge) {
+        return polygonEdgeMidpoint(lattice.polygon(cell), edge);
+    }
+    // ---------------------------------------------------------------------------
+    // Square lattice
+    // ---------------------------------------------------------------------------
+    /**
+     * Axis-aligned square grid. Cell (x, y) covers
+     * `[ox + x*s, ox + (x+1)*s) x [oy + y*s, oy + (y+1)*s)`.
+     *
+     * Vertices are top-left, top-right, bottom-right, bottom-left, so the edges
+     * are 0 = top, 1 = right, 2 = bottom, 3 = left.
+     */
+    class SquareLattice {
+        sides = 4;
+        finite = false;
+        cellSize;
+        origin;
+        constructor(cellSize = 1, origin = vec2$2(0, 0)) {
+            if (!Number.isFinite(cellSize) || cellSize <= 0) {
+                throw new RangeError(`cellSize must be a positive finite number, got ${cellSize}`);
+            }
+            this.cellSize = cellSize;
+            this.origin = origin;
+        }
+        keyOf(cell) {
+            return `${cell[0]},${cell[1]}`;
+        }
+        parseKey(key) {
+            const parts = key.split(',');
+            const x = Number(parts[0]);
+            const y = Number(parts[1]);
+            if (parts.length !== 2 || !Number.isInteger(x) || !Number.isInteger(y)) {
+                throw new Error(`Invalid cell key: "${key}"`);
+            }
+            return [x, y];
+        }
+        *cells(width, height) {
+            for (let y = 0; y < height; y++) {
+                for (let x = 0; x < width; x++) {
+                    yield [x, y];
+                }
+            }
+        }
+        polygon(cell) {
+            const s = this.cellSize;
+            const x0 = this.origin.get(0) + cell[0] * s;
+            const y0 = this.origin.get(1) + cell[1] * s;
+            return [vec2$2(x0, y0), vec2$2(x0 + s, y0), vec2$2(x0 + s, y0 + s), vec2$2(x0, y0 + s)];
+        }
+        center(cell) {
+            const s = this.cellSize;
+            return vec2$2(this.origin.get(0) + (cell[0] + 0.5) * s, this.origin.get(1) + (cell[1] + 0.5) * s);
+        }
+        neighbor(cell, edge) {
+            const [x, y] = cell;
+            switch (edge) {
+                case 0: return { cell: [x, y - 1], edge: 2 };
+                case 1: return { cell: [x + 1, y], edge: 3 };
+                case 2: return { cell: [x, y + 1], edge: 0 };
+                case 3: return { cell: [x - 1, y], edge: 1 };
+                default: throw new RangeError(`edge ${edge} out of range for a square cell`);
+            }
+        }
+        cellAt(point) {
+            const s = this.cellSize;
+            return [
+                Math.floor((point.get(0) - this.origin.get(0)) / s),
+                Math.floor((point.get(1) - this.origin.get(1)) / s),
+            ];
+        }
+    }
+
+    /**
+     * Immutable finite distribution with explicit weights; a plain implementation
+     * of `ICategoricalDistribution`. `TruchetTiling` only depends on the
+     * interface, so any other implementation can be used in its place.
+     *
+     * States are compared by identity (`Map` semantics), so pass the same object
+     * references you put in `support`. States with zero weight are dropped, in
+     * keeping with "all states with nonzero probability".
+     */
+    class WeightedCategorical {
+        support;
+        probabilities;
+        indexOf;
+        /**
+         * @param entries - `[state, weight]` pairs. Weights need not sum to 1.
+         *   Repeated states have their weights added.
+         * @throws RangeError for a negative or non-finite weight, or if nothing has positive weight.
+         */
+        constructor(entries) {
+            const merged = new Map();
+            for (const [state, weight] of entries) {
+                if (!Number.isFinite(weight) || weight < 0) {
+                    throw new RangeError(`Weights must be finite and non-negative, got ${weight}`);
+                }
+                if (weight > 0)
+                    merged.set(state, (merged.get(state) ?? 0) + weight);
+            }
+            let total = 0;
+            for (const w of merged.values())
+                total += w;
+            if (merged.size === 0 || !Number.isFinite(total) || total <= 0) {
+                throw new RangeError('A distribution needs at least one state with positive weight');
+            }
+            const support = [];
+            const probabilities = [];
+            for (const [state, weight] of merged) {
+                support.push(state);
+                probabilities.push(weight / total);
+            }
+            this.support = support;
+            this.probabilities = probabilities;
+            this.indexOf = new Map(support.map((s, i) => [s, i]));
+        }
+        static uniform(states) {
+            return new WeightedCategorical(Array.from(states, (s) => [s, 1]));
+        }
+        /** A distribution that always yields `state`. */
+        static pointMass(state) {
+            return new WeightedCategorical([[state, 1]]);
+        }
+        sample(rng) {
+            return rng.choice(this.support, this.probabilities);
+        }
+        pmf(state) {
+            const i = this.indexOf.get(state);
+            return i === undefined ? 0 : this.probabilities[i];
+        }
+        /**
+         * `p'(s) ∝ p(s)^(1/T)`. `T = 1` returns this distribution, `T = 0` keeps only
+         * the most likely states (ties stay equally likely), `T = Infinity` is uniform.
+         */
+        withTemperature(temperature) {
+            if (Number.isNaN(temperature) || temperature < 0) {
+                throw new RangeError(`temperature must be >= 0, got ${temperature}`);
+            }
+            if (temperature === 1)
+                return this;
+            if (temperature === Infinity)
+                return WeightedCategorical.uniform(this.support);
+            let maxP = 0;
+            for (const p of this.probabilities)
+                if (p > maxP)
+                    maxP = p;
+            if (temperature === 0) {
+                return new WeightedCategorical(this.support.map((s, i) => [s, this.probabilities[i] === maxP ? 1 : 0]));
+            }
+            // Work in log space relative to the maximum so tiny temperatures do not overflow.
+            const logMax = Math.log(maxP);
+            return new WeightedCategorical(this.support.map((s, i) => [s, Math.exp((Math.log(this.probabilities[i]) - logMax) / temperature)]));
+        }
+        /** Shannon entropy in bits. */
+        entropy() {
+            let h = 0;
+            for (const p of this.probabilities)
+                h -= p * Math.log2(p);
+            return h;
+        }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Cell geometry helpers
+    // ---------------------------------------------------------------------------
+    function distance(a, b) {
+        return Math.hypot(a.get(0) - b.get(0), a.get(1) - b.get(1));
+    }
+    function createCellContext(lattice, cell) {
+        const polygon = lattice.polygon(cell);
+        const sides = polygon.length;
+        if (sides !== lattice.sides) {
+            throw new Error(`Lattice reports ${lattice.sides} sides but produced a ${sides}-gon`);
+        }
+        return {
+            lattice,
+            cell,
+            sides,
+            polygon,
+            center: lattice.center(cell),
+            size: distance(polygon[0], polygon[1]),
+            edgeMidpoint: (edge) => polygonEdgeMidpoint(polygon, edge),
+            local: (u, v) => {
+                if (sides !== 4)
+                    throw new Error('local(u, v) is only available for four-sided cells');
+                const origin = polygon[0];
+                const along = polygon[1].subtract(origin);
+                const down = polygon[3].subtract(origin);
+                return origin.add(along.scale(u)).add(down.scale(v));
+            },
+        };
+    }
+    /**
+     * The symmetry of a regular cell given by (optionally) mirroring across the
+     * vertical line through `center`, then rotating `rotation` steps clockwise
+     * about it. Four-sided cells use exact quarter turns.
+     */
+    function symmetryMatrix(sides, center, rotation, mirrored) {
+        const turn = sides === 4
+            ? Affine2D.quarterTurns(rotation, center)
+            : Affine2D.rotation((2 * Math.PI * rotation) / sides, center);
+        return mirrored ? Affine2D.flipHorizontal(center.get(0)).then(turn) : turn;
+    }
+    /**
+     * Where each edge of `polygon` goes under `m`: `result[e]` is the index of the
+     * edge whose midpoint `m` maps edge `e`'s midpoint onto.
+     * @throws if `m` is not a symmetry of the polygon
+     */
+    function edgePermutation(polygon, m) {
+        const mids = polygon.map((_, e) => polygonEdgeMidpoint(polygon, e));
+        const tolerance = 1e-6 * Math.max(distance(polygon[0], polygon[1]), 1e-12);
+        return mids.map((mid) => {
+            const image = m.transform(mid);
+            const j = mids.findIndex((q) => distance(image, q) <= tolerance);
+            if (j < 0)
+                throw new Error('Transform is not a symmetry of the cell');
+            return j;
+        });
+    }
+    /** `out[perm[e]] = labels[e]`. */
+    function permuteLabels(labels, perm) {
+        const out = new Array(labels.length);
+        labels.forEach((label, e) => {
+            out[perm[e]] = label;
+        });
+        return out;
+    }
+    /**
+     * A placed Truchet tile: the generic `Tile` data (outline, type, metadata)
+     * plus the drawn geometry and edge labels.
+     *
+     * For tiles made by `TruchetTileSet.build` (and so by `TruchetTiling`), edge
+     * indices always agree with the lattice's own edge numbering.
+     */
+    class TruchetTile {
+        vertices;
+        tileType;
+        metadata;
+        /** Geometry in world coordinates, already oriented and positioned. */
+        paths;
+        edgeLabels;
+        /** Lattice cell this tile sits in. Absent after `transform()`, which detaches the tile. */
+        cell;
+        variant;
+        constructor(init) {
+            this.vertices = init.vertices.slice();
+            this.tileType = init.tileType;
+            if (init.metadata)
+                this.metadata = { ...init.metadata };
+            this.paths = init.paths;
+            this.edgeLabels = init.edgeLabels;
+            this.cell = init.cell;
+            this.variant = init.variant;
+        }
+        /**
+         * Applies an affine transform to the outline and geometry. The result is
+         * detached from the lattice (`cell` and `variant` are dropped).
+         *
+         * An orientation-reversing matrix would leave the outline counter-clockwise,
+         * so the vertex order is reversed to keep it clockwise, and `edgeLabels`
+         * are re-indexed to follow their edges. Edge indices of a transformed tile
+         * follow its own vertex order and need not match any lattice's numbering.
+         */
+        transform(matrix) {
+            const m = Affine2D.from(matrix);
+            let vertices = this.vertices.map((v) => m.transform(v));
+            let labels = this.edgeLabels;
+            if (!m.isOrientationPreserving) {
+                // new vertex k = old vertex n-1-k, so new edge k is old edge (n-2-k) reversed
+                vertices = vertices.reverse();
+                if (labels) {
+                    const n = labels.length;
+                    const old = labels;
+                    labels = old.map((_, k) => old[(((n - 2 - k) % n) + n) % n]);
+                }
+            }
+            return new TruchetTile({
+                vertices,
+                tileType: this.tileType,
+                paths: transformSegments(this.paths, m),
+                metadata: this.metadata,
+                edgeLabels: labels,
+            });
+        }
+        clone() {
+            return new TruchetTile({
+                vertices: this.vertices.map((v) => v.clone()),
+                tileType: this.tileType,
+                paths: this.paths.slice(),
+                metadata: this.metadata,
+                edgeLabels: this.edgeLabels?.slice(),
+                cell: this.cell,
+                variant: this.variant,
+            });
+        }
+    }
+
+    /** Outline comparison resolution, as fractions of the cell size. */
+    const SAMPLE_STEP = 0.02;
+    const MATCH_DISTANCE = 0.025;
+    /** Densely sampled outline of some paths, as flat [x0, y0, x1, y1, ...]. */
+    function sampleOutline(paths, size) {
+        const out = [];
+        const step = size * SAMPLE_STEP;
+        const addEdge = (ax, ay, bx, by) => {
+            const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step));
+            for (let k = 0; k <= n; k++)
+                out.push(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n);
+        };
+        for (const poly of flattenSegments(paths, size * 1e-3)) {
+            const pts = poly.points;
+            if (pts.length === 1)
+                out.push(pts[0].get(0), pts[0].get(1));
+            for (let i = 0; i + 1 < pts.length; i++) {
+                addEdge(pts[i].get(0), pts[i].get(1), pts[i + 1].get(0), pts[i + 1].get(1));
+            }
+            if (poly.closed && pts.length > 1) {
+                const last = pts[pts.length - 1];
+                addEdge(last.get(0), last.get(1), pts[0].get(0), pts[0].get(1));
+            }
+        }
+        return out;
+    }
+    /** True if every sample of each outline has a sample of the other within `eps`. */
+    function sameOutline(a, b, eps) {
+        const covers = (from, to) => {
+            const e2 = eps * eps;
+            for (let i = 0; i < from.length; i += 2) {
+                let found = false;
+                for (let j = 0; j < to.length; j += 2) {
+                    const dx = from[i] - to[j], dy = from[i + 1] - to[j + 1];
+                    if (dx * dx + dy * dy <= e2) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (!found)
+                    return false;
+            }
+            return true;
+        };
+        return covers(a, b) && covers(b, a);
+    }
+    function sameLabels(a, b) {
+        if (!a || !b)
+            return a === b;
+        return a.length === b.length && a.every((label, i) => label === b[i]);
+    }
+    function mergeMetadata(fromCell, fromDefinition) {
+        if (!fromCell && !fromDefinition)
+            return undefined;
+        return { ...fromCell, ...fromDefinition };
+    }
+    function validateDefinition(def, sides) {
+        if (typeof def.id !== 'string' || def.id.length === 0) {
+            throw new Error('Tile definitions need a non-empty string id');
+        }
+        if (typeof def.paths !== 'function') {
+            throw new Error(`Tile "${def.id}": paths must be a function of the cell`);
+        }
+        if (def.weight !== undefined && (!Number.isFinite(def.weight) || def.weight < 0)) {
+            throw new RangeError(`Tile "${def.id}": weight must be finite and non-negative`);
+        }
+        if (def.edgeLabels && def.edgeLabels.length !== sides) {
+            throw new Error(`Tile "${def.id}": expected ${sides} edge labels, got ${def.edgeLabels.length}`);
+        }
+        if (def.rotations) {
+            if (def.rotations.length === 0)
+                throw new Error(`Tile "${def.id}": rotations must not be empty`);
+            for (const r of def.rotations) {
+                if (!Number.isInteger(r) || r < 0 || r >= sides) {
+                    throw new RangeError(`Tile "${def.id}": rotation ${r} must be an integer in [0, ${sides})`);
+                }
+            }
+            if (new Set(def.rotations).size !== def.rotations.length) {
+                throw new Error(`Tile "${def.id}": rotations must not repeat`);
+            }
+        }
+    }
+    /**
+     * A set of tile definitions on a lattice, expanded into the distinct
+     * orientations (`variants`) that a tiling can choose between.
+     */
+    class TruchetTileSet {
+        lattice;
+        definitions;
+        variants;
+        byDefinition = new Map();
+        definitionById = new Map();
+        createDistribution;
+        constructor(lattice, definitions, options = {}) {
+            if (definitions.length === 0)
+                throw new Error('A tile set needs at least one tile definition');
+            const sides = lattice.sides;
+            const ref = createCellContext(lattice, options.referenceCell ?? firstCell(lattice));
+            const dedupe = options.dedupe ?? true;
+            const all = [];
+            for (const def of definitions) {
+                validateDefinition(def, sides);
+                if (this.definitionById.has(def.id))
+                    throw new Error(`Duplicate tile id "${def.id}"`);
+                this.definitionById.set(def.id, def);
+                const rotations = def.rotations ?? Array.from({ length: sides }, (_, i) => i);
+                const base = def.paths(ref);
+                const kept = [];
+                const mine = [];
+                for (const mirrored of def.mirror ? [false, true] : [false]) {
+                    for (const rotation of rotations) {
+                        const m = symmetryMatrix(sides, ref.center, rotation, mirrored);
+                        const outline = sampleOutline(transformSegments(base, m), ref.size);
+                        const labels = def.edgeLabels
+                            ? permuteLabels(def.edgeLabels, edgePermutation(ref.polygon, m))
+                            : undefined;
+                        if (dedupe &&
+                            kept.some((k) => sameLabels(k.labels, labels) && sameOutline(k.outline, outline, ref.size * MATCH_DISTANCE))) {
+                            continue;
+                        }
+                        kept.push({ outline, labels });
+                        mine.push({ definition: def, rotation, mirrored, key: `${def.id}/${mirrored ? 'm' : ''}r${rotation}` });
+                    }
+                }
+                this.byDefinition.set(def.id, mine);
+                all.push(...mine);
+            }
+            this.createDistribution = options.createDistribution ?? ((entries) => new CategoricalDistribution(entries.map(([v]) => v), entries.map(([, w]) => w)));
+            this.lattice = lattice;
+            this.definitions = definitions.slice();
+            this.variants = all;
+        }
+        has(tileType) {
+            return this.definitionById.has(tileType);
+        }
+        variantsOf(tileType) {
+            const v = this.byDefinition.get(tileType);
+            if (!v)
+                throw new Error(`Unknown tile type "${tileType}"`);
+            return v;
+        }
+        /**
+         * A distribution over all variants. By default each definition gets total
+         * probability proportional to its `weight`, split evenly between its
+         * distinct orientations, so adding a symmetric tile does not shrink or
+         * inflate its share just because it has fewer orientations.
+         *
+         * @param weightOf - Optional override; receives the default weight of each variant.
+         *   Return 0 to exclude a variant.
+         */
+        distribution(weightOf) {
+            const entries = this.variants.map((v) => {
+                const siblings = this.byDefinition.get(v.definition.id).length;
+                const base = (v.definition.weight ?? 1) / siblings;
+                return [v, weightOf ? weightOf(v, base) : base];
+            });
+            return this.createDistribution(entries.filter(([, w]) => w > 0));
+        }
+        /** Draws `variant` in `cell`: oriented, positioned, with outline and labels in lattice edge order. */
+        build(variant, cell) {
+            const def = variant.definition;
+            const ctx = createCellContext(this.lattice, cell);
+            const m = symmetryMatrix(ctx.sides, ctx.center, variant.rotation, variant.mirrored);
+            const drawn = def.paths(ctx);
+            return new TruchetTile({
+                // A symmetry maps the cell onto itself, so the outline is the cell's own.
+                vertices: ctx.polygon,
+                tileType: def.id,
+                paths: m.isIdentity() ? drawn.slice() : transformSegments(drawn, m),
+                metadata: mergeMetadata(this.lattice.cellMetadata?.(cell), def.metadata),
+                edgeLabels: def.edgeLabels ? permuteLabels(def.edgeLabels, edgePermutation(ctx.polygon, m)) : undefined,
+                cell,
+                variant,
+            });
+        }
+    }
+
+    function placed(tile) {
+        if (!(tile instanceof TruchetTile) || !tile.cell) {
+            throw new TypeError('EdgeLabelMatchingRule needs TruchetTiles that were placed on a lattice cell');
+        }
+        return { tile, cell: tile.cell };
+    }
+    /**
+     * Two adjacent tiles match when the labels on their shared edge are
+     * `compatible` (equal, by default). An edge with no label matches anything.
+     *
+     * `canMatch(tile1, tile2, edge)` follows the interface: `edge` is the edge of
+     * `tile1` that touches `tile2`.
+     */
+    class EdgeLabelMatchingRule {
+        lattice;
+        compatible;
+        constructor(lattice, compatible = (a, b) => a === b) {
+            this.lattice = lattice;
+            this.compatible = compatible;
+        }
+        canMatch(tile1, tile2, edge) {
+            const a = placed(tile1);
+            const b = placed(tile2);
+            const across = this.lattice.neighbor(a.cell, edge);
+            if (!across || this.lattice.keyOf(across.cell) !== this.lattice.keyOf(b.cell))
+                return false;
+            const la = a.tile.edgeLabels?.[edge];
+            const lb = b.tile.edgeLabels?.[across.edge];
+            if (la === undefined || lb === undefined)
+                return true;
+            return this.compatible(la, lb);
+        }
+        /** Translation that moves `tile2`'s cell onto the cell across `edge` of `tile1`. */
+        getMatchingTransform(tile1, tile2, edge) {
+            const a = placed(tile1);
+            const b = placed(tile2);
+            const across = this.lattice.neighbor(a.cell, edge);
+            if (!across)
+                throw new RangeError(`Edge ${edge} of the tile has no neighbor on this lattice`);
+            const target = this.lattice.center(across.cell);
+            const from = this.lattice.center(b.cell);
+            return Affine2D.translation(target.get(0) - from.get(0), target.get(1) - from.get(1));
+        }
+    }
+
+    function vec2$1(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    class TruchetConflictError extends Error {
+        cell;
+        constructor(cell, message) {
+            super(message ?? `No tile variant satisfies the matching rules at cell (${cell[0]}, ${cell[1]})`);
+            this.cell = cell;
+            this.name = 'TruchetConflictError';
+        }
+    }
+    /**
+     * Fills a `bounds.width` x `bounds.height` block of lattice cells with tiles
+     * drawn from a `TruchetTileSet`, choosing each cell's orientation from an
+     * `ICategoricalDistribution`. What the tiles look like is entirely up to the
+     * tile definitions; this class only places them.
+     *
+     * Iterations: the first `generateNextIteration()` fills the region. Each
+     * later call draws a completely fresh tiling and bumps `generation`; earlier
+     * states are never mutated. If `maxIterations` is set, calls past it return
+     * the current state.
+     *
+     * Constraints: `config.matchingRules` and `config.constraints` are enforced
+     * greedily, cell by cell in the order of `lattice.cells` (row-major on a square
+     * lattice, ring by ring from the center on a `RegularTilingLattice`), by removing variants that
+     * conflict with already-placed neighbors and sampling from the rest in
+     * proportion to the distribution. There is no backtracking, so heavily
+     * constrained tilings (general Wang tilings) can hit a dead end; see
+     * `onConflict`.
+     */
+    class TruchetTiling extends AbstractTilingAlgorithm {
+        rng;
+        tileSet;
+        lattice;
+        distribution;
+        onConflict;
+        constraints;
+        allowedTypes;
+        constructor(config, rng) {
+            super(config);
+            this.rng = rng;
+            const params = config.parameters;
+            if (!params || !params.tileSet)
+                throw new Error('TruchetTiling needs parameters.tileSet');
+            const { width, height } = config.bounds;
+            this.tileSet = params.tileSet;
+            this.lattice = params.tileSet.lattice;
+            for (const [name, v] of [['width', width], ['height', height]]) {
+                if (this.lattice.finite) {
+                    if (!Number.isFinite(v) || v < 0)
+                        throw new RangeError(`bounds.${name} must be a non-negative number, got ${v}`);
+                }
+                else if (!Number.isInteger(v) || v < 0) {
+                    throw new RangeError(`bounds.${name} must be a non-negative integer, got ${v}`);
+                }
+            }
+            this.distribution = params.distribution ?? params.tileSet.distribution();
+            this.onConflict = params.onConflict ?? 'error';
+            this.constraints = config.constraints ?? [];
+            this.state = this.createInitialState();
+        }
+        /**
+         * Resets to an empty tiling (generation 0).
+         *
+         * Tile definitions come from `parameters.tileSet`, so `prototypes` is
+         * optional. If given, only those tile types (matched by `tileType`) are
+         * used from then on, so any `Tile` carrying a known `tileType` will do.
+         * Pass nothing (or an empty array) to use the whole set.
+         */
+        initialize(prototypes = []) {
+            if (prototypes.length === 0) {
+                this.allowedTypes = undefined;
+            }
+            else {
+                const ids = new Set();
+                for (const p of prototypes) {
+                    if (!this.tileSet.has(p.tileType)) {
+                        const known = this.tileSet.definitions.map((d) => `"${d.id}"`).join(', ');
+                        throw new Error(`Unknown tile type "${p.tileType}"; this tile set has ${known}`);
+                    }
+                    ids.add(p.tileType);
+                }
+                this.allowedTypes = ids;
+            }
+            this.state = this.createInitialState();
+        }
+        generateNextIteration() {
+            const max = this.config.maxIterations;
+            if (max !== undefined && this.state.generation >= max)
+                return this.state;
+            const { width, height } = this.config.bounds;
+            const tiles = new Map();
+            for (const cell of this.lattice.cells(width, height)) {
+                const variant = this.chooseVariant(cell, tiles);
+                tiles.set(this.lattice.keyOf(cell), this.tileSet.build(variant, cell));
+            }
+            // Assigned only after the whole region succeeds, so a conflict leaves the old state intact.
+            this.state = {
+                tiles,
+                boundary: this.state.boundary,
+                generation: this.state.generation + 1,
+                metadata: { ...this.state.metadata },
+            };
+            return this.state;
+        }
+        /** True if every placed tile satisfies the matching rules and constraints against its neighbors. */
+        validate() {
+            const tiles = this.state.tiles;
+            for (const [key, tile] of tiles) {
+                const neighbors = this.placedNeighbors(this.lattice.parseKey(key), tiles);
+                if (!this.acceptable(tile, neighbors))
+                    return false;
+            }
+            return true;
+        }
+        createInitialState() {
+            const { width, height } = this.config.bounds;
+            return {
+                tiles: new Map(),
+                boundary: this.regionBoundary(width, height),
+                generation: 0,
+                metadata: { gridWidth: width, gridHeight: height },
+            };
+        }
+        // ---- internals --------------------------------------------------------
+        /** Outline of the region, clockwise on screen: the bounding box of the corner cells (exact for rectangular grids of squares), or `bounds` itself on a finite lattice. */
+        regionBoundary(width, height) {
+            if (width === 0 || height === 0)
+                return [];
+            if (this.lattice.finite)
+                return [vec2$1(0, 0), vec2$1(width, 0), vec2$1(width, height), vec2$1(0, height)];
+            let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+            const corners = [[0, 0], [width - 1, 0], [0, height - 1], [width - 1, height - 1]];
+            for (const corner of corners) {
+                for (const p of this.lattice.polygon(corner)) {
+                    minX = Math.min(minX, p.get(0));
+                    maxX = Math.max(maxX, p.get(0));
+                    minY = Math.min(minY, p.get(1));
+                    maxY = Math.max(maxY, p.get(1));
+                }
+            }
+            return [vec2$1(minX, minY), vec2$1(maxX, minY), vec2$1(maxX, maxY), vec2$1(minX, maxY)];
+        }
+        distributionAt(cell) {
+            const d = this.distribution;
+            return typeof d === 'function' ? d(cell, this.lattice.center(cell)) : d;
+        }
+        placedNeighbors(cell, placed) {
+            const out = [];
+            for (let edge = 0; edge < this.lattice.sides; edge++) {
+                const across = this.lattice.neighbor(cell, edge);
+                if (!across)
+                    continue;
+                const tile = placed.get(this.lattice.keyOf(across.cell));
+                if (tile)
+                    out.push({ edge, neighborEdge: across.edge, tile });
+            }
+            return out;
+        }
+        /**
+         * Matching rules see `(neighbor, candidate, neighborEdge)`. Constraints see the
+         * candidate and a map from the candidate's own edge index to the tile across it.
+         */
+        acceptable(candidate, neighbors) {
+            for (const n of neighbors) {
+                for (const rule of this.matchingRules) {
+                    if (!rule.canMatch(n.tile, candidate, n.neighborEdge))
+                        return false;
+                }
+            }
+            if (this.constraints.length > 0) {
+                const around = new Map();
+                for (const n of neighbors)
+                    around.set(n.edge, n.tile);
+                for (const c of this.constraints) {
+                    if (!c.checkConstraint(candidate, around))
+                        return false;
+                }
+            }
+            return true;
+        }
+        chooseVariant(cell, placed) {
+            const dist = this.distributionAt(cell);
+            const checksNeighbors = this.matchingRules.length > 0 || this.constraints.length > 0;
+            // Common case: nothing to filter, so let the distribution sample itself.
+            if (!this.allowedTypes && !checksNeighbors)
+                return dist.sample(this.rng);
+            const pool = dist.support.filter((v) => (!this.allowedTypes || this.allowedTypes.has(v.definition.id)) && dist.pmf(v) > 0);
+            if (pool.length === 0) {
+                throw new TruchetConflictError(cell, `The distribution has no variant of the allowed tile types at cell (${cell[0]}, ${cell[1]})`);
+            }
+            let candidates = pool;
+            if (checksNeighbors) {
+                const neighbors = this.placedNeighbors(cell, placed);
+                candidates = pool.filter((v) => this.acceptable(this.tileSet.build(v, cell), neighbors));
+                if (candidates.length === 0) {
+                    if (this.onConflict === 'error')
+                        throw new TruchetConflictError(cell);
+                    candidates = pool;
+                }
+            }
+            return this.rng.choice(candidates, candidates.map((v) => dist.pmf(v)));
+        }
+    }
+    /** All geometry of a tiling's `TruchetTile`s, in placement order (row by row). */
+    function collectPaths(state) {
+        const out = [];
+        for (const tile of state.tiles.values()) {
+            if (tile instanceof TruchetTile)
+                out.push(...tile.paths);
+        }
+        return out;
+    }
+
+    /**
+     * Smith's tile: two quarter-circle arcs of radius size/2, one centered on the
+     * top-left corner (joining the left and top edge midpoints) and one centered
+     * on the bottom-right corner (joining the right and bottom edge midpoints).
+     * Two distinct orientations; neighboring tiles always join up.
+     */
+    function smithArcsTile(options = {}) {
+        return {
+            id: 'smith',
+            paths: (c) => [
+                moveTo(c.edgeMidpoint(3)),
+                circularArcTo(c.edgeMidpoint(0), c.size / 2, false), // around the top-left corner
+                moveTo(c.edgeMidpoint(1)),
+                circularArcTo(c.edgeMidpoint(2), c.size / 2, false), // around the bottom-right corner
+            ],
+            ...options,
+        };
+    }
+    /** One diagonal from the top-left to the bottom-right corner. Two distinct orientations. */
+    function diagonalTile(options = {}) {
+        return {
+            id: 'diagonal',
+            paths: (c) => [moveTo(c.polygon[0]), lineTo(c.polygon[2])],
+            ...options,
+        };
+    }
+    /**
+     * Truchet's original tile: the square cut along a diagonal with one half
+     * filled (a closed triangle, right angle at the top-left). Four orientations.
+     * Marked `fill: true` in its metadata as a hint to renderers.
+     */
+    function halfSquareTile(options = {}) {
+        return {
+            id: 'half-square',
+            paths: (c) => [moveTo(c.polygon[0]), lineTo(c.polygon[1]), lineTo(c.polygon[3]), closePath()],
+            ...options,
+            metadata: { fill: true, ...options.metadata },
+        };
+    }
+    /**
+     * Arcs of radius (edge length)/2 around every second vertex (1, 3, 5, ...),
+     * each joining the midpoints of the two edges at that vertex. Needs an even
+     * number of sides (squares, hexagons). Written only in terms of the cell
+     * polygon, so it works on any regular tiling. On squares it is Smith's tile
+     * turned one step; on hexagons it gives the three-arc Truchet tile.
+     */
+    function alternateVertexArcsTile(options = {}) {
+        return {
+            id: 'vertex-arcs',
+            paths: (c) => {
+                if (c.sides % 2 !== 0)
+                    throw new Error('alternateVertexArcsTile needs an even number of sides');
+                const out = [];
+                for (let k = 0; k < c.sides / 2; k++) {
+                    const vertex = c.polygon[2 * k + 1];
+                    const from = c.edgeMidpoint(2 * k);
+                    const to = c.edgeMidpoint(2 * k + 1);
+                    const ax = from.get(0) - vertex.get(0), ay = from.get(1) - vertex.get(1);
+                    const bx = to.get(0) - vertex.get(0), by = to.get(1) - vertex.get(1);
+                    // Sweep clockwise on screen (positive angle) when the turn from `from` to `to` is positive.
+                    out.push(moveTo(from), circularArcTo(to, Math.hypot(ax, ay), ax * by - ay * bx > 0));
+                }
+                return out;
+            },
+            ...options,
+        };
+    }
+
+    function vec2(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    function dist(a, b) {
+        return Math.hypot(a.get(0) - b.get(0), a.get(1) - b.get(1));
+    }
+    /**
+     * Presents a grown regular tiling (any `TilingState` whose tiles are congruent
+     * regular polygons meeting edge to edge, such as `SquareTiling`,
+     * `HexagonalTiling` and `TriangularTiling`) as an `ILattice`, so that
+     * `TruchetTileSet` and `TruchetTiling` can run on it.
+     *
+     * - Cells are the tiles. Their coordinates come from the tile keys, which
+     *   must be comma-separated integers (`"row,col"`, `"row,col,orientation"`).
+     * - Outlines are the tiles' own vertices, so edge `i` runs from vertex `i` to
+     *   vertex `i + 1` and the vertices must be clockwise on screen.
+     * - Neighbors are found by matching edges geometrically (midpoints and
+     *   endpoints, within `tolerance`), since the tilings do not provide
+     *   adjacency. Edges with no partner are on the boundary and have no neighbor.
+     * - It is a **snapshot**: later growth of the tiling is not seen. Build a new
+     *   lattice if you grow the tiling further.
+     * - `cells()` yields tiles in the order of the state's tile map, which for
+     *   the ring-growing tilings is ring by ring from the center.
+     */
+    class RegularTilingLattice {
+        finite = true;
+        sides;
+        /** Size of the area the tiling was grown in, if its state recorded it (`gridWidth`, `gridHeight`). */
+        bounds;
+        entries;
+        order;
+        constructor(state, options) {
+            const tolerance = options.tolerance ?? 1e-6;
+            if (!(tolerance > 0) || !Number.isFinite(tolerance)) {
+                throw new RangeError(`tolerance must be a positive finite number, got ${tolerance}`);
+            }
+            if (state.tiles.size === 0)
+                throw new Error('The tiling has no tiles; grow it before building a lattice');
+            const entries = new Map();
+            let sides = -1;
+            let edgeLength = 0;
+            for (const [key, tile] of state.tiles) {
+                const n = tile.vertices.length;
+                if (n < 3)
+                    throw new Error(`Tile "${key}" has ${n} vertices`);
+                if (sides < 0) {
+                    sides = n;
+                    edgeLength = dist(tile.vertices[0], tile.vertices[1]);
+                }
+                else if (n !== sides) {
+                    throw new Error(`All tiles must have the same number of sides; "${key}" has ${n}, others have ${sides}`);
+                }
+                const cell = RegularTilingLattice.parse(key);
+                const polygon = tile.vertices.slice();
+                if (signedArea(polygon) <= 0) {
+                    throw new Error(`Tile "${key}" is not clockwise on screen (y-down); the lattice needs clockwise outlines`);
+                }
+                let sx = 0, sy = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+                for (const v of polygon) {
+                    sx += v.get(0);
+                    sy += v.get(1);
+                    minX = Math.min(minX, v.get(0));
+                    maxX = Math.max(maxX, v.get(0));
+                    minY = Math.min(minY, v.get(1));
+                    maxY = Math.max(maxY, v.get(1));
+                }
+                entries.set(key, {
+                    key,
+                    cell,
+                    polygon,
+                    center: vec2(sx / n, sy / n),
+                    minX, maxX, minY, maxY,
+                    metadata: { ...tile.metadata, shape: tile.tileType },
+                    neighbors: new Array(n).fill(undefined),
+                });
+            }
+            this.sides = sides;
+            this.entries = entries;
+            this.order = [...entries.values()];
+            const w = state.metadata?.gridWidth;
+            const h = state.metadata?.gridHeight;
+            this.bounds = typeof w === 'number' && typeof h === 'number' ? { width: w, height: h } : undefined;
+            this.linkNeighbors(edgeLength * tolerance);
+        }
+        /**
+         * Grows `tiling` from scratch (`initialize([])`, then `generateNextIteration`
+         * until its state says `metadata.complete`, stops advancing, or hits
+         * `maxIterations`) and wraps the result.
+         */
+        static fromTiling(tiling, options = {}) {
+            const cap = options.maxIterations ?? 10_000;
+            tiling.initialize([]);
+            let state = tiling.getCurrentState();
+            let steps = 0;
+            while (!state.metadata?.complete) {
+                if (steps >= cap) {
+                    throw new Error(`The tiling did not finish growing after ${cap} iterations (it never set metadata.complete)`);
+                }
+                const before = state.generation;
+                const count = state.tiles.size;
+                state = tiling.generateNextIteration();
+                steps++;
+                if (state.generation === before)
+                    break; // stopped advancing, e.g. its own maxIterations
+                // Tilings that do not report `complete`: stop once a step adds nothing.
+                if (!('complete' in (state.metadata ?? {})) && state.tiles.size === count)
+                    break;
+            }
+            return new RegularTilingLattice(state, options);
+        }
+        /** Wraps a tiling state that has already been grown. */
+        static fromState(state, options = {}) {
+            return new RegularTilingLattice(state, options);
+        }
+        // ---- ILattice ---------------------------------------------------------
+        get size() {
+            return this.order.length;
+        }
+        keyOf(cell) {
+            return cell.join(',');
+        }
+        parseKey(key) {
+            if (!this.entries.has(key))
+                throw new Error(`Unknown cell key: "${key}"`);
+            return RegularTilingLattice.parse(key);
+        }
+        has(cell) {
+            return this.entries.has(this.keyOf(cell));
+        }
+        *cells(_width, _height) {
+            for (const e of this.order)
+                yield e.cell;
+        }
+        polygon(cell) {
+            return this.entry(cell).polygon.slice();
+        }
+        center(cell) {
+            return this.entry(cell).center;
+        }
+        neighbor(cell, edge) {
+            const e = this.entry(cell);
+            if (!Number.isInteger(edge) || edge < 0 || edge >= this.sides) {
+                throw new RangeError(`edge ${edge} out of range for a ${this.sides}-sided cell`);
+            }
+            return e.neighbors[edge];
+        }
+        /** Linear scan with a bounding-box filter; fine for occasional lookups. */
+        cellAt(point) {
+            const x = point.get(0), y = point.get(1);
+            for (const e of this.order) {
+                if (x < e.minX || x > e.maxX || y < e.minY || y > e.maxY)
+                    continue;
+                if (containsPoint(e.polygon, x, y))
+                    return e.cell;
+            }
+            return undefined;
+        }
+        cellMetadata(cell) {
+            return this.entry(cell).metadata;
+        }
+        // ---- internals --------------------------------------------------------
+        entry(cell) {
+            const e = this.entries.get(this.keyOf(cell));
+            if (!e)
+                throw new Error(`Cell (${cell.join(', ')}) is not part of this lattice`);
+            return e;
+        }
+        static parse(key) {
+            const cell = key.split(',').map(Number);
+            if (cell.some((v) => !Number.isInteger(v)) || cell.join(',') !== key) {
+                throw new Error(`Tile key "${key}" is not a comma-separated list of integers, so it cannot be used as a cell coordinate`);
+            }
+            return cell;
+        }
+        /**
+         * Matches every edge with the edge of another tile that has the same
+         * endpoints in reverse order. Buckets of size `eps` make this linear in
+         * the number of edges; the 3 x 3 lookup means two points closer than `eps`
+         * are always found even if they fall either side of a bucket boundary.
+         */
+        linkNeighbors(eps) {
+            const buckets = new Map();
+            const bucketOf = (v) => Math.floor(v / eps);
+            const all = [];
+            for (const entry of this.order) {
+                for (let edge = 0; edge < this.sides; edge++) {
+                    const m = polygonEdgeMidpoint(entry.polygon, edge);
+                    const ref = { entry, edge, mx: m.get(0), my: m.get(1) };
+                    all.push(ref);
+                    const k = `${bucketOf(ref.mx)},${bucketOf(ref.my)}`;
+                    const list = buckets.get(k);
+                    if (list)
+                        list.push(ref);
+                    else
+                        buckets.set(k, [ref]);
+                }
+            }
+            for (const ref of all) {
+                const matches = [];
+                const bx = bucketOf(ref.mx), by = bucketOf(ref.my);
+                for (let dx = -1; dx <= 1; dx++) {
+                    for (let dy = -1; dy <= 1; dy++) {
+                        for (const other of buckets.get(`${bx + dx},${by + dy}`) ?? []) {
+                            if (other.entry === ref.entry)
+                                continue;
+                            if (Math.hypot(other.mx - ref.mx, other.my - ref.my) > eps)
+                                continue;
+                            // Same edge only if the endpoints coincide, reversed.
+                            const a = ref.entry.polygon, b = other.entry.polygon;
+                            const aStart = a[ref.edge], aEnd = a[(ref.edge + 1) % this.sides];
+                            const bStart = b[other.edge], bEnd = b[(other.edge + 1) % this.sides];
+                            if (dist(aStart, bEnd) <= eps && dist(aEnd, bStart) <= eps)
+                                matches.push(other);
+                        }
+                    }
+                }
+                if (matches.length > 1) {
+                    throw new Error(`Edge ${ref.edge} of tile "${ref.entry.key}" is shared by ${matches.length} other tiles; ` +
+                        'this is not an edge-to-edge tiling');
+                }
+                if (matches.length === 1) {
+                    ref.entry.neighbors[ref.edge] = { cell: matches[0].entry.cell, edge: matches[0].edge };
+                }
+            }
+        }
+    }
+    function signedArea(polygon) {
+        let s = 0;
+        for (let i = 0; i < polygon.length; i++) {
+            const p = polygon[i], q = polygon[(i + 1) % polygon.length];
+            s += p.get(0) * q.get(1) - q.get(0) * p.get(1);
+        }
+        return s / 2;
+    }
+    /** Convex, clockwise-on-screen polygons only. Points on the outline count as inside. */
+    function containsPoint(polygon, x, y) {
+        for (let i = 0; i < polygon.length; i++) {
+            const p = polygon[i], q = polygon[(i + 1) % polygon.length];
+            const cross = (q.get(0) - p.get(0)) * (y - p.get(1)) - (q.get(1) - p.get(1)) * (x - p.get(0));
+            if (cross < -1e-9)
+                return false;
+        }
+        return true;
+    }
+
+    /**
+     * Runs Truchet over a regular tiling such as `SquareTiling`,
+     * `HexagonalTiling` or `TriangularTiling`: grows `base` completely, wraps the
+     * result as a `RegularTilingLattice`, and returns a `TruchetTiling` that
+     * decorates its tiles. `base` is initialized and grown by this call and is
+     * not used again afterwards.
+     */
+    function truchetOverTiling(base, options) {
+        const lattice = RegularTilingLattice.fromTiling(base, options.lattice);
+        const tileSet = new TruchetTileSet(lattice, options.definitions, options.tileSet);
+        const rules = typeof options.matchingRules === 'function' ? options.matchingRules(lattice) : options.matchingRules;
+        const bounds = lattice.bounds ?? boundsOf(lattice);
+        const tiling = new TruchetTiling({
+            bounds,
+            maxIterations: options.maxIterations,
+            parameters: {
+                tileSet,
+                distribution: options.distribution,
+                onConflict: options.onConflict,
+            },
+            matchingRules: rules ? [...rules] : undefined,
+            constraints: options.constraints ? [...options.constraints] : undefined,
+        }, options.rng);
+        return { tiling, tileSet, lattice };
+    }
+    function boundsOf(lattice) {
+        let w = 0, h = 0;
+        for (const cell of lattice.cells()) {
+            for (const p of lattice.polygon(cell)) {
+                w = Math.max(w, p.get(0));
+                h = Math.max(h, p.get(1));
+            }
+        }
+        return { width: w, height: h };
+    }
+
+    /** Splits segments into strokes (one per `M`). Empty strokes are dropped. */
+    function splitStrokes(segments) {
+        const out = [];
+        let start;
+        let body = [];
+        let closed = false;
+        const flush = () => {
+            if (start && body.length > 0)
+                out.push({ start, segments: body, closedShape: closed });
+            body = [];
+            closed = false;
+        };
+        for (const s of segments) {
+            if (s.kind === 'M') {
+                flush();
+                start = s.to;
+            }
+            else if (!start || closed) {
+                throw new Error(`Segment "${s.kind}" has no current point; every stroke must begin with a moveTo`);
+            }
+            else if (s.kind === 'Z') {
+                closed = true;
+            }
+            else {
+                body.push(s);
+            }
+        }
+        flush();
+        return out;
+    }
+    function endOf(stroke) {
+        const last = stroke.segments[stroke.segments.length - 1];
+        return last.kind === 'Z' || last.kind === 'M' ? stroke.start : last.to;
+    }
+    /**
+     * Joins strokes that meet end to end into continuous paths, and groups
+     * strokes into connected components. This is what turns a Truchet tiling's
+     * per-tile pieces into the long curves and loops they form. It uses only the
+     * geometry, so it works for any tile definitions on any lattice.
+     *
+     * Rules:
+     * - A stroke is every subpath (`M ...`). Strokes closed with `Z` are shapes,
+     *   not lines: each comes back unchanged as its own closed path.
+     * - Strokes are joined where exactly two stroke ends meet, reversing a stroke
+     *   if necessary. Where one end is alone, the path ends; where three or more
+     *   meet (a junction), every stroke there starts a new path.
+     * - A chain that closes up on itself becomes a closed path (`Z` appended).
+     */
+    function tracePaths(segments, options = {}) {
+        const strokes = splitStrokes(segments);
+        const n = strokes.length;
+        if (n === 0)
+            return { paths: [], componentCount: 0, junctions: [] };
+        // End k of stroke i is "port" 2i + k.
+        const ports = [];
+        for (const s of strokes)
+            ports.push(s.start, endOf(s));
+        let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+        for (const p of ports) {
+            minX = Math.min(minX, p.get(0));
+            maxX = Math.max(maxX, p.get(0));
+            minY = Math.min(minY, p.get(1));
+            maxY = Math.max(maxY, p.get(1));
+        }
+        const eps = options.tolerance ?? Math.max(maxX - minX, maxY - minY, 1e-9) * 1e-6;
+        if (!(eps > 0) || !Number.isFinite(eps))
+            throw new RangeError(`tolerance must be positive and finite, got ${eps}`);
+        // Ports closer than eps are one point. Buckets of size eps, looked up 3 x 3 so that a pair
+        // split by a bucket boundary is still found.
+        const points = new IndexedUnionFind(ports.length);
+        const buckets = new Map();
+        const cell = (v) => Math.floor(v / eps);
+        ports.forEach((p, i) => {
+            if (strokes[i >> 1].closedShape)
+                return; // shapes never join anything
+            const bx = cell(p.get(0)), by = cell(p.get(1));
+            for (let dx = -1; dx <= 1; dx++) {
+                for (let dy = -1; dy <= 1; dy++) {
+                    for (const j of buckets.get(`${bx + dx},${by + dy}`) ?? []) {
+                        if (Math.hypot(ports[j].get(0) - p.get(0), ports[j].get(1) - p.get(1)) <= eps)
+                            points.union(i, j);
+                    }
+                }
+            }
+            const k = `${bx},${by}`;
+            const list = buckets.get(k);
+            if (list)
+                list.push(i);
+            else
+                buckets.set(k, [i]);
+        });
+        // Connected groups of strokes: joined at points, and each stroke joins its own two ends.
+        const groups = new IndexedUnionFind(ports.length);
+        for (let i = 0; i < ports.length; i++)
+            groups.union(i, points.find(i));
+        for (let i = 0; i < n; i++)
+            groups.union(2 * i, 2 * i + 1);
+        const groupIds = new Map();
+        const groupOf = (stroke) => {
+            const root = groups.find(2 * stroke);
+            let id = groupIds.get(root);
+            if (id === undefined)
+                groupIds.set(root, (id = groupIds.size));
+            return id;
+        };
+        // Which ports sit at each point.
+        const portsAt = new Map();
+        for (let i = 0; i < ports.length; i++) {
+            if (strokes[i >> 1].closedShape)
+                continue;
+            const r = points.find(i);
+            const list = portsAt.get(r);
+            if (list)
+                list.push(i);
+            else
+                portsAt.set(r, [i]);
+        }
+        const used = new Array(n).fill(false);
+        const paths = [];
+        /** Appends stroke `i` read from end `from` (0 = as drawn, 1 = reversed) to `into`. */
+        const append = (into, i, from) => {
+            const s = strokes[i];
+            const oriented = from === 0 ? [moveTo(s.start), ...s.segments] : reverseSubpath(s.start, s.segments);
+            into.push(...(into.length === 0 ? oriented : oriented.slice(1)));
+        };
+        /**
+         * Follows strokes starting from `port` (reading that stroke away from it) until the far end is
+         * not a plain two-way join. Reaching a stroke that was already used means the chain came back
+         * to its start: a loop. (Chains that start at an open end or a junction can never do that.)
+         */
+        const walk = (port) => {
+            const segs = [];
+            const group = groupOf(port >> 1);
+            let count = 0;
+            let cur = port;
+            for (;;) {
+                used[cur >> 1] = true;
+                append(segs, cur >> 1, (cur & 1));
+                count++;
+                const far = cur ^ 1;
+                const here = portsAt.get(points.find(far));
+                if (here.length !== 2)
+                    return { segments: segs, count, closed: false, group };
+                const next = here[0] === far ? here[1] : here[0];
+                if (used[next >> 1])
+                    return { segments: segs, count, closed: true, group };
+                cur = next;
+            }
+        };
+        // 1. Shapes closed with Z, unchanged.
+        strokes.forEach((s, i) => {
+            if (!s.closedShape)
+                return;
+            used[i] = true;
+            paths.push({ segments: [moveTo(s.start), ...s.segments, closePath()], closed: true, strokeCount: 1, component: groupOf(i) });
+        });
+        // 2. Chains that begin at an open end or a junction.
+        const junctions = [];
+        for (const here of portsAt.values()) {
+            if (here.length === 2)
+                continue;
+            if (here.length >= 3)
+                junctions.push(ports[here[0]]);
+            for (const port of here) {
+                if (used[port >> 1])
+                    continue;
+                const w = walk(port);
+                paths.push({ segments: w.segments, closed: false, strokeCount: w.count, component: w.group });
+            }
+        }
+        // 3. What is left only touches strokes at pass-through points: pure loops.
+        for (let i = 0; i < n; i++) {
+            if (used[i])
+                continue;
+            const w = walk(2 * i);
+            w.segments.push(closePath());
+            paths.push({ segments: w.segments, closed: true, strokeCount: w.count, component: w.group });
+        }
+        return { paths, componentCount: groupIds.size, junctions };
+    }
+    /** Traces the strokes of every `TruchetTile` in a tiling state. */
+    function traceTiling(state, options = {}) {
+        return tracePaths(collectPaths(state), options);
+    }
+
+    var index$6 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        Affine2D: Affine2D,
+        EdgeLabelMatchingRule: EdgeLabelMatchingRule,
+        RegularTilingLattice: RegularTilingLattice,
+        SquareLattice: SquareLattice,
+        SvgSegmentCommandGenerator: SvgSegmentCommandGenerator,
+        TruchetConflictError: TruchetConflictError,
+        TruchetTile: TruchetTile,
+        TruchetTileSet: TruchetTileSet,
+        TruchetTiling: TruchetTiling,
+        WeightedCategorical: WeightedCategorical,
+        alternateVertexArcsTile: alternateVertexArcsTile,
+        arcTo: arcTo,
+        arcToCubics: arcToCubics,
+        circularArcTo: circularArcTo,
+        closePath: closePath,
+        collectPaths: collectPaths,
+        createCellContext: createCellContext,
+        cubicTo: cubicTo,
+        diagonalTile: diagonalTile,
+        edgeMidpoint: edgeMidpoint,
+        edgePermutation: edgePermutation,
+        firstCell: firstCell,
+        flattenSegments: flattenSegments,
+        halfSquareTile: halfSquareTile,
+        lineTo: lineTo,
+        moveTo: moveTo,
+        permuteLabels: permuteLabels,
+        polygonEdgeMidpoint: polygonEdgeMidpoint,
+        reverseSubpath: reverseSubpath,
+        rotateEdgeIndex: rotateEdgeIndex,
+        segmentsFromPoints: segmentsFromPoints,
+        smithArcsTile: smithArcsTile,
+        symmetryMatrix: symmetryMatrix,
+        tracePaths: tracePaths,
+        traceTiling: traceTiling,
+        transformSegments: transformSegments,
+        truchetOverTiling: truchetOverTiling
+    });
+
     var index$5 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AmmannBeenkerMatchingRule: AmmannBeenkerMatchingRule,
@@ -24773,7 +26667,8 @@
         WangConstraint: WangConstraint,
         WangTile: WangTile,
         WangTilingAlgorithm: WangTilingAlgorithm,
-        substitution: index$6
+        substitution: index$7,
+        truchet: index$6
     });
 
     /**
@@ -25778,14 +27673,14 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         core: index$1
     });
 
-    exports.algorithms = index$r;
-    exports.composition = index$p;
-    exports.core = index$s;
-    exports.distribution = index$7;
+    exports.algorithms = index$s;
+    exports.composition = index$q;
+    exports.core = index$t;
+    exports.distribution = index$8;
     exports.gpu = index;
-    exports.layout = index$n;
-    exports.lindenmayer = index$l;
-    exports.math = index$b;
+    exports.layout = index$o;
+    exports.lindenmayer = index$m;
+    exports.math = index$c;
     exports.pattern = index$2;
 
 }));
