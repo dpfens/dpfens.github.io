@@ -7,19 +7,55 @@
     // ---------------------------------------------------------------------------
     // sRGB -> OKLab
     // ---------------------------------------------------------------------------
-    /** sRGB gamma decode: companded (0–1) -> linear. */
+    /**
+     * sRGB gamma decode: companded (0–1) to linear light.
+     *
+     * Uses the piecewise IEC 61966-2-1 transfer function (a short linear segment
+     * near black, a 2.4 power curve above it), not a plain 2.2 gamma.
+     *
+     * @param c - Gamma-encoded channel value, nominally 0–1.
+     * @returns The linear-light value. Not clamped: inputs outside 0–1 produce
+     *   outputs outside 0–1.
+     *
+     * @example
+     * ```ts
+     * srgbToLinear(0.5); // ≈ 0.2140 (mid grey is only ~21% of full light)
+     * ```
+     *
+     * @see {@link linearToSrgb} for the inverse.
+     */
     function srgbToLinear(c) {
         return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
     }
     /**
-     * sRGB gamma encode: linear -> companded (0–1). Exact inverse of
+     * sRGB gamma encode: linear light to companded (0–1). Exact inverse of
      * `srgbToLinear`, including below-zero inputs (which stay on the linear
      * segment), so out-of-gamut values survive a round trip. Does not clamp.
+     *
+     * @param c - Linear-light channel value, nominally 0–1.
+     * @returns The gamma-encoded value. Not clamped.
+     *
+     * @example
+     * ```ts
+     * linearToSrgb(0.5); // ≈ 0.7354
+     * ```
+     *
+     * @see {@link srgbToLinear} for the inverse.
      */
     function linearToSrgb(c) {
         return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
     }
-    /** Linear-light sRGB primaries -> OKLab. Shared by `rgbToOklab` and `linearRgbToOklab`. */
+    /**
+     * Linear-light sRGB primaries to OKLab. Shared by `rgbToOklab` and
+     * `linearRgbToOklab`.
+     *
+     * @param lr - Linear red.
+     * @param lg - Linear green.
+     * @param lb - Linear blue.
+     * @returns The colour in OKLab. Out-of-gamut input is accepted.
+     *
+     * @internal
+     */
     function linearToOklab(lr, lg, lb) {
         const l = 0.4122214708 * lr + 0.5363325363 * lg + 0.0514459929 * lb;
         const m = 0.2119034982 * lr + 0.6806995451 * lg + 0.1073969566 * lb;
@@ -33,14 +69,37 @@
             b: 0.0259040371 * l_ + 0.7827717662 * m_ - 0.808675766 * s_,
         };
     }
-    /** Convert sRGB (0–1) to OKLab. */
+    /**
+     * Convert gamma-encoded sRGB (0–1) to OKLab.
+     *
+     * @param rgb - sRGB colour with each channel in 0–1.
+     * @returns The colour in OKLab: L in 0–1 (black 0, white 1), a and b roughly
+     *   within ±0.4 for colours inside the sRGB gamut.
+     *
+     * @example
+     * ```ts
+     * rgbToOklab({ r: 1, g: 0, b: 0 });
+     * // { L: ≈0.628, a: ≈0.225, b: ≈0.126 }
+     * ```
+     */
     function rgbToOklab({ r, g, b }) {
         return linearToOklab(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
     }
     /**
-     * Convert OKLab to OKLCh (cylindrical form). Hue is in radians, [0, 2π).
-     * For achromatic colours (C = 0) hue is undefined and is returned as 0;
-     * callers that average or compare hues should check C first.
+     * Convert OKLab to OKLCh (cylindrical form).
+     *
+     * @remarks
+     * Hue is in radians, [0, 2π). For achromatic colours (C = 0) hue is undefined
+     * and is returned as 0; callers that average or compare hues should check C
+     * first. Colours converted from sRGB greys are only approximately achromatic
+     * (C is around 1e-8, not exactly 0), so the returned hue is noise there, not
+     * 0.
+     *
+     * @param lab - Colour in OKLab.
+     * @returns The same colour as lightness `L`, chroma `C` (greater than or
+     *   equal to 0) and hue `h` in radians.
+     *
+     * @see {@link oklchToOklab} for the inverse.
      */
     function oklabToOklch({ L, a, b }) {
         const C = Math.hypot(a, b);
@@ -49,47 +108,109 @@
             h += Math.PI * 2;
         return { L, C, h };
     }
-    /** Direct sRGB -> OKLCh convenience. */
+    /**
+     * Direct sRGB to OKLCh convenience: `rgbToOklab` then `oklabToOklch`.
+     *
+     * @param rgb - sRGB colour with each channel in 0–1.
+     * @returns The colour in OKLCh, hue in radians. See `oklabToOklch` for the
+     *   achromatic caveat.
+     *
+     * @example
+     * ```ts
+     * rgbToOklch({ r: 1, g: 0, b: 0 });
+     * // { L: ≈0.628, C: ≈0.258, h: ≈0.510 }  (h ≈ 29°)
+     * ```
+     */
     function rgbToOklch(rgb) {
         return oklabToOklch(rgbToOklab(rgb));
     }
     /**
      * OKLab Euclidean distance (ΔEOK), as used by CSS Color 4 gamut mapping.
+     *
+     * @remarks
      * Symmetric. On OKLab's native scale a just noticeable difference is ≈ 0.02;
-     * black <-> white is 1.
+     * black and white are 1 apart. Because OKLab is close to perceptually
+     * uniform, plain Euclidean distance is a reasonable metric here with no
+     * weighting terms, which makes it the cheapest of the metrics in this module
+     * and the natural choice when the rest of the pipeline already works in
+     * OKLab. It is not calibrated to near-threshold data the way CIEDE2000 is.
+     *
+     * Constants: `deltaEOK.JND` (0.02) and `deltaEOK.BLACK_WHITE` (1).
+     *
+     * @param labA - First colour, in OKLab.
+     * @param labB - Second colour, in OKLab.
+     * @returns The distance, 0 for identical colours. Order does not matter.
+     *
+     * @example
+     * ```ts
+     * const grey = rgbToOklab({ r: 0.5, g: 0.5, b: 0.5 });
+     * const nearGrey = rgbToOklab({ r: 0.52, g: 0.52, b: 0.52 });
+     * deltaEOK(grey, nearGrey) < deltaEOK.JND; // true (≈ 0.017)
+     * ```
      */
     function deltaEOK(labA, labB) {
         return Math.hypot(labA.L - labB.L, labA.a - labB.a, labA.b - labB.b);
     }
+    /** Just noticeable difference in ΔEOK units: 0.02. */
     deltaEOK.JND = 0.02;
+    /** ΔEOK between black and white: 1. */
     deltaEOK.BLACK_WHITE = 1.0;
-    /** Tag known linear-light channels as `LinearRGB`. */
+    /**
+     * Tag known linear-light channels as `LinearRGB`.
+     *
+     * This is an unchecked cast: it does not convert anything. Only pass values
+     * that really are linear light (for example the weighted mean of several
+     * `LinearRGB` values).
+     *
+     * @param r - Linear red.
+     * @param g - Linear green.
+     * @param b - Linear blue.
+     * @returns A `LinearRGB` with exactly those channels.
+     */
     function linearRgb(r, g, b) {
         return { r, g, b };
     }
-    /** Gamma-encoded sRGB (0–1) -> linear light. */
+    /**
+     * Gamma-encoded sRGB (0–1) to linear light.
+     *
+     * @param rgb - sRGB colour with each channel in 0–1.
+     * @returns The same colour in linear light, suitable for averaging.
+     *
+     * @see {@link linearRgbToRgb} for the way back (which clips).
+     */
     function rgbToLinearRgb({ r, g, b }) {
         return linearRgb(srgbToLinear(r), srgbToLinear(g), srgbToLinear(b));
     }
     /**
-     * Linear light -> gamma-encoded sRGB. Each channel is CLIPPED to [0, 1]
+     * Linear light to gamma-encoded sRGB. Each channel is CLIPPED to [0, 1]
      * first, so the result is always a displayable colour. For a perceptually
      * better way to bring an out-of-gamut colour in range, use `gamutMapOklch`.
+     *
+     * @param linear - Linear-light colour, in or out of gamut.
+     * @returns Gamma-encoded sRGB with every channel in [0, 1].
      */
     function linearRgbToRgb({ r, g, b }) {
         return {
-            r: linearToSrgb(clamp01(r)),
-            g: linearToSrgb(clamp01(g)),
-            b: linearToSrgb(clamp01(b)),
+            r: linearToSrgb(clamp01$2(r)),
+            g: linearToSrgb(clamp01$2(g)),
+            b: linearToSrgb(clamp01$2(b)),
         };
     }
-    /** Linear-light sRGB to OKLab. Out-of-gamut input is fine. */
+    /**
+     * Linear-light sRGB to OKLab. Out-of-gamut input is fine.
+     *
+     * @param linear - Linear-light colour, in or out of gamut.
+     * @returns The colour in OKLab.
+     */
     function linearRgbToOklab({ r, g, b }) {
         return linearToOklab(r, g, b);
     }
     /**
-     * OKLab -> linear-light sRGB. NOT clamped: colours outside the sRGB gamut
+     * OKLab to linear-light sRGB. NOT clamped: colours outside the sRGB gamut
      * come back with channels below 0 or above 1 (see `isInGamut`).
+     *
+     * @param lab - Colour in OKLab.
+     * @returns Linear-light sRGB, possibly out of range.
      */
     function oklabToLinearRgb({ L, a, b }) {
         const l_ = L + 0.3963377774 * a + 0.2158037573 * b;
@@ -100,25 +221,60 @@
         const s = s_ * s_ * s_;
         return linearRgb(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s);
     }
-    /** OKLab -> sRGB (0–1), channels CLIPPED. See `oklchToRgb` for gamut mapping. */
+    /**
+     * OKLab to gamma-encoded sRGB (0–1), channels CLIPPED. See `oklchToRgb` for
+     * gamut mapping.
+     *
+     * @param lab - Colour in OKLab.
+     * @returns Gamma-encoded sRGB with every channel in [0, 1]. Out-of-gamut
+     *   colours change hue when clipped.
+     */
     function oklabToRgb(lab) {
         return linearRgbToRgb(oklabToLinearRgb(lab));
     }
-    /** OKLCh (hue in radians) -> OKLab. */
+    /**
+     * OKLCh (hue in radians) to OKLab.
+     *
+     * @param lch - Colour in OKLCh, with `h` in radians.
+     * @returns The colour in OKLab.
+     *
+     * @see {@link oklabToOklch} for the inverse.
+     */
     function oklchToOklab({ L, C, h }) {
         return { L, a: C * Math.cos(h), b: C * Math.sin(h) };
     }
-    /** OKLCh -> linear-light sRGB, NOT clamped (see `oklabToLinearRgb`). */
+    /**
+     * OKLCh to linear-light sRGB, NOT clamped (see `oklabToLinearRgb`).
+     *
+     * @param lch - Colour in OKLCh, with `h` in radians.
+     * @returns Linear-light sRGB, possibly out of range.
+     */
     function oklchToLinearRgb(lch) {
         return oklabToLinearRgb(oklchToOklab(lch));
     }
-    function clamp01(v) {
+    /**
+     * Clamp a number to [0, 1]. NaN is returned unchanged.
+     *
+     * @internal
+     */
+    function clamp01$2(v) {
         return v < 0 ? 0 : v > 1 ? 1 : v;
     }
     /**
      * True when every linear channel lies in [-epsilon, 1 + epsilon]. The default
      * epsilon absorbs the rounding in the OKLab matrices, so a colour that was
      * made from an sRGB value passes.
+     *
+     * @param linear - Linear-light colour to test.
+     * @param epsilon - Tolerance applied on both ends of the range. Defaults to
+     *   1e-6.
+     * @returns Whether the colour can be displayed in sRGB without clipping.
+     *
+     * @example
+     * ```ts
+     * isInGamut(oklchToLinearRgb({ L: 0.7, C: 0.1, h: 2 })); // true
+     * isInGamut(oklchToLinearRgb({ L: 0.7, C: 0.4, h: 2 })); // false
+     * ```
      */
     function isInGamut({ r, g, b }, epsilon = 1e-6) {
         const lo = -epsilon;
@@ -135,6 +291,18 @@
      * LINEAR result so callers that keep working in linear light (averaging dabs)
      * do not pay for a needless gamma round trip. In-gamut input is returned
      * unchanged.
+     *
+     * @remarks
+     * Lightness of 1 or above maps to white and 0 or below maps to black without
+     * searching. The search stops when the chroma interval is narrower than
+     * 0.0001, so the result is accurate to about that much chroma.
+     *
+     * @param color - Colour in OKLCh, hue in radians. May be out of gamut.
+     * @returns A linear-light colour with every channel in [0, 1] (within
+     *   rounding when the input was already in gamut).
+     *
+     * @see {@link gamutMapOklch} for the OKLCh form of the result.
+     * @see {@link oklchToRgb} for the gamma-encoded form.
      */
     function gamutMapToLinearRgb(color) {
         const { L, h } = color;
@@ -147,7 +315,7 @@
             return origin;
         const epsilon = 0.0001;
         const jnd = deltaEOK.JND;
-        const clip = (lin) => linearRgb(clamp01(lin.r), clamp01(lin.g), clamp01(lin.b));
+        const clip = (lin) => linearRgb(clamp01$2(lin.r), clamp01$2(lin.g), clamp01$2(lin.b));
         const errorOf = (lin, c) => {
             const clipped = clip(lin);
             return { clipped, e: deltaEOK(linearRgbToOklab(clipped), oklchToOklab({ L, C: c, h })) };
@@ -178,39 +346,122 @@
         }
         return clipped;
     }
-    /** `gamutMapToLinearRgb` back in OKLCh form (hue is 0 when the result is achromatic). */
+    /**
+     * Bring any linear-light colour (including out-of-gamut results of mixing or
+     * spectral conversion) into the sRGB gamut by chroma reduction. In-gamut input
+     * is returned unchanged.
+     */
+    function gamutMapLinearRgb(color) {
+        return isInGamut(color)
+            ? color
+            : gamutMapToLinearRgb(oklabToOklch(linearRgbToOklab(color)));
+    }
+    /**
+     * `gamutMapToLinearRgb` back in OKLCh form (hue is 0 when the result is
+     * achromatic).
+     *
+     * @param color - Colour in OKLCh, hue in radians. May be out of gamut.
+     * @returns The gamut-mapped colour in OKLCh. Lightness and hue stay close to
+     *   the input's but are not guaranteed to match exactly, because the mapped
+     *   colour may be a clipped one within one JND of the target.
+     */
     function gamutMapOklch(color) {
         return oklabToOklch(linearRgbToOklab(gamutMapToLinearRgb(color)));
     }
-    /** OKLCh -> sRGB (0–1), gamut mapped by chroma reduction. Always displayable. */
+    /**
+     * OKLCh to sRGB (0–1), gamut mapped by chroma reduction. Always displayable.
+     *
+     * @param color - Colour in OKLCh, hue in radians. May be out of gamut.
+     * @returns Gamma-encoded sRGB with every channel in [0, 1].
+     *
+     * @example
+     * ```ts
+     * // A chroma far beyond sRGB: chroma reduction keeps the hue steadier than
+     * // channel clipping does.
+     * const c = { L: 0.7, C: 0.4, h: 2 };
+     * oklchToRgb(c);                      // { r: ≈0.616, g: ≈0.664, b: 0 }
+     * oklabToRgb(oklchToOklab(c));        // { r: ≈0.643, g: ≈0.672, b: 0 } (clipped)
+     * ```
+     *
+     * @see {@link gamutMapToLinearRgb} for how the mapping works.
+     */
     function oklchToRgb(color) {
         return linearRgbToRgb(gamutMapToLinearRgb(color));
     }
-    /** Tag known CIELAB coordinates as `CIELab`. */
+    /**
+     * Tag known CIELAB coordinates as `CIELab`.
+     *
+     * This is an unchecked cast: it does not convert anything. Use it for
+     * measurements or published test vectors that are genuinely CIELAB (D65), and
+     * never for OKLab values.
+     *
+     * @param L - Lightness, 0–100.
+     * @param a - Green–red coordinate.
+     * @param b - Blue–yellow coordinate.
+     * @returns A `CIELab` with exactly those coordinates.
+     *
+     * @example
+     * ```ts
+     * // Sharma et al. (2005) CIEDE2000 test pair
+     * deltaE2000(cielab(50, 2.6772, -79.7751), cielab(50, 0, -82.7485)).deltaE;
+     * // ≈ 2.0425
+     * ```
+     */
     function cielab(L, a, b) {
         return { L, a, b };
     }
     /** D65 reference white (2° observer), Y normalised to 1. */
-    const D65 = { X: 0.95047, Y: 1.0, Z: 1.08883 };
+    const D65$1 = { X: 0.95047, Y: 1.0, Z: 1.08883 };
     const LAB_EPSILON = 216 / 24389; // (6/29)^3
     const LAB_KAPPA = 24389 / 27; // (29/3)^3
+    /**
+     * The CIELAB nonlinearity: cube root above the threshold, a linear segment
+     * below it so the function stays finite and continuous at 0.
+     *
+     * @param t - A tristimulus value already divided by the reference white.
+     * @returns f(t), in about 16/116 to 1 for t in 0–1.
+     *
+     * @internal
+     */
     function labF(t) {
         return t > LAB_EPSILON ? Math.cbrt(t) : (LAB_KAPPA * t + 16) / 116;
     }
-    /** Convert sRGB (0–1) to CIELAB (D65). */
+    /**
+     * Convert gamma-encoded sRGB (0–1) to CIELAB (D65).
+     *
+     * @param rgb - sRGB colour with each channel in 0–1.
+     * @returns The colour in CIELAB, branded as `CIELab` so it can be passed to
+     *   `deltaE76`, `deltaE94`, `deltaE2000` and `hyab`.
+     *
+     * @example
+     * ```ts
+     * rgbToCielab({ r: 1, g: 0, b: 0 });
+     * // { L: ≈53.24, a: ≈80.09, b: ≈67.20 }
+     * ```
+     */
     function rgbToCielab({ r, g, b }) {
         const lr = srgbToLinear(r);
         const lg = srgbToLinear(g);
         const lb = srgbToLinear(b);
         // Linear sRGB -> XYZ (D65), then normalise by the white point.
-        const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / D65.X;
-        const y = (0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb) / D65.Y;
-        const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / D65.Z;
+        const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / D65$1.X;
+        const y = (0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb) / D65$1.Y;
+        const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / D65$1.Z;
         const fx = labF(x);
         const fy = labF(y);
         const fz = labF(z);
         return cielab(116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz));
     }
+    /**
+     * Resolve an optional parametric factor to a number, validating it.
+     *
+     * @param name - Option name, used in the error message.
+     * @param value - The caller's value, or `undefined` for the default of 1.
+     * @returns The factor.
+     * @throws RangeError if the factor is not a finite number greater than 0.
+     *
+     * @internal
+     */
     function factor(name, value) {
         const k = value ?? 1;
         if (!Number.isFinite(k) || k <= 0) {
@@ -221,7 +472,30 @@
     // ---------------------------------------------------------------------------
     // CIE76
     // ---------------------------------------------------------------------------
-    /** CIE76: Euclidean distance in CIELAB. Symmetric. */
+    /**
+     * CIE76 (ΔE*ab): Euclidean distance in CIELAB.
+     *
+     * @remarks
+     * Symmetric and very cheap, but CIELAB is not perceptually uniform: equal
+     * distances look larger in saturated regions than near neutral, so it
+     * over-reports differences between vivid colours. Prefer `deltaE2000` for
+     * small differences and `hyab` for large ones; keep this for compatibility
+     * with older specifications and tolerances.
+     *
+     * `deltaE76.JND` (≈ 2.3) is the conventional just noticeable difference.
+     *
+     * @param labA - First colour, in CIELAB. OKLab values are rejected by the
+     *   type system.
+     * @param labB - Second colour, in CIELAB.
+     * @returns The distance, 0 for identical colours. Order does not matter.
+     *
+     * @example
+     * ```ts
+     * const red = rgbToCielab({ r: 1, g: 0, b: 0 });
+     * const white = rgbToCielab({ r: 1, g: 1, b: 1 });
+     * deltaE76(red, white); // ≈ 114.53
+     * ```
+     */
     function deltaE76(labA, labB) {
         return Math.hypot(labA.L - labB.L, labA.a - labB.a, labA.b - labB.b);
     }
@@ -230,12 +504,43 @@
     /**
      * CIE94 colour difference (CIE Publication 116-1995).
      *
-     * Cheaper than CIEDE2000 and more uniform than CIE76. Asymmetric by design:
-     * SC and SH use C1, the first argument's chroma, so dE94(A, B) ≠ dE94(B, A)
-     * in general. Pass the reference colour first. SL is always 1 in CIE94; the
-     * textiles variant differs only in kL, K1 and K2 (see `deltaE94.TEXTILES`).
+     * @remarks
+     * Cheaper than CIEDE2000 and more uniform than CIE76: it divides the chroma
+     * and hue differences by weights that grow with the reference colour's
+     * chroma, so differences between vivid colours count for less.
+     *
+     * Asymmetric by design: SC and SH use C1, the first argument's chroma, so
+     * dE94(A, B) ≠ dE94(B, A) in general. Pass the reference colour (the
+     * standard, the "correct" colour) first and the sample (the thing being
+     * checked) second. SL is always 1 in CIE94; the textiles variant differs only
+     * in kL, K1 and K2 (see `deltaE94.TEXTILES`).
+     *
+     * Use `deltaE94.GRAPHIC_ARTS` or `deltaE94.TEXTILES` as the `options`
+     * argument for the two standard parameter sets. `deltaE94.JND` (≈ 1) is the
+     * rule-of-thumb threshold for graphic arts.
      *
      * Formula: https://en.wikipedia.org/wiki/Color_difference#CIE94
+     *
+     * @param reference - The reference colour, in CIELAB. Its chroma sets the
+     *   weighting.
+     * @param sample - The colour being compared against the reference, in
+     *   CIELAB.
+     * @param options - Parametric factors and weighting constants. Defaults are
+     *   the graphic-arts values.
+     * @returns The colour difference, 0 for identical colours.
+     * @throws RangeError if `kL`, `kC` or `kH` is not a finite number greater
+     *   than 0.
+     *
+     * @example
+     * ```ts
+     * const red = rgbToCielab({ r: 1, g: 0, b: 0 });
+     * const white = rgbToCielab({ r: 1, g: 1, b: 1 });
+     *
+     * deltaE94(red, white); // ≈ 50.22  (vivid reference: chroma is discounted)
+     * deltaE94(white, red); // ≈ 114.53 (neutral reference: same as CIE76)
+     *
+     * deltaE94(red, white, deltaE94.TEXTILES);
+     * ```
      */
     function deltaE94(reference, sample, options = {}) {
         const kL = factor("kL", options.kL);
@@ -258,7 +563,9 @@
     }
     /** Just noticeable difference ≈ 1 in graphic-arts mode. */
     deltaE94.JND = 1.0;
+    /** Standard graphic-arts parameters (K1 = 0.045, K2 = 0.015, kL = 1). The default. */
     deltaE94.GRAPHIC_ARTS = { K1: 0.045, K2: 0.015, kL: 1 };
+    /** Standard textiles parameters (K1 = 0.048, K2 = 0.014, kL = 2). */
     deltaE94.TEXTILES = { K1: 0.048, K2: 0.014, kL: 2 };
     // ---------------------------------------------------------------------------
     // CIEDE2000
@@ -266,19 +573,64 @@
     const POW_25_7 = 6103515625; // 25^7
     const DEG = Math.PI / 180;
     /**
-     * CIEDE2000 colour difference. Symmetric.
+     * CIEDE2000 colour difference (ΔE00). Symmetric.
      *
+     * @remarks
      * Follows Sharma, Wu & Dalal (2005), "The CIEDE2000 Color-Difference Formula:
      * Implementation Notes, Supplementary Test Data, and Mathematical
      * Observations", including the special cases for achromatic colours and the
      * hue-mean wrap-around. Also: http://www.brucelindbloom.com/Eqn_DeltaE_CIE2000.html
      *
+     * It is the most accurate of the CIE formulas for SMALL differences (roughly
+     * up to 5 units), because it corrects CIELAB's weaknesses: it stretches `a`
+     * for near-neutral colours, weights lightness, chroma and hue by where the
+     * colour sits, and adds a rotation term for the blue region. It was fitted to
+     * near-threshold data, so for LARGE differences (very different colours,
+     * contrast, visual weight) prefer `hyab`. It is also the most expensive
+     * metric here.
+     *
+     * Besides the distance, the result reports how much of it came from
+     * lightness, chroma and hue (`shares`, `dominant`), which is useful for
+     * explaining why two colours differ ("these are mainly different in
+     * lightness").
+     *
      * Rough interpretation (see the threshold constants on this function):
-     *   < 1     imperceptible to most observers
-     *   1–2     noticeable on close inspection / to trained observers
-     *   2–3.5   noticeable to most observers
-     *   3.5–5   readily apparent
-     *   > 5     clearly different colours
+     *
+     * | ΔE00  | Meaning                                       |
+     * | ----- | --------------------------------------------- |
+     * | under 1 | imperceptible to most observers               |
+     * | 1–2   | noticeable on close inspection / to trained observers |
+     * | 2–3.5 | noticeable to most observers                  |
+     * | 3.5–5 | readily apparent                              |
+     * | over 5  | clearly different colours                     |
+     *
+     * These are rules of thumb; real tolerances depend on viewing conditions.
+     *
+     * @param labA - First colour, in CIELAB.
+     * @param labB - Second colour, in CIELAB.
+     * @param options - Parametric factors kL, kC, kH (all default to 1; larger
+     *   makes that dimension count less).
+     * @returns The distance and its per-dimension breakdown. See
+     *   {@link DeltaE2000Result}.
+     * @throws RangeError if `kL`, `kC` or `kH` is not a finite number greater
+     *   than 0.
+     *
+     * @example
+     * ```ts
+     * const g1 = rgbToCielab({ r: 0.5, g: 0.5, b: 0.5 });
+     * const g2 = rgbToCielab({ r: 0.52, g: 0.52, b: 0.52 });
+     *
+     * const { deltaE, dominant } = deltaE2000(g1, g2);
+     * // deltaE ≈ 1.91 (close inspection), dominant === "L"
+     *
+     * deltaE2000(g1, g2).deltaE >= deltaE2000.PERCEPTIBLE; // false
+     * ```
+     *
+     * @example
+     * ```ts
+     * // Textiles convention: lightness counts half as much.
+     * deltaE2000(a, b, { kL: 2 });
+     * ```
      */
     function deltaE2000$1(labA, labB, options = {}) {
         const kL = factor("kL", options.kL);
@@ -361,7 +713,16 @@
         const dominant = shares.L >= shares.C && shares.L >= shares.H ? "L" : shares.C >= shares.H ? "C" : "H";
         return { deltaE, shares, dominant, rotationShare: rotation / sumSq };
     }
-    /** Hue angle in degrees, [0, 360). atan2(0, 0) gives 0 for achromatic input. */
+    /**
+     * Hue angle in degrees, [0, 360). atan2(0, 0) gives 0 for achromatic input.
+     *
+     * @param b - The b (blue–yellow) coordinate.
+     * @param a - The a (green–red) coordinate, or CIEDE2000's stretched a'.
+     * @returns The hue angle in degrees. Note the argument order: `b` first,
+     *   matching `Math.atan2(y, x)`.
+     *
+     * @internal
+     */
     function hueDeg(b, a) {
         const h = Math.atan2(b, a) / DEG;
         return h < 0 ? h + 360 : h;
@@ -378,7 +739,7 @@
     deltaE2000$1.DISTINCT = 3.5;
     /** From here up, clearly different colours. */
     deltaE2000$1.LARGE = 5.0;
-    /** Black <-> white. Not a strict upper bound. */
+    /** Black to white. Not a strict upper bound. */
     deltaE2000$1.BLACK_WHITE = 100.0;
     /**
      * HyAB colour difference (Abasi, Amani Tehran & Fairchild, 2020):
@@ -390,13 +751,37 @@
      * near-threshold data) is unreliable, which makes it the better fit for
      * visual-weight and contrast work. Here kL and kAB MULTIPLY their terms, so
      * larger means more important (the opposite of CIE94/CIEDE2000). Symmetric.
+     *
+     * @remarks
+     * The result is on a roughly CIELAB scale, but it is not bounded by 100:
+     * chromatic pairs can score much higher (blue and yellow are about 290
+     * apart). Do not apply the CIEDE2000 perceptibility thresholds to it; they
+     * were fitted to a different formula and to small differences. Use it for
+     * ranking and comparing large differences rather than for tolerances.
+     *
+     * Constant: `hyab.BLACK_WHITE` (100).
+     *
+     * @param labA - First colour, in CIELAB.
+     * @param labB - Second colour, in CIELAB.
+     * @param options - Term weights. Both default to 1. Unlike `deltaE94` and
+     *   `deltaE2000`, these are not validated.
+     * @returns The distance, 0 for identical colours. Order does not matter.
+     *
+     * @example
+     * ```ts
+     * const red = rgbToCielab({ r: 1, g: 0, b: 0 });
+     * const blue = rgbToCielab({ r: 0, g: 0, b: 1 });
+     *
+     * hyab(red, blue);                // ≈ 196.0
+     * hyab(red, blue, { kL: 2 });     // ≈ 217.0  (lightness counts double)
+     * ```
      */
     function hyab(labA, labB, options = {}) {
         const kL = options.kL ?? 1.0;
         const kAB = options.kAB ?? 1.0;
         return (kL * Math.abs(labA.L - labB.L) + kAB * Math.hypot(labA.a - labB.a, labA.b - labB.b));
     }
-    /** Black <-> white. Chromatic pairs can exceed this (blue <-> yellow ≈ 290). */
+    /** Black to white. Chromatic pairs can exceed this (blue to yellow ≈ 290). */
     hyab.BLACK_WHITE = 100.0;
     // ---------------------------------------------------------------------------
     // Keys
@@ -404,6 +789,12 @@
     /**
      * Quantise a 0–1 channel to an 8-bit integer (0–255). Out-of-range values
      * (e.g. 1.002 after a conversion round-trip) are clamped, not wrapped.
+     *
+     * @param v - Channel value, nominally 0–1.
+     * @returns An integer in 0–255.
+     * @throws RangeError if `v` is NaN.
+     *
+     * @internal
      */
     function q8(v) {
         if (Number.isNaN(v))
@@ -414,9 +805,23 @@
      * Maps an RGB colour to a unique 24-bit integer key (0–16 777 215).
      * Suitable as a `keyFn` for `CardinalityAwareTransformer`.
      *
-     *   bits 23–16 -> red
-     *   bits 15–8  -> green
-     *   bits  7–0  -> blue
+     *   bits 23–16: red
+     *   bits 15–8:  green
+     *   bits  7–0:  blue
+     *
+     * @remarks
+     * Channels are rounded to 8 bits first, so colours that differ by less than
+     * half an 8-bit step share a key.
+     *
+     * @param rgb - sRGB colour with each channel in 0–1. Out-of-range channels
+     *   are clamped.
+     * @returns The key, equal to `0xRRGGBB` as a number.
+     * @throws RangeError if any channel is NaN.
+     *
+     * @example
+     * ```ts
+     * rgbKey({ r: 1, g: 0.5, b: 0 }); // 0xff8000 === 16744448
+     * ```
      */
     function rgbKey(rgb) {
         return (q8(rgb.r) << 16) | (q8(rgb.g) << 8) | q8(rgb.b);
@@ -429,6 +834,7 @@
         deltaE76: deltaE76,
         deltaE94: deltaE94,
         deltaEOK: deltaEOK,
+        gamutMapLinearRgb: gamutMapLinearRgb,
         gamutMapOklch: gamutMapOklch,
         gamutMapToLinearRgb: gamutMapToLinearRgb,
         hyab: hyab,
@@ -1940,219 +2346,192 @@
         CardinalityAwareTransformer: CardinalityAwareTransformer
     });
 
-    // Implementation of linear mapping with strong typing
-    class LinearMapper {
-        inputRange;
-        outputRange;
-        constructor(inputRange, outputRange) {
-            // Runtime checks to complement compile-time type safety
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
-            }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
-            this.inputRange = inputRange;
-            this.outputRange = outputRange;
-        }
-        map(value) {
-            // Ensure value is within input range
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            return this.outputRange.min +
-                (this.outputRange.max - this.outputRange.min) *
-                    (value - this.inputRange.min) /
-                    (this.inputRange.max - this.inputRange.min);
-        }
-        inverse(value) {
-            // Ensure value is within output range
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
-            return this.inputRange.min +
-                (this.inputRange.max - this.inputRange.min) *
-                    (value - this.outputRange.min) /
-                    (this.outputRange.max - this.outputRange.min);
+    // ---------------------------------------------------------------------------
+    // Shared helpers
+    // ---------------------------------------------------------------------------
+    const DEFAULT_EPSILON = 1e-10;
+    function assertIncreasing(range, label) {
+        if (range.max <= range.min) {
+            throw new Error(`${label} maximum must be greater than minimum`);
         }
     }
-    class QuadraticMapper {
+    function assertInRange(value, range, label) {
+        if (value < range.min || value > range.max) {
+            throw new Error(`Value ${value} is outside ${label} range [${range.min}, ${range.max}]`);
+        }
+    }
+    /** Position of `value` within `range`, as a fraction (0 at min, 1 at max). */
+    function unitOf(value, range) {
+        return (value - range.min) / (range.max - range.min);
+    }
+    /** The point `unit` of the way through `range` (inverse of {@link unitOf}). */
+    function lerp(unit, range) {
+        return range.min + (range.max - range.min) * unit;
+    }
+    function clamp$1(value, range) {
+        return Math.min(Math.max(value, range.min), range.max);
+    }
+    // ---------------------------------------------------------------------------
+    // Base classes
+    // ---------------------------------------------------------------------------
+    /**
+     * A numeric mapper between two strictly increasing ranges. Owns the range
+     * fields, constructor validation, and the in-range checks.
+     */
+    class RangeMapper {
         inputRange;
         outputRange;
-        epsilon = 1e-10;
         constructor(inputRange, outputRange) {
             // Runtime checks to complement compile-time type safety
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
-            }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
+            assertIncreasing(inputRange, 'Input');
+            assertIncreasing(outputRange, 'Output');
             this.inputRange = inputRange;
             this.outputRange = outputRange;
         }
+        assertInput(value) {
+            assertInRange(value, this.inputRange, 'input');
+        }
+        assertOutput(value) {
+            assertInRange(value, this.outputRange, 'output');
+        }
+    }
+    /**
+     * A mapper that is "normalize, apply a curve on [0, 1], denormalize".
+     * Subclasses supply only {@link curve} and {@link inverseCurve}.
+     *
+     * `snapEpsilon` (default 0 = off): when the normalized value is within this
+     * distance of either end, the result snaps to that end of the other range.
+     * Used to avoid numerical instability at the extremes.
+     */
+    class CurveMapper extends RangeMapper {
+        snapEpsilon;
+        constructor(inputRange, outputRange, snapEpsilon = 0) {
+            super(inputRange, outputRange);
+            this.snapEpsilon = snapEpsilon;
+        }
         map(value) {
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            // Normalize input to [0,1] range
-            const normalized = (value - this.inputRange.min) / (this.inputRange.max - this.inputRange.min);
-            // Handle extreme values to prevent numerical instability
-            if (normalized < this.epsilon)
+            this.assertInput(value);
+            const t = unitOf(value, this.inputRange);
+            if (t < this.snapEpsilon)
                 return this.outputRange.min;
-            if (normalized > 1 - this.epsilon)
+            if (t > 1 - this.snapEpsilon)
                 return this.outputRange.max;
-            // Apply quadratic transformation
-            const transformed = normalized * normalized;
-            // Scale to output range
-            return this.outputRange.min + (this.outputRange.max - this.outputRange.min) * transformed;
+            return lerp(this.curve(t), this.outputRange);
         }
         inverse(value) {
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
-            // Normalize to [0,1]
-            const normalized = (value - this.outputRange.min) / (this.outputRange.max - this.outputRange.min);
-            // Handle extreme values to prevent numerical instability
-            if (normalized < this.epsilon)
+            this.assertOutput(value);
+            const t = unitOf(value, this.outputRange);
+            if (t < this.snapEpsilon)
                 return this.inputRange.min;
-            if (normalized > 1 - this.epsilon)
+            if (t > 1 - this.snapEpsilon)
                 return this.inputRange.max;
-            // Apply inverse quadratic (square root)
-            const transformed = Math.sqrt(normalized);
-            // Scale back to input range
-            return this.inputRange.min + (this.inputRange.max - this.inputRange.min) * transformed;
+            return lerp(this.inverseCurve(t), this.inputRange);
+        }
+    }
+    // ---------------------------------------------------------------------------
+    // Curve mappers
+    // ---------------------------------------------------------------------------
+    // Implementation of linear mapping with strong typing
+    class LinearMapper extends RangeMapper {
+        constructor(inputRange, outputRange) {
+            super(inputRange, outputRange);
+        }
+        map(value) {
+            this.assertInput(value);
+            return rescale(value, this.inputRange, this.outputRange);
+        }
+        inverse(value) {
+            this.assertOutput(value);
+            return rescale(value, this.outputRange, this.inputRange);
+        }
+    }
+    /** Linear map of `value` from `from` onto `to` (no range checking). */
+    function rescale(value, from, to) {
+        return to.min +
+            (to.max - to.min) *
+                (value - from.min) /
+                (from.max - from.min);
+    }
+    class QuadraticMapper extends CurveMapper {
+        constructor(inputRange, outputRange) {
+            super(inputRange, outputRange, DEFAULT_EPSILON);
+        }
+        get epsilon() {
+            return this.snapEpsilon;
+        }
+        curve(t) {
+            return t * t;
+        }
+        inverseCurve(t) {
+            return Math.sqrt(t);
         }
     }
     // Exponential mapping implementation
-    class ExponentialMapper {
-        inputRange;
-        outputRange;
+    class ExponentialMapper extends CurveMapper {
         base;
         constructor(inputRange, outputRange, base = Math.E) {
-            // Runtime checks to complement compile-time type safety
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
-            }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
-            this.inputRange = inputRange;
-            this.outputRange = outputRange;
+            super(inputRange, outputRange);
             this.base = base;
         }
-        map(value) {
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            // Normalize input to [0,1]
-            const normalized = (value - this.inputRange.min) / (this.inputRange.max - this.inputRange.min);
-            // Apply exponential transformation
-            const transformed = (Math.pow(this.base, normalized) - 1) / (this.base - 1);
-            // Scale to output range
-            return this.outputRange.min + (this.outputRange.max - this.outputRange.min) * transformed;
+        curve(t) {
+            return (Math.pow(this.base, t) - 1) / (this.base - 1);
         }
-        inverse(value) {
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
-            // Normalize to [0,1]
-            const normalized = (value - this.outputRange.min) / (this.outputRange.max - this.outputRange.min);
-            // Apply inverse exponential (logarithm)
-            const transformed = Math.log(normalized * (this.base - 1) + 1) / Math.log(this.base);
-            // Scale back to input range
-            return this.inputRange.min + (this.inputRange.max - this.inputRange.min) * transformed;
+        inverseCurve(t) {
+            return Math.log(t * (this.base - 1) + 1) / Math.log(this.base);
         }
     }
+    function logistic(x) {
+        return 1 / (1 + Math.exp(-x));
+    }
     // Sigmoid mapping implementation
-    class SigmoidMapper {
-        inputRange;
-        outputRange;
-        epsilon = 1e-10;
+    class SigmoidMapper extends CurveMapper {
         steepness;
+        /** Logistic value at the low end of the curve, σ(−steepness). */
+        floor;
+        /** Logistic span across the curve, σ(steepness) − σ(−steepness). */
+        span;
         constructor(inputRange, outputRange, steepness = 1) {
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
+            super(inputRange, outputRange, DEFAULT_EPSILON);
+            if (!Number.isFinite(steepness) || steepness <= 0) {
+                throw new Error(`Steepness must be a positive finite number, got ${steepness}`);
             }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
-            this.inputRange = inputRange;
-            this.outputRange = outputRange;
             this.steepness = steepness;
+            this.floor = logistic(-steepness);
+            this.span = logistic(steepness) - this.floor;
         }
-        map(value) {
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            // Normalize to [0,1]
-            const normalized = (value - this.inputRange.min) / (this.inputRange.max - this.inputRange.min);
-            // Handle extreme values to prevent numerical instability
-            if (normalized < this.epsilon)
-                return this.outputRange.min;
-            if (normalized > 1 - this.epsilon)
-                return this.outputRange.max;
-            // Apply sigmoid transformation with scaled steepness
-            const x = (normalized * 2 - 1) * this.steepness; // Scale to [-steepness, steepness]
-            const transformed = 1 / (1 + Math.exp(-x));
-            // Scale to output range
-            return this.outputRange.min + (this.outputRange.max - this.outputRange.min) * transformed;
+        get epsilon() {
+            return this.snapEpsilon;
         }
-        inverse(value) {
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
-            // Normalize to [0,1]
-            const normalized = (value - this.outputRange.min) / (this.outputRange.max - this.outputRange.min);
-            // Handle extreme values to prevent numerical instability
-            if (normalized < this.epsilon)
-                return this.inputRange.min;
-            if (normalized > 1 - this.epsilon)
-                return this.inputRange.max;
-            // Apply inverse sigmoid (logit)
-            const x = Math.log(normalized / (1 - normalized)) / this.steepness;
-            // Scale back to input range
-            return this.inputRange.min + (this.inputRange.max - this.inputRange.min) * ((x + 1) / 2);
+        curve(t) {
+            // Scale to [-steepness, steepness], apply the logistic function, then
+            // stretch its range [σ(−k), σ(k)] onto [0, 1] so the curve meets the
+            // output range's endpoints exactly (no jump at the snap boundary).
+            const x = (t * 2 - 1) * this.steepness;
+            return (logistic(x) - this.floor) / this.span;
+        }
+        inverseCurve(t) {
+            // Undo the stretch, then the logit, then rescale back to [0, 1]
+            const p = this.floor + t * this.span;
+            const x = Math.log(p / (1 - p)) / this.steepness;
+            return (x + 1) / 2;
         }
     }
     // Cosine mapping implementation
-    class CosineMapper {
-        inputRange;
-        outputRange;
+    class CosineMapper extends CurveMapper {
         constructor(inputRange, outputRange) {
-            // Runtime checks to complement compile-time type safety
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
-            }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
-            this.inputRange = inputRange;
-            this.outputRange = outputRange;
+            super(inputRange, outputRange);
         }
-        map(value) {
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            // Normalize input to [0,1]
-            const normalized = (value - this.inputRange.min) / (this.inputRange.max - this.inputRange.min);
-            // Apply cosine transformation (shifted and scaled to [0,1])
-            const transformed = (1 - Math.cos(normalized * Math.PI)) / 2;
-            // Scale to output range
-            return this.outputRange.min + (this.outputRange.max - this.outputRange.min) * transformed;
+        curve(t) {
+            // Cosine shifted and scaled to [0, 1]
+            return (1 - Math.cos(t * Math.PI)) / 2;
         }
-        inverse(value) {
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
-            // Normalize to [0,1]
-            const normalized = (value - this.outputRange.min) / (this.outputRange.max - this.outputRange.min);
-            // Apply inverse cosine
-            const transformed = Math.acos(1 - 2 * normalized) / Math.PI;
-            // Scale back to input range
-            return this.inputRange.min + (this.inputRange.max - this.inputRange.min) * transformed;
+        inverseCurve(t) {
+            return Math.acos(1 - 2 * t) / Math.PI;
         }
     }
+    // ---------------------------------------------------------------------------
+    // Decorator
+    // ---------------------------------------------------------------------------
     class ClampedMapper {
         inputRange;
         outputRange;
@@ -2163,93 +2542,63 @@
             this.outputRange = baseMapper.outputRange;
         }
         /**
-         * Maps the input value using the base mapper and clamps the result to the output range
+         * Clamps the input to the input range, maps it with the base mapper, and
+         * clamps the result to the output range.
          */
         map(value) {
-            // First, clamp the input value to the input range
-            const clampedInput = this.clamp(value, this.inputRange.min, this.inputRange.max);
-            // Map the value using the base mapper
-            const mappedValue = this.baseMapper.map(clampedInput);
-            // Clamp the output to ensure it's within the output range
-            return this.clamp(mappedValue, this.outputRange.min, this.outputRange.max);
+            return clamp$1(this.baseMapper.map(clamp$1(value, this.inputRange)), this.outputRange);
         }
         /**
-         * Provides inverse mapping if the base mapper supports it
+         * Provides inverse mapping if the base mapper supports it. Mirrors
+         * {@link map} with the ranges swapped.
          */
         inverse(value) {
             if (!this.baseMapper.inverse) {
                 throw new Error('Base mapper does not support inverse mapping');
             }
-            // Clamp the input value to the output range (since this is inverse mapping)
-            const clampedInput = this.clamp(value, this.outputRange.min, this.outputRange.max);
-            // Map the value using the base mapper's inverse
-            const mappedValue = this.baseMapper.inverse(clampedInput);
-            // Clamp the result to ensure it's within the input range
-            return this.clamp(mappedValue, this.inputRange.min, this.inputRange.max);
-        }
-        /**
-         * Helper method to clamp a value between min and max
-         */
-        clamp(value, min, max) {
-            return Math.min(Math.max(value, min), max);
+            return clamp$1(this.baseMapper.inverse(clamp$1(value, this.outputRange)), this.inputRange);
         }
     }
-    class PiecewiseLinearMapper {
-        inputRange;
-        outputRange;
+    class PiecewiseLinearMapper extends RangeMapper {
         controlPoints;
         /**
-         * Creates a new PiecewiseLinearMapper with the given control points.
-         * Control points must include at least the start and end points of the ranges.
-         * Points must be ordered by x value.
+         * Creates a new PiecewiseLinearMapper. The range endpoints are added
+         * automatically; `additionalPoints` are the interior control points and
+         * must be ordered by strictly increasing x.
          */
         constructor(inputRange, outputRange, additionalPoints = []) {
-            // Runtime checks to complement compile-time type safety
-            if (inputRange.max <= inputRange.min) {
-                throw new Error('Input maximum must be greater than minimum');
-            }
-            if (outputRange.max <= outputRange.min) {
-                throw new Error('Output maximum must be greater than minimum');
-            }
-            this.inputRange = inputRange;
-            this.outputRange = outputRange;
+            super(inputRange, outputRange);
             const allPoints = [
                 { x: inputRange.min, y: outputRange.min },
                 ...additionalPoints,
                 { x: inputRange.max, y: outputRange.max }
             ];
-            // Validate control points
+            // Validation guarantees x is strictly increasing, so no sort is needed.
             this.validateControlPoints(allPoints);
-            // Store sorted control points
-            this.controlPoints = allPoints.sort((a, b) => a.x - b.x);
+            this.controlPoints = allPoints;
         }
         /**
          * Maps an input value using piecewise linear interpolation between control points
          */
         map(value) {
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
-            // Find the segment containing the input value
-            const segmentStart = this.findSegmentStart(value);
-            const segmentEnd = this.findSegmentEnd(value);
-            // Perform linear interpolation within the segment
-            return this.linearInterpolate(value, segmentStart.x, segmentEnd.x, segmentStart.y, segmentEnd.y);
+            this.assertInput(value);
+            const [start, end] = this.findSegment(value);
+            return interpolate(value, start.x, end.x, start.y, end.y);
         }
         /**
          * Provides inverse mapping by finding the appropriate segment and interpolating
          */
         inverse(value) {
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
+            this.assertOutput(value);
             // Find the segment containing the output value (searching by y values)
             const segment = this.findSegmentForY(value);
             if (!segment) {
                 throw new Error('Could not find appropriate segment for inverse mapping');
             }
-            // Perform inverse linear interpolation within the segment
-            return this.linearInterpolate(value, segment.start.y, segment.end.y, segment.start.x, segment.end.x);
+            // A flat segment maps a whole x-interval to one y; return its first x.
+            if (segment.start.y === segment.end.y)
+                return segment.start.x;
+            return interpolate(value, segment.start.y, segment.end.y, segment.start.x, segment.end.x);
         }
         /**
          * Validates that control points are properly ordered and within ranges
@@ -2275,24 +2624,15 @@
             }
         }
         /**
-         * Finds the control point at or before the given x value
+         * Finds the pair of control points bracketing `x`. At the top of the
+         * range this is the final segment.
          */
-        findSegmentStart(x) {
-            let index = this.controlPoints.findIndex(point => point.x > x) - 1;
-            if (index === -2) { // If no point is greater than x, use the last point
-                index = this.controlPoints.length - 2;
+        findSegment(x) {
+            let end = this.controlPoints.findIndex(point => point.x > x);
+            if (end === -1) { // No point is greater than x: use the last segment
+                end = this.controlPoints.length - 1;
             }
-            return this.controlPoints[index];
-        }
-        /**
-         * Finds the control point at or after the given x value
-         */
-        findSegmentEnd(x) {
-            let index = this.controlPoints.findIndex(point => point.x > x);
-            if (index === -1) { // If no point is greater than x, use the last point
-                index = this.controlPoints.length - 1;
-            }
-            return this.controlPoints[index];
+            return [this.controlPoints[end - 1], this.controlPoints[end]];
         }
         /**
          * Finds the segment containing the given y value for inverse mapping
@@ -2308,35 +2648,33 @@
             }
             return null;
         }
-        /**
-         * Performs linear interpolation between two points
-         */
-        linearInterpolate(value, x1, x2, y1, y2) {
-            return y1 + (value - x1) * (y2 - y1) / (x2 - x1);
-        }
     }
+    /** Linear interpolation of `value` along the segment (x1, y1) to (x2, y2). */
+    function interpolate(value, x1, x2, y1, y2) {
+        return y1 + (value - x1) * (y2 - y1) / (x2 - x1);
+    }
+    // ---------------------------------------------------------------------------
+    // Logarithmic
+    // ---------------------------------------------------------------------------
     /**
      * Implementation of a logarithmic mapper that transforms values using logarithmic scaling
      */
     class LogarithmicMapper {
         inputRange;
         outputRange;
-        epsilon = 1e-10;
-        base;
-        constructor(inputRange, outputRange, base = Math.E) {
+        epsilon = DEFAULT_EPSILON;
+        constructor(inputRange, outputRange) {
             this.inputRange = inputRange;
             this.outputRange = outputRange;
-            this.base = base;
             // Ensure input range minimum is positive for log mapping
             if (this.inputRange.min <= 0) {
                 throw new Error('Input range minimum must be positive for logarithmic mapping');
             }
+            assertIncreasing(inputRange, 'Input');
+            assertIncreasing(outputRange, 'Output');
         }
         map(value) {
-            // Ensure value is within input range
-            if (value < this.inputRange.min || value > this.inputRange.max) {
-                throw new Error(`Value ${value} is outside input range [${this.inputRange.min}, ${this.inputRange.max}]`);
-            }
+            assertInRange(value, this.inputRange, 'input');
             // Handle extreme values to prevent numerical instability
             if (Math.abs(value - this.inputRange.min) < this.epsilon) {
                 return this.outputRange.min;
@@ -2347,14 +2685,10 @@
             // Calculate logarithmic mapping
             const normalizedLog = (Math.log(value) - Math.log(this.inputRange.min)) /
                 (Math.log(this.inputRange.max) - Math.log(this.inputRange.min));
-            return (this.outputRange.min +
-                normalizedLog * (this.outputRange.max - this.outputRange.min));
+            return lerp(normalizedLog, this.outputRange);
         }
         inverse(value) {
-            // Ensure value is within input range
-            if (value < this.outputRange.min || value > this.outputRange.max) {
-                throw new Error(`Value ${value} is outside output range [${this.outputRange.min}, ${this.outputRange.max}]`);
-            }
+            assertInRange(value, this.outputRange, 'output');
             // Handle extreme values to prevent numerical instability
             if (Math.abs(value - this.outputRange.min) < this.epsilon) {
                 return this.inputRange.min;
@@ -2363,12 +2697,22 @@
                 return this.inputRange.max;
             }
             // Calculate inverse logarithmic mapping
-            const normalizedValue = (value - this.outputRange.min) /
-                (this.outputRange.max - this.outputRange.min);
-            return Math.pow(this.base, Math.log(this.inputRange.min) +
+            const normalizedValue = unitOf(value, this.outputRange);
+            // map() works in natural logs, so the inverse exponentiates with e.
+            // (Normalizing by the range cancels the log base, so no base parameter is needed.)
+            return Math.exp(Math.log(this.inputRange.min) +
                 normalizedValue *
                     (Math.log(this.inputRange.max) - Math.log(this.inputRange.min)));
         }
+    }
+    // ---------------------------------------------------------------------------
+    // Quantized / periodic
+    // ---------------------------------------------------------------------------
+    /** Snaps a normalized value in [0, 1] to the nearest of `steps` levels. */
+    function quantize(unit, steps) {
+        if (steps === 1)
+            return 0; // a single level; avoids dividing by steps - 1 = 0
+        return Math.round(unit * (steps - 1)) / (steps - 1);
     }
     /**
      * Implements both quantized and periodic mapping functionality
@@ -2382,8 +2726,8 @@
         /**
          * @param inputRange - Valid input range
          * @param outputRange - Valid output range
-         * @param steps - Number of discrete steps (for quantized mapping)
-         * @param period - Period length (for periodic mapping)
+         * @param options.steps - Number of discrete steps (for quantized mapping)
+         * @param options.period - Period length (for periodic mapping)
          */
         constructor(inputRange, outputRange, options = {}) {
             this.inputRange = inputRange;
@@ -2402,66 +2746,56 @@
         }
         map(value) {
             if (this.steps !== null) {
-                return this.quantizedMap(value);
+                return lerp(quantize(unitOf(value, this.inputRange), this.steps), this.outputRange);
             }
             if (this.period !== null) {
-                return this.periodicMap(value);
+                return this.periodicMap(value, this.period);
             }
             throw new Error('Either steps or period must be specified');
         }
-        quantizedMap(value) {
-            if (this.steps === null)
-                throw new Error('Steps not specified');
-            // Normalize value to 0-1 range
-            const normalizedValue = (value - this.inputRange.min) /
-                (this.inputRange.max - this.inputRange.min);
-            // Quantize to steps
-            const quantized = Math.round(normalizedValue * (this.steps - 1)) / (this.steps - 1);
-            // Map to output range
-            return (this.outputRange.min +
-                quantized * (this.outputRange.max - this.outputRange.min));
-        }
-        periodicMap(value) {
-            if (this.period === null)
-                throw new Error('Period not specified');
+        periodicMap(value, period) {
             // Calculate how many periods we're offset from the input minimum
-            const periodsOffset = ((value - this.inputRange.min) % this.period) / this.period;
+            const periodsOffset = ((value - this.inputRange.min) % period) / period;
             // Ensure positive offset
             const normalizedOffset = periodsOffset >= 0 ?
                 periodsOffset :
                 1 + periodsOffset;
-            // Map to output range
-            return (this.outputRange.min +
-                normalizedOffset * (this.outputRange.max - this.outputRange.min));
+            return lerp(normalizedOffset, this.outputRange);
         }
         inverse(value) {
             // Note: For periodic mapping, this will return the first matching input
             // within the first period from the input minimum
             if (this.steps !== null) {
-                return this.inverseQuantized(value);
+                return lerp(quantize(unitOf(value, this.outputRange), this.steps), this.inputRange);
             }
             if (this.period !== null) {
-                return this.inversePeriodic(value);
+                return this.inputRange.min + unitOf(value, this.outputRange) * this.period;
             }
             throw new Error('Either steps or period must be specified');
         }
-        inverseQuantized(value) {
-            if (this.steps === null)
-                throw new Error('Steps not specified');
-            const normalizedValue = (value - this.outputRange.min) /
-                (this.outputRange.max - this.outputRange.min);
-            const quantized = Math.round(normalizedValue * (this.steps - 1)) / (this.steps - 1);
-            return (this.inputRange.min +
-                quantized * (this.inputRange.max - this.inputRange.min));
-        }
-        inversePeriodic(value) {
-            if (this.period === null)
-                throw new Error('Period not specified');
-            const normalizedValue = (value - this.outputRange.min) /
-                (this.outputRange.max - this.outputRange.min);
-            return this.inputRange.min + normalizedValue * this.period;
-        }
     }
+    /** Northern-hemisphere season for each month (0 = January). */
+    const NORTHERN_SEASON_BY_MONTH = [
+        'Winter', 'Winter', // Jan, Feb
+        'Spring', 'Spring', 'Spring', // Mar, Apr, May
+        'Summer', 'Summer', 'Summer', // Jun, Jul, Aug
+        'Autumn', 'Autumn', 'Autumn', // Sep, Oct, Nov
+        'Winter' // Dec
+    ];
+    /** The season that is simultaneously in effect in the other hemisphere. */
+    const OPPOSITE_SEASON = {
+        Spring: 'Autumn',
+        Summer: 'Winter',
+        Autumn: 'Spring',
+        Winter: 'Summer'
+    };
+    /** First month (0 = January) of each northern-hemisphere season. */
+    const SEASON_START_MONTH = {
+        Spring: 2, // March
+        Summer: 5, // June
+        Autumn: 8, // September
+        Winter: 11 // December
+    };
     class DateToSeasonMapper {
         hemisphere;
         // Represent the year as month-of-year (0-11)
@@ -2472,40 +2806,14 @@
             this.hemisphere = hemisphere;
         }
         map(value) {
-            const month = value.getMonth(); // 0 = January
-            // Northern hemisphere: Spring = Mar-May, Summer = Jun-Aug, etc.
-            const northern = [
-                'Winter', 'Winter', // Jan, Feb
-                'Spring', 'Spring', 'Spring', // Mar, Apr, May
-                'Summer', 'Summer', 'Summer', // Jun, Jul, Aug
-                'Autumn', 'Autumn', 'Autumn', // Sep, Oct, Nov
-                'Winter' // Dec
-            ];
-            const season = northern[month];
-            if (this.hemisphere === 'northern')
-                return season;
-            // Southern hemisphere: invert
-            const opposite = {
-                Spring: 'Autumn',
-                Summer: 'Winter',
-                Autumn: 'Spring',
-                Winter: 'Summer'
-            };
-            return opposite[season];
+            const season = NORTHERN_SEASON_BY_MONTH[value.getMonth()];
+            return this.hemisphere === 'northern' ? season : OPPOSITE_SEASON[season];
         }
         inverse(value) {
             // Return the first day of the season in the current year
-            const effectiveSeason = this.hemisphere === 'northern'
-                ? value
-                : { Spring: 'Autumn', Summer: 'Winter', Autumn: 'Spring', Winter: 'Summer' }[value];
-            const startMonth = {
-                Spring: 2, // March
-                Summer: 5, // June
-                Autumn: 8, // September
-                Winter: 11 // December
-            };
+            const northernSeason = this.hemisphere === 'northern' ? value : OPPOSITE_SEASON[value];
             const year = new Date().getFullYear();
-            return new Date(year, startMonth[effectiveSeason], 1);
+            return new Date(year, SEASON_START_MONTH[northernSeason], 1);
         }
     }
 
@@ -2513,6 +2821,7 @@
         __proto__: null,
         ClampedMapper: ClampedMapper,
         CosineMapper: CosineMapper,
+        CurveMapper: CurveMapper,
         DateToSeasonMapper: DateToSeasonMapper,
         ExponentialMapper: ExponentialMapper,
         LinearMapper: LinearMapper,
@@ -2520,6 +2829,7 @@
         PiecewiseLinearMapper: PiecewiseLinearMapper,
         QuadraticMapper: QuadraticMapper,
         QuantizedPeriodicMapper: QuantizedPeriodicMapper,
+        RangeMapper: RangeMapper,
         SigmoidMapper: SigmoidMapper
     });
 
@@ -4561,7 +4871,7 @@
         }
     }
 
-    var index$w = /*#__PURE__*/Object.freeze({
+    var index$x = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinarySplitStrategy: BinarySplitStrategy,
         FibonacciSplitStrategy: FibonacciSplitStrategy,
@@ -5283,7 +5593,7 @@
         };
     }
 
-    var index$v = /*#__PURE__*/Object.freeze({
+    var index$w = /*#__PURE__*/Object.freeze({
         __proto__: null,
         buildGridEdges: buildGridEdges,
         remapLabelsDense: remapLabelsDense,
@@ -5291,22 +5601,22 @@
         segmentGrid: segmentGrid
     });
 
-    var index$u = /*#__PURE__*/Object.freeze({
+    var index$v = /*#__PURE__*/Object.freeze({
         __proto__: null,
         IndexedUnionFind: IndexedUnionFind,
         KeyedUnionFind: KeyedUnionFind,
         SpatialHash: SpatialHash,
         conversion: conversion,
-        felzenszwalbHuttenlocher: index$v,
+        felzenszwalbHuttenlocher: index$w,
         mapping: mapping,
-        trees: index$w
+        trees: index$x
     });
 
-    var index$t = /*#__PURE__*/Object.freeze({
+    var index$u = /*#__PURE__*/Object.freeze({
         __proto__: null,
         color: color$1,
         types: vector,
-        utils: index$u
+        utils: index$v
     });
 
     /**
@@ -6172,9 +6482,1056 @@
         XMeans: XMeans
     });
 
-    var index$s = /*#__PURE__*/Object.freeze({
+    var index$t = /*#__PURE__*/Object.freeze({
         __proto__: null,
         clustering: clustering
+    });
+
+    /**
+     * Small optimisation routines on the probability simplex
+     * { w : wᵢ >= 0, Σ wᵢ = 1 }, which is where mixing weights live.
+     *
+     * Palettes are tiny (3-8 colours), so these are written for clarity and
+     * robustness, not throughput.
+     */
+    /** Euclidean projection onto the probability simplex (Duchi et al., 2008). */
+    function projectToSimplex(v) {
+        const n = v.length;
+        const sorted = [...v].sort((a, b) => b - a);
+        let cumulative = 0;
+        let theta = 0;
+        for (let i = 0; i < n; i++) {
+            cumulative += sorted[i];
+            const t = (cumulative - 1) / (i + 1);
+            if (sorted[i] - t > 0)
+                theta = t;
+            else
+                break;
+        }
+        return v.map((x) => Math.max(0, x - theta));
+    }
+    /**
+     * Minimise |Σ wᵢ·columnsᵢ − target|² on the simplex by accelerated projected
+     * gradient (FISTA with function-value restart). Convex, so the optimum is
+     * global; with more than `dimension + 1` columns it is not unique and the one
+     * reached from `start` is returned.
+     *
+     * `tolerance` is on the SQUARED residual norm.
+     */
+    function leastSquaresOnSimplex(columns, target, start, { maxIterations, tolerance }) {
+        const k = columns.length;
+        const d = target.length;
+        // Step size 1 / L, with L = 2·‖A‖²_F >= the largest eigenvalue of 2·AᵀA.
+        let frob2 = 0;
+        for (const c of columns)
+            for (let j = 0; j < d; j++)
+                frob2 += c[j] * c[j];
+        const step = frob2 > 0 ? 1 / (2 * frob2) : 1;
+        const residual = (w) => {
+            const r = new Float64Array(d);
+            for (let j = 0; j < d; j++)
+                r[j] = -target[j];
+            for (let i = 0; i < k; i++) {
+                const c = columns[i];
+                const wi = w[i];
+                for (let j = 0; j < d; j++)
+                    r[j] += wi * c[j];
+            }
+            return r;
+        };
+        const norm2 = (r) => {
+            let s = 0;
+            for (let j = 0; j < d; j++)
+                s += r[j] * r[j];
+            return s;
+        };
+        let w = projectToSimplex(start);
+        let y = w;
+        let momentum = 1;
+        let previousCost = norm2(residual(w));
+        for (let iteration = 0; iteration < maxIterations && previousCost > tolerance; iteration++) {
+            const r = residual(y);
+            const stepped = new Array(k);
+            for (let i = 0; i < k; i++) {
+                const c = columns[i];
+                let dot = 0;
+                for (let j = 0; j < d; j++)
+                    dot += c[j] * r[j];
+                stepped[i] = y[i] - step * 2 * dot;
+            }
+            const next = projectToSimplex(stepped);
+            const nextCost = norm2(residual(next));
+            if (nextCost > previousCost) {
+                // Momentum overshot: restart from the best point with plain steps.
+                y = w;
+                momentum = 1;
+                continue;
+            }
+            const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2;
+            const beta = (momentum - 1) / nextMomentum;
+            y = next.map((x, i) => x + beta * (x - w[i]));
+            w = next;
+            previousCost = nextCost;
+            momentum = nextMomentum;
+        }
+        return w;
+    }
+    /**
+     * Minimise |residual(w)|² on the simplex for a smooth vector-valued `residual`
+     * by projected Levenberg-Marquardt. Needs only function values, so it works
+     * for any mixing model.
+     *
+     * Each step linearises `residual` with a finite-difference Jacobian J and solves
+     * the damped convex problem  min |r + J(w' − w)|² + λ|w' − w|²  over the
+     * simplex (with `leastSquaresOnSimplex`). A step is kept only if it lowers the
+     * cost, otherwise λ grows and it is retried, so the result is never worse than
+     * `start`. A local minimum is returned for non-convex models.
+     *
+     * `residual` must accept points slightly off the simplex (weights are
+     * perturbed by ~1e-6 to estimate J) and should be invariant to the overall
+     * scale of w, as a normalising mixer is. `tolerance` is on the squared norm.
+     */
+    function minimiseResidualOnSimplex(residual, start, { maxIterations, tolerance }) {
+        const k = start.length;
+        const h = 1e-6;
+        const cost = (r) => {
+            let s = 0;
+            for (let j = 0; j < r.length; j++)
+                s += r[j] * r[j];
+            return s;
+        };
+        let w = projectToSimplex(start);
+        let r = Array.from(residual(w));
+        let f = cost(r);
+        const m = r.length;
+        let damping = 1e-3;
+        for (let iteration = 0; iteration < maxIterations && f > tolerance; iteration++) {
+            // Jacobian, one column per palette colour, padded with m + k rows for the damping term.
+            const jacobian = [];
+            for (let i = 0; i < k; i++) {
+                const probe = w.slice();
+                probe[i] += h;
+                const rp = residual(probe);
+                const column = new Float64Array(m + k);
+                for (let j = 0; j < m; j++)
+                    column[j] = (rp[j] - r[j]) / h;
+                jacobian.push(column);
+            }
+            // Linearised goal: J·w − r (so that J·w' ≈ J·w − r), then √λ·w for the damping rows.
+            const goal = new Float64Array(m + k);
+            for (let j = 0; j < m; j++) {
+                let jw = 0;
+                for (let i = 0; i < k; i++)
+                    jw += jacobian[i][j] * w[i];
+                goal[j] = jw - r[j];
+            }
+            let accepted = false;
+            for (let attempt = 0; attempt < 12; attempt++) {
+                const root = Math.sqrt(damping);
+                const columns = jacobian.map((c, i) => {
+                    const aug = c.slice();
+                    aug[m + i] = root;
+                    return aug;
+                });
+                for (let i = 0; i < k; i++)
+                    goal[m + i] = root * w[i];
+                const candidate = leastSquaresOnSimplex(columns, goal, w, {
+                    maxIterations: 200,
+                    tolerance: 1e-30,
+                });
+                const rc = Array.from(residual(candidate));
+                const fc = cost(rc);
+                if (fc < f) {
+                    const gain = f - fc;
+                    w = candidate;
+                    r = rc;
+                    f = fc;
+                    damping = Math.max(damping / 3, 1e-9);
+                    accepted = true;
+                    if (gain <= 1e-9 * f)
+                        return w; // converged: further steps buy nothing
+                    break;
+                }
+                damping *= 4;
+            }
+            if (!accepted)
+                break; // at a (local) minimum to within resolution
+        }
+        return w;
+    }
+
+    /**
+     * Validate `inputs` per the `ColorMixer.mix` contract, drop zero-weight
+     * entries and normalise the rest to sum to 1.
+     */
+    function normaliseInputs(inputs) {
+        if (inputs.length === 0)
+            throw new RangeError("mix needs at least one input");
+        let total = 0;
+        for (const { weight } of inputs) {
+            if (!Number.isFinite(weight) || weight < 0) {
+                throw new RangeError(`mix weights must be finite and >= 0 (got ${weight})`);
+            }
+            total += weight;
+        }
+        if (!(total > 0))
+            throw new RangeError("mix weights must have a positive sum");
+        const colors = [];
+        const weights = [];
+        for (const { color, weight } of inputs) {
+            if (weight === 0)
+                continue;
+            colors.push(color);
+            weights.push(weight / total);
+        }
+        return { colors, weights };
+    }
+    /** Mix two colours: `t` = 0 gives `a`, `t` = 1 gives `b`. */
+    function mixPair(mixer, a, b, t) {
+        if (!(t >= 0 && t <= 1))
+            throw new RangeError(`t must be in [0, 1] (got ${t})`);
+        return mixer.mix([
+            { color: a, weight: 1 - t },
+            { color: b, weight: t },
+        ]);
+    }
+    // ---------------------------------------------------------------------------
+    // AbstractColorMixer
+    // ---------------------------------------------------------------------------
+    class AbstractColorMixer {
+        decompose(target, palette, options = {}) {
+            const k = palette.length;
+            if (k === 0)
+                throw new RangeError("decompose needs at least one palette colour");
+            if (options.prior !== undefined && options.prior.length !== k) {
+                throw new RangeError(`prior has ${options.prior.length} entries for a palette of ${k}`);
+            }
+            const maxIterations = options.maxIterations ?? 500;
+            const tolerance = options.tolerance ?? 1e-6;
+            const evaluate = this.evaluator(palette);
+            const targetLab = rgbToOklab(target);
+            const error = (w) => {
+                const lab = rgbToOklab(evaluate(w));
+                return [lab.L - targetLab.L, lab.a - targetLab.a, lab.b - targetLab.b];
+            };
+            const squared = (w) => {
+                const [dL, da, db] = error(w);
+                return dL * dL + da * da + db * db;
+            };
+            let weights = this.initialWeights(target, palette, { ...options, maxIterations });
+            if (squared(weights) > tolerance * tolerance) {
+                weights = minimiseResidualOnSimplex(error, weights, {
+                    maxIterations,
+                    tolerance: tolerance * tolerance,
+                });
+            }
+            const mix = evaluate(weights);
+            return { weights, mix, residual: deltaEOK(rgbToOklab(mix), targetLab) };
+        }
+        /**
+         * Starting point for `decompose`. The default is `options.prior`, or equal
+         * weights, projected onto the simplex. Override with a cheap model-specific
+         * guess; the generic solver then polishes it.
+         */
+        initialWeights(_target, palette, options) {
+            const k = palette.length;
+            return projectToSimplex(options.prior ?? new Array(k).fill(1 / k));
+        }
+        /**
+         * Fast `weights -> colour` for a fixed palette, used inside the solver's
+         * inner loop. `weights` need not sum to 1 (they are normalised). Override to
+         * avoid re-deriving per-colour data on every call.
+         */
+        evaluator(palette) {
+            return (weights) => this.mix(palette.map((color, i) => ({ color, weight: weights[i] })));
+        }
+    }
+    // ---------------------------------------------------------------------------
+    // FeatureSpaceMixer
+    // ---------------------------------------------------------------------------
+    /**
+     * A mixer defined by a feature map φ: colour -> R^d. The mix of colours cᵢ at
+     * weights wᵢ is φ⁻¹(Σ wᵢ φ(cᵢ)). That one line is the whole physical model:
+     *
+     *   φ = linear-light RGB   light adds                     (LinearLightMixer)
+     *   φ = gamma-encoded RGB  "average the numbers"          (GammaMixer)
+     *   φ = OKLab              perceptual average             (OklabMixer)
+     *   φ = Kubelka-Munk K/S   pigments absorb and scatter    (KubelkaMunkMixer)
+     *
+     * Because φ-space is linear, `decompose` gets a good starting point by solving
+     * a convex least-squares problem there; the generic perceptual solver then
+     * refines it so the result is the best COLOUR match, not the best feature
+     * match (for Kubelka-Munk those differ a lot: any spectrum with the right
+     * colour will do).
+     */
+    class FeatureSpaceMixer extends AbstractColorMixer {
+        mix(inputs) {
+            const { colors, weights } = normaliseInputs(inputs);
+            return this.decode(blend(colors.map((c) => this.encode(c)), weights));
+        }
+        evaluator(palette) {
+            const features = palette.map((c) => this.encode(c));
+            return (weights) => this.decode(blend(features, weights));
+        }
+        initialWeights(target, palette, options) {
+            const features = palette.map((c) => this.encode(c));
+            const goal = this.encode(target);
+            let scale = 0;
+            for (const x of goal)
+                scale += x * x;
+            const start = super.initialWeights(target, palette, options);
+            return leastSquaresOnSimplex(features, goal, start, {
+                maxIterations: options.maxIterations,
+                tolerance: 1e-16 * Math.max(1, scale),
+            });
+        }
+    }
+    /** Σ wᵢ·featuresᵢ / Σ wᵢ. Zero-weight terms are skipped. */
+    function blend(features, weights) {
+        const d = features[0].length;
+        const out = new Float64Array(d);
+        let total = 0;
+        for (let i = 0; i < features.length; i++) {
+            const w = weights[i];
+            if (w === 0)
+                continue;
+            total += w;
+            const f = features[i];
+            for (let j = 0; j < d; j++)
+                out[j] += w * f[j];
+        }
+        for (let j = 0; j < d; j++)
+            out[j] /= total;
+        return out;
+    }
+
+    const clamp01$1 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    class GammaMixer extends FeatureSpaceMixer {
+        name = "gamma";
+        encode({ r, g, b }) {
+            return Float64Array.of(r, g, b);
+        }
+        decode(f) {
+            return { r: clamp01$1(f[0]), g: clamp01$1(f[1]), b: clamp01$1(f[2]) };
+        }
+    }
+
+    class LinearLightMixer extends FeatureSpaceMixer {
+        name = "linear-light";
+        encode(color) {
+            const { r, g, b } = rgbToLinearRgb(color);
+            return Float64Array.of(r, g, b);
+        }
+        /** A convex combination of in-gamut colours is in gamut; clipping only absorbs rounding. */
+        decode(f) {
+            return linearRgbToRgb(linearRgb(f[0], f[1], f[2]));
+        }
+    }
+
+    class OklabMixer extends FeatureSpaceMixer {
+        name = "oklab";
+        encode(color) {
+            const { L, a, b } = rgbToOklab(color);
+            return Float64Array.of(L, a, b);
+        }
+        decode(f) {
+            return oklchToRgb(oklabToOklch({ L: f[0], a: f[1], b: f[2] }));
+        }
+    }
+
+    // ---------------------------------------------------------------------------
+    // Observer and illuminant
+    // ---------------------------------------------------------------------------
+    const LAMBDA_MIN = 380;
+    const LAMBDA_MAX = 780;
+    const LAMBDA_STEP = 10;
+    const SAMPLES = (LAMBDA_MAX - LAMBDA_MIN) / LAMBDA_STEP + 1; // 41
+    const WAVELENGTHS = Array.from({ length: SAMPLES }, (_, i) => LAMBDA_MIN + i * LAMBDA_STEP);
+    /** CIE D65 relative spectral power, 380-780 nm in 10 nm steps. */
+    const D65 = [
+        49.9755, 54.6482, 82.7549, 91.486, 93.4318, 86.6823, 104.865, 117.008, 117.812, 114.861,
+        115.923, 108.811, 109.354, 107.802, 104.79, 107.689, 104.405, 104.046, 100.0, 96.3342,
+        95.788, 88.6856, 90.0062, 89.5991, 87.6987, 83.2886, 83.6992, 80.0268, 80.2146, 82.2778,
+        78.2842, 69.7213, 71.6091, 74.349, 61.604, 69.8856, 75.087, 63.5927, 46.4182, 66.8054,
+        63.3828,
+    ];
+    /** Piecewise Gaussian lobe used by the Wyman et al. (2013) CIE 1931 fit. */
+    function lobe(x, mu, sigmaLow, sigmaHigh) {
+        const t = (x - mu) / (x < mu ? sigmaLow : sigmaHigh);
+        return Math.exp(-0.5 * t * t);
+    }
+    /** Multi-lobe analytic fit of the CIE 1931 2° colour matching functions. */
+    function cieXyz(lambda) {
+        return [
+            1.056 * lobe(lambda, 599.8, 37.9, 31.0) +
+                0.362 * lobe(lambda, 442.0, 16.0, 26.7) -
+                0.065 * lobe(lambda, 501.1, 20.4, 26.2),
+            0.821 * lobe(lambda, 568.8, 46.9, 40.5) + 0.286 * lobe(lambda, 530.9, 16.3, 31.1),
+            1.217 * lobe(lambda, 437.0, 11.8, 36.0) + 0.681 * lobe(lambda, 459.0, 26.0, 13.8),
+        ];
+    }
+    /** XYZ (D65) -> linear sRGB. */
+    const XYZ_TO_RGB = [
+        [3.2404542, -1.5371385, -0.4985314],
+        [-0.969266, 1.8760108, 0.041556],
+        [0.0556434, -0.2040259, 1.0572252],
+    ];
+    /**
+     * Per-channel integration weights: linear sRGB channel c of a reflectance R is
+     * Σᵢ WEIGHTS[c][i]·R[i]. Each row is normalised to sum to 1, which pins a
+     * perfect white reflector (R ≡ 1) to exactly (1, 1, 1) and absorbs the small
+     * errors of the analytic observer fit.
+     */
+    const WEIGHTS = (() => {
+        const rows = [0, 1, 2].map(() => new Float64Array(SAMPLES));
+        for (let i = 0; i < SAMPLES; i++) {
+            const [x, y, z] = cieXyz(WAVELENGTHS[i]);
+            const power = D65[i];
+            for (let c = 0; c < 3; c++) {
+                const m = XYZ_TO_RGB[c];
+                rows[c][i] = (m[0] * x + m[1] * y + m[2] * z) * power;
+            }
+        }
+        for (const row of rows) {
+            let sum = 0;
+            for (const v of row)
+                sum += v;
+            for (let i = 0; i < SAMPLES; i++)
+                row[i] /= sum;
+        }
+        return rows;
+    })();
+    function integrate(reflectance) {
+        const out = [0, 0, 0];
+        for (let c = 0; c < 3; c++) {
+            const row = WEIGHTS[c];
+            let s = 0;
+            for (let i = 0; i < SAMPLES; i++)
+                s += row[i] * reflectance[i];
+            out[c] = s;
+        }
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Sigmoid-polynomial model
+    // ---------------------------------------------------------------------------
+    /** Wavelength mapped to [-1, 1]; a better-conditioned basis than [0, 1]. */
+    const U = Float64Array.from(WAVELENGTHS, (l) => (2 * (l - LAMBDA_MIN)) / (LAMBDA_MAX - LAMBDA_MIN) - 1);
+    const sigmoid = (y) => 0.5 + y / (2 * Math.sqrt(1 + y * y));
+    const sigmoidSlope = (y) => 0.5 / Math.pow(1 + y * y, 1.5);
+    /** Targets are kept this far inside (0, 1) so the sigmoid coefficients stay finite. */
+    const CHANNEL_MARGIN = 1e-3;
+    const CONTINUATION_STEPS = 8;
+    const MAX_LM_ITERATIONS = 40;
+    class SigmoidReflectanceModel {
+        wavelengths = WAVELENGTHS;
+        cache = new Map();
+        cacheSize;
+        constructor(options = {}) {
+            this.cacheSize = options.cacheSize ?? 4096;
+        }
+        toReflectance({ r, g, b }) {
+            const key = `${r},${g},${b}`;
+            const hit = this.cache.get(key);
+            if (hit)
+                return hit.slice();
+            const lin = rgbToLinearRgb({ r, g, b });
+            const target = [
+                clampMargin(lin.r),
+                clampMargin(lin.g),
+                clampMargin(lin.b),
+            ];
+            const spectrum = spectrumOf(fitCoefficients(target));
+            if (this.cacheSize > 0) {
+                if (this.cache.size >= this.cacheSize) {
+                    // Maps iterate in insertion order: drop the oldest entry.
+                    this.cache.delete(this.cache.keys().next().value);
+                }
+                this.cache.set(key, spectrum.slice());
+            }
+            return spectrum;
+        }
+        toLinearRgb(reflectance) {
+            const [r, g, b] = integrate(reflectance);
+            return linearRgb(r, g, b);
+        }
+    }
+    function clampMargin(v) {
+        return v < CHANNEL_MARGIN ? CHANNEL_MARGIN : v > 1 - CHANNEL_MARGIN ? 1 - CHANNEL_MARGIN : v;
+    }
+    function spectrumOf(c) {
+        const out = new Float64Array(SAMPLES);
+        for (let i = 0; i < SAMPLES; i++) {
+            const u = U[i];
+            out[i] = sigmoid((c[0] * u + c[1]) * u + c[2]);
+        }
+        return out;
+    }
+    /**
+     * Coefficients whose spectrum integrates to `target` (linear sRGB). Walks from
+     * flat grey to the target in small steps, warm-starting each solve from the
+     * last: a direct solve from grey fails for saturated colours.
+     */
+    function fitCoefficients(target) {
+        let c = [0, 0, 0]; // sigmoid(0) = 0.5: flat grey
+        for (let step = 1; step <= CONTINUATION_STEPS; step++) {
+            const a = step / CONTINUATION_STEPS;
+            const goal = [
+                0.5 + a * (target[0] - 0.5),
+                0.5 + a * (target[1] - 0.5),
+                0.5 + a * (target[2] - 0.5),
+            ];
+            c = levenbergMarquardt(goal, c);
+        }
+        return c;
+    }
+    function levenbergMarquardt(goal, start) {
+        let c = start;
+        let [cost, residual] = evaluate$1(c, goal);
+        let damping = 1e-3;
+        for (let iteration = 0; iteration < MAX_LM_ITERATIONS && cost > 1e-18; iteration++) {
+            const J = jacobian(c);
+            // Normal equations (JᵀJ + λ·diag) δ = −Jᵀ r.
+            const A = [
+                [0, 0, 0],
+                [0, 0, 0],
+                [0, 0, 0],
+            ];
+            const rhs = [0, 0, 0];
+            for (let ch = 0; ch < 3; ch++) {
+                for (let p = 0; p < 3; p++) {
+                    rhs[p] -= J[ch][p] * residual[ch];
+                    for (let q = 0; q < 3; q++)
+                        A[p][q] += J[ch][p] * J[ch][q];
+                }
+            }
+            let improved = false;
+            for (let attempt = 0; attempt < 12; attempt++) {
+                const damped = A.map((row, p) => row.map((v, q) => (p === q ? v * (1 + damping) + 1e-12 : v)));
+                const delta = solve3(damped, rhs);
+                if (delta) {
+                    const trial = [c[0] + delta[0], c[1] + delta[1], c[2] + delta[2]];
+                    const [trialCost, trialResidual] = evaluate$1(trial, goal);
+                    if (trialCost < cost) {
+                        c = trial;
+                        cost = trialCost;
+                        residual = trialResidual;
+                        damping = Math.max(damping * 0.3, 1e-12);
+                        improved = true;
+                        break;
+                    }
+                }
+                damping *= 10;
+            }
+            if (!improved)
+                break;
+        }
+        return c;
+    }
+    function evaluate$1(c, goal) {
+        const [r, g, b] = integrate(spectrumOf(c));
+        const residual = [r - goal[0], g - goal[1], b - goal[2]];
+        return [residual[0] ** 2 + residual[1] ** 2 + residual[2] ** 2, residual];
+    }
+    /** J[channel][coefficient] = Σᵢ WEIGHTS[channel][i] · s'(yᵢ) · uᵢ^(2−coefficient). */
+    function jacobian(c) {
+        const J = [
+            [0, 0, 0],
+            [0, 0, 0],
+            [0, 0, 0],
+        ];
+        for (let i = 0; i < SAMPLES; i++) {
+            const u = U[i];
+            const slope = sigmoidSlope((c[0] * u + c[1]) * u + c[2]);
+            const basis = [u * u, u, 1];
+            for (let ch = 0; ch < 3; ch++) {
+                const w = WEIGHTS[ch][i] * slope;
+                for (let p = 0; p < 3; p++)
+                    J[ch][p] += w * basis[p];
+            }
+        }
+        return J;
+    }
+    /** Cramer's rule for a 3x3 system; null when singular. */
+    function solve3(A, b) {
+        const [[a, bb, cc], [d, e, f], [g, h, i]] = A;
+        const det = a * (e * i - f * h) - bb * (d * i - f * g) + cc * (d * h - e * g);
+        if (Math.abs(det) < 1e-300 || !Number.isFinite(det))
+            return null;
+        const [x, y, z] = b;
+        return [
+            (x * (e * i - f * h) - bb * (y * i - f * z) + cc * (y * h - e * z)) / det,
+            (a * (y * i - f * z) - x * (d * i - f * g) + cc * (d * z - y * g)) / det,
+            (a * (e * z - y * h) - bb * (d * z - y * g) + x * (d * h - e * g)) / det,
+        ];
+    }
+
+    /** Keeps K/S finite for a perfect absorber (R = 0). */
+    const MIN_REFLECTANCE = 1e-4;
+    /**
+     * A `scattering` function that makes whiter colours stronger scatterers: S is 1
+     * for any colour with a zero channel (saturated pigments, black) and rises to
+     * `1 + boost` for pure white, following the colour's linear-light whiteness
+     * (its smallest channel). With the default boost of 8, white is 9x stronger
+     * than a saturated pigment, which is in the range of titanium white against
+     * ordinary coloured pigments.
+     */
+    function whiteBoostScattering(boost = 8) {
+        if (!(boost >= 0) || !Number.isFinite(boost)) {
+            throw new RangeError(`boost must be finite and >= 0 (got ${boost})`);
+        }
+        return ({ r, g, b }) => 1 + boost * Math.min(r, g, b) ** 2.2;
+    }
+    class KubelkaMunkMixer extends FeatureSpaceMixer {
+        name = "kubelka-munk";
+        model;
+        scattering;
+        constructor(options = {}) {
+            super();
+            this.model = options.model ?? new SigmoidReflectanceModel();
+            this.scattering = options.scattering ?? (() => 1);
+        }
+        /**
+         * φ: RGB -> [S·K/S at each wavelength..., S]. The extra coordinate makes the
+         * weighted mean of φ carry both numerator and denominator of the mix's K/S.
+         */
+        encode(color) {
+            const S = this.scattering(color);
+            if (!Number.isFinite(S) || S <= 0) {
+                throw new RangeError(`scattering must be finite and > 0 (got ${S})`);
+            }
+            const spectrum = this.model.toReflectance(color);
+            const n = spectrum.length;
+            const out = new Float64Array(n + 1);
+            for (let i = 0; i < n; i++) {
+                const r = Math.min(1, Math.max(MIN_REFLECTANCE, spectrum[i]));
+                out[i] = (S * ((1 - r) * (1 - r))) / (2 * r);
+            }
+            out[n] = S;
+            return out;
+        }
+        /** φ⁻¹: divide out S -> K/S -> reflectance -> linear sRGB -> gamut-mapped sRGB. */
+        decode(features) {
+            const n = features.length - 1;
+            const S = features[n];
+            const reflectance = new Float64Array(n);
+            for (let i = 0; i < n; i++) {
+                const k = Math.max(0, features[i] / S);
+                reflectance[i] = 1 + k - Math.sqrt(k * k + 2 * k);
+            }
+            return linearRgbToRgb(gamutMapLinearRgb(this.model.toLinearRgb(reflectance)));
+        }
+    }
+
+    /** Keeps log finite for a perfect absorber. */
+    const MIN_TRANSMITTANCE = 1e-4;
+    class SubtractiveMixer extends FeatureSpaceMixer {
+        name = "subtractive";
+        model;
+        constructor(options = {}) {
+            super();
+            this.model = options.model ?? new SigmoidReflectanceModel();
+        }
+        /** φ: RGB -> log transmittance per wavelength. */
+        encode(color) {
+            const spectrum = this.model.toReflectance(color);
+            for (let i = 0; i < spectrum.length; i++) {
+                spectrum[i] = Math.log(Math.min(1, Math.max(MIN_TRANSMITTANCE, spectrum[i])));
+            }
+            return spectrum;
+        }
+        /** φ⁻¹: exponentiate -> linear sRGB -> gamut-mapped sRGB. */
+        decode(logT) {
+            const t = new Float64Array(logT.length);
+            for (let i = 0; i < t.length; i++)
+                t[i] = Math.exp(Math.min(0, logT[i]));
+            return linearRgbToRgb(gamutMapLinearRgb(this.model.toLinearRgb(t)));
+        }
+    }
+
+    /** RGB of the cube corners, indexed by bits (r, y, b) = (4, 2, 1). */
+    const CORNERS = [
+        [1, 1, 1], //          000 white
+        [0.163, 0.373, 0.6], // 001 blue
+        [1, 1, 0], //          010 yellow
+        [0, 0.66, 0.2], //     011 green  (yellow + blue)
+        [1, 0, 0], //          100 red
+        [0.5, 0, 0.5], //      101 violet (red + blue)
+        [1, 0.5, 0], //        110 orange (red + yellow)
+        [0.2, 0.094, 0], //    111 black
+    ];
+    const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+    const smooth = (t) => t * t * (3 - 2 * t);
+    /** RYB (each 0-1) -> RGB by smoothed trilinear interpolation of the corners. */
+    function rybToRgb(r, y, b) {
+        const fr = smooth(clamp01(r));
+        const fy = smooth(clamp01(y));
+        const fb = smooth(clamp01(b));
+        let R = 0;
+        let G = 0;
+        let B = 0;
+        for (let i = 0; i < 8; i++) {
+            const w = (i & 4 ? fr : 1 - fr) * (i & 2 ? fy : 1 - fy) * (i & 1 ? fb : 1 - fb);
+            const c = CORNERS[i];
+            R += w * c[0];
+            G += w * c[1];
+            B += w * c[2];
+        }
+        return { r: R, g: G, b: B };
+    }
+    /** RGB -> RYB, each 0-1 (Gosset & Chen's heuristic). */
+    function rgbToRyb({ r, g, b }) {
+        const white = Math.min(r, g, b);
+        r -= white;
+        g -= white;
+        b -= white;
+        const maxGreen = Math.max(r, g, b);
+        // Yellow is the part red and green share.
+        let y = Math.min(r, g);
+        r -= y;
+        g -= y;
+        // Blue and green together make a cyan-ish blue: split between them.
+        if (b > 0 && g > 0) {
+            b /= 2;
+            g /= 2;
+        }
+        // Remaining green becomes yellow + blue.
+        y += g;
+        b += g;
+        // Restore the original intensity.
+        const maxRyb = Math.max(r, y, b);
+        if (maxRyb > 0) {
+            const n = maxGreen / maxRyb;
+            r *= n;
+            y *= n;
+            b *= n;
+        }
+        return [clamp01(r + white), clamp01(y + white), clamp01(b + white)];
+    }
+    class RybMixer extends FeatureSpaceMixer {
+        name = "ryb";
+        /** φ: [r, y, b, rgb error of the round trip (3)]. */
+        encode(color) {
+            const [r, y, b] = rgbToRyb(color);
+            const back = rybToRgb(r, y, b);
+            return Float64Array.of(r, y, b, color.r - back.r, color.g - back.g, color.b - back.b);
+        }
+        decode(f) {
+            const base = rybToRgb(f[0], f[1], f[2]);
+            return {
+                r: clamp01(base.r + f[3]),
+                g: clamp01(base.g + f[4]),
+                b: clamp01(base.b + f[5]),
+            };
+        }
+    }
+
+    const TWO_PI = Math.PI * 2;
+    /** Below this chroma a colour counts as achromatic (hue is noise). */
+    const ACHROMATIC = 1e-4;
+    /** Signed angular difference a − b wrapped to (−π, π]. */
+    function wrapDelta(a, b) {
+        let d = (a - b) % TWO_PI;
+        if (d > Math.PI)
+            d -= TWO_PI;
+        else if (d <= -Math.PI)
+            d += TWO_PI;
+        return d;
+    }
+    class OklchMixer extends AbstractColorMixer {
+        name = "oklch";
+        mix(inputs) {
+            const { colors, weights } = normaliseInputs(inputs);
+            const lch = colors.map(rgbToOklch);
+            let L = 0;
+            let C = 0;
+            for (let i = 0; i < lch.length; i++) {
+                L += weights[i] * lch[i].L;
+                C += weights[i] * lch[i].C;
+            }
+            // Reference hue: the chromatic input that speaks loudest.
+            let ref = -1;
+            for (let i = 0; i < lch.length; i++) {
+                if (lch[i].C <= ACHROMATIC)
+                    continue;
+                if (ref < 0) {
+                    ref = i;
+                    continue;
+                }
+                const a = weights[i] * lch[i].C;
+                const b = weights[ref] * lch[ref].C;
+                if (a > b || (a === b && lch[i].h < lch[ref].h))
+                    ref = i;
+            }
+            let h = 0;
+            if (ref >= 0) {
+                const h0 = lch[ref].h;
+                let offset = 0;
+                let total = 0;
+                for (let i = 0; i < lch.length; i++) {
+                    if (lch[i].C <= ACHROMATIC)
+                        continue;
+                    offset += weights[i] * wrapDelta(lch[i].h, h0);
+                    total += weights[i];
+                }
+                h = h0 + offset / total;
+                h = ((h % TWO_PI) + TWO_PI) % TWO_PI;
+            }
+            return oklchToRgb({ L, C, h });
+        }
+    }
+
+    const DEFAULT_DAB_SPREAD = {
+        lightness: 0.02,
+        chroma: 0.03,
+        hue: 0.12,
+    };
+    // ---------------------------------------------------------------------------
+    // Small helpers
+    // ---------------------------------------------------------------------------
+    function toLin3(rgb) {
+        const l = rgbToLinearRgb(rgb);
+        return [l.r, l.g, l.b];
+    }
+    function fromLin3(v) {
+        return linearRgb(v[0], v[1], v[2]);
+    }
+    /** Box–Muller. Spends two uniforms per call; simplicity over throughput. */
+    function gaussian(rng) {
+        let u = rng.random();
+        if (u <= 0)
+            u = Number.EPSILON;
+        const v = rng.random();
+        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    }
+    function deltaEOKRgbLinear(a, b) {
+        return deltaEOK(linearRgbToOklab(fromLin3(a)), linearRgbToOklab(fromLin3(b)));
+    }
+    /**
+     * Turn real-valued weights into whole dab counts that sum to exactly `count`
+     * (largest-remainder method). Deterministic, and always within 1 of
+     * `weight * count`, so proportions are stratified rather than left to chance.
+     */
+    function allocateCounts(weights, count) {
+        if (!Number.isInteger(count) || count < 0) {
+            throw new RangeError(`count must be a non-negative integer (got ${count})`);
+        }
+        const total = weights.reduce((a, b) => a + Math.max(0, b), 0);
+        if (total <= 0)
+            throw new RangeError("weights must have a positive sum");
+        const exact = weights.map((w) => (Math.max(0, w) / total) * count);
+        const counts = exact.map(Math.floor);
+        let leftover = count - counts.reduce((a, b) => a + b, 0);
+        const byRemainder = exact
+            .map((x, i) => ({ i, frac: x - Math.floor(x) }))
+            .sort((a, b) => b.frac - a.frac || a.i - b.i);
+        for (let j = 0; leftover > 0; j++, leftover--)
+            counts[byRemainder[j].i]++;
+        return counts;
+    }
+    // ---------------------------------------------------------------------------
+    // Mean-pinned dab sampling
+    // ---------------------------------------------------------------------------
+    /**
+     * One pass of the bridge. `centres` has one linear-light colour per dab (all
+     * equal to the target for the plain sampler, or palette colours for the
+     * palette sampler); `scale` multiplies the spread.
+     *
+     * For dab k with m = n − k dabs still to place, the total the rest must reach
+     * is R = n·target − (sum so far). Spreading the shortfall evenly gives an
+     * IDEAL colour for this dab, centre_k + (R − Σ remaining centres) / m, and the
+     * perturbation is drawn around it with its spread tapered by sqrt((m−1)/m).
+     * That taper is the conditional standard deviation of an i.i.d. sequence
+     * pinned to a fixed sum, which is what makes the draw exact: the final dab has
+     * m = 1, zero spread, and is simply whatever is left.
+     *
+     * The running sum uses the colour as actually emitted (after gamut mapping),
+     * so a clipped dab is compensated by the ones after it.
+     */
+    function bridge(target, centres, spread, scale, rng) {
+        const n = centres.length;
+        const out = new Array(n);
+        const sum = [0, 0, 0];
+        const remainingCentres = [0, 0, 0];
+        for (const c of centres) {
+            remainingCentres[0] += c[0];
+            remainingCentres[1] += c[1];
+            remainingCentres[2] += c[2];
+        }
+        for (let k = 0; k < n; k++) {
+            const m = n - k;
+            const centre = centres[k];
+            const ideal = linearRgb(centre[0] + (n * target[0] - sum[0] - remainingCentres[0]) / m, centre[1] + (n * target[1] - sum[1] - remainingCentres[1]) / m, centre[2] + (n * target[2] - sum[2] - remainingCentres[2]) / m);
+            remainingCentres[0] -= centre[0];
+            remainingCentres[1] -= centre[1];
+            remainingCentres[2] -= centre[2];
+            let x;
+            if (m === 1 || scale === 0) {
+                // Nothing to vary: take the ideal exactly (no OKLCh round trip, so the
+                // pinned mean is exact in floating point), mapped only if out of gamut.
+                x = gamutMapLinearRgb(ideal);
+            }
+            else {
+                const taper = scale * Math.sqrt((m - 1) / m);
+                const lch = oklabToOklch(linearRgbToOklab(ideal));
+                const perturbed = {
+                    L: Math.min(1, Math.max(0, lch.L + spread.lightness * taper * gaussian(rng))),
+                    C: Math.max(0, lch.C + spread.chroma * taper * gaussian(rng)),
+                    h: lch.h + spread.hue * taper * gaussian(rng),
+                };
+                x = gamutMapToLinearRgb(perturbed);
+            }
+            out[k] = [x.r, x.g, x.b];
+            sum[0] += x.r;
+            sum[1] += x.g;
+            sum[2] += x.b;
+        }
+        return out;
+    }
+    function resolveSpread(partial) {
+        return { ...DEFAULT_DAB_SPREAD, ...partial };
+    }
+    function finish(target, centres, options, rng) {
+        const n = centres.length;
+        if (n === 0) {
+            return { colors: [], mean: linearRgbToRgb(fromLin3(target)), error: 0, spreadScale: 1 };
+        }
+        const spread = resolveSpread(options.spread);
+        const tolerance = options.tolerance ?? 1e-4;
+        const maxAttempts = Math.max(1, options.maxAttempts ?? 8);
+        const shrink = options.shrinkFactor ?? 0.5;
+        if (!(shrink > 0 && shrink < 1))
+            throw new RangeError("shrinkFactor must be in (0, 1)");
+        let best;
+        let scale = 1;
+        for (let attempt = 0; attempt < maxAttempts; attempt++, scale *= shrink) {
+            const dabs = bridge(target, centres, spread, scale, rng);
+            const mean = [0, 0, 0];
+            for (const d of dabs) {
+                mean[0] += d[0];
+                mean[1] += d[1];
+                mean[2] += d[2];
+            }
+            mean[0] /= n;
+            mean[1] /= n;
+            mean[2] /= n;
+            const error = deltaEOKRgbLinear(mean, target);
+            if (best === undefined || error < best.error)
+                best = { dabs, error, scale };
+            if (error <= tolerance)
+                break;
+        }
+        const chosen = best;
+        const shuffled = rng.shuffle(chosen.dabs);
+        const mean = [0, 0, 0];
+        for (const d of shuffled) {
+            mean[0] += d[0] / n;
+            mean[1] += d[1] / n;
+            mean[2] += d[2] / n;
+        }
+        return {
+            colors: shuffled.map((d) => linearRgbToRgb(fromLin3(d))),
+            mean: linearRgbToRgb(fromLin3(mean)),
+            error: chosen.error,
+            spreadScale: chosen.scale,
+        };
+    }
+    // ---------------------------------------------------------------------------
+    // OpticalMixer
+    // ---------------------------------------------------------------------------
+    class OpticalMixer extends LinearLightMixer {
+        defaults;
+        name = "optical";
+        /** `defaults` apply to every sampling call; per-call options override them. */
+        constructor(defaults = {}) {
+            super();
+            this.defaults = defaults;
+        }
+        /**
+         * `count` varied colours whose linear-light mean is `target`.
+         *
+         * Every dab is the target plus an OKLCh perturbation (see `DabSpread`), drawn
+         * so the set averages back to the target exactly. Colours near the edge of
+         * the gamut get less variation automatically (see
+         * `DabColorOptions.maxAttempts`); check `spreadScale` and `error` on the
+         * result if that matters.
+         *
+         * Colours are returned unquantised. Rounding each to 8 bits afterwards adds
+         * up to half a level of error per dab, which is invisible per dab but biases
+         * the aggregate in flat, dark regions; render at float precision or dither
+         * the final quantisation.
+         */
+        sampleDabs(target, count, rng, options = {}) {
+            if (!Number.isInteger(count) || count < 0) {
+                throw new RangeError(`count must be a non-negative integer (got ${count})`);
+            }
+            const t = toLin3(target);
+            return finish(t, new Array(count).fill(t), this.resolve(options), rng);
+        }
+        /**
+         * Like `sampleDabs`, but the dabs cluster around the colours of a small
+         * `palette` instead of around the target itself, in proportions that
+         * reproduce the target when mixed. This is the pointillist case: a grey-green
+         * region built from yellow, blue and orange dabs.
+         *
+         * `weights` defaults to `this.decompose(target, palette).weights`. Dab counts
+         * per colour follow the weights by largest remainder; any leftover mismatch
+         * (rounding, or a target outside the palette's hull) is absorbed by nudging
+         * the dabs. Small mismatches vanish; a target the palette cannot reach needs
+         * big nudges that run into the gamut edge and leave `error` above zero, so
+         * check `error` (and `decompose(...).residual`) when the palette is a choice.
+         */
+        sampleDabsFromPalette(target, palette, count, rng, options = {}) {
+            if (!Number.isInteger(count) || count < 0) {
+                throw new RangeError(`count must be a non-negative integer (got ${count})`);
+            }
+            const weights = options.weights
+                ? [...options.weights]
+                : this.decompose(target, palette).weights;
+            if (weights.length !== palette.length) {
+                throw new RangeError(`weights has ${weights.length} entries for a palette of ${palette.length}`);
+            }
+            const counts = allocateCounts(weights, count);
+            const lin = palette.map(toLin3);
+            const centres = [];
+            counts.forEach((c, i) => {
+                for (let j = 0; j < c; j++)
+                    centres.push(lin[i]);
+            });
+            // The bridge shortens the spread of later dabs, so randomise who goes last.
+            const ordered = rng.shuffle(centres);
+            return { ...finish(toLin3(target), ordered, this.resolve(options), rng), weights };
+        }
+        resolve(options) {
+            return {
+                ...this.defaults,
+                ...options,
+                spread: { ...this.defaults.spread, ...options.spread },
+            };
+        }
+    }
+
+    var index$s = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        AbstractColorMixer: AbstractColorMixer,
+        DEFAULT_DAB_SPREAD: DEFAULT_DAB_SPREAD,
+        FeatureSpaceMixer: FeatureSpaceMixer,
+        GammaMixer: GammaMixer,
+        KubelkaMunkMixer: KubelkaMunkMixer,
+        LinearLightMixer: LinearLightMixer,
+        OklabMixer: OklabMixer,
+        OklchMixer: OklchMixer,
+        OpticalMixer: OpticalMixer,
+        RybMixer: RybMixer,
+        SigmoidReflectanceModel: SigmoidReflectanceModel,
+        SubtractiveMixer: SubtractiveMixer,
+        allocateCounts: allocateCounts,
+        mixPair: mixPair,
+        normaliseInputs: normaliseInputs,
+        projectToSimplex: projectToSimplex,
+        rgbToRyb: rgbToRyb,
+        rybToRgb: rybToRgb,
+        whiteBoostScattering: whiteBoostScattering
     });
 
     /**
@@ -7226,327 +8583,8 @@
         return { order, initialDeviations, deviations: dev, energyBefore, energyAfter };
     }
 
-    const DEFAULT_DAB_SPREAD = {
-        lightness: 0.02,
-        chroma: 0.03,
-        hue: 0.12,
-    };
-    // ---------------------------------------------------------------------------
-    // Small helpers
-    // ---------------------------------------------------------------------------
-    function toLin3(rgb) {
-        const l = rgbToLinearRgb(rgb);
-        return [l.r, l.g, l.b];
-    }
-    function fromLin3(v) {
-        return linearRgb(v[0], v[1], v[2]);
-    }
-    /** Box–Muller. Spends two uniforms per call; simplicity over throughput. */
-    function gaussian(rng) {
-        let u = rng.random();
-        if (u <= 0)
-            u = Number.EPSILON;
-        const v = rng.random();
-        return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
-    }
-    function deltaEOKRgbLinear(a, b) {
-        return deltaEOK(linearRgbToOklab(fromLin3(a)), linearRgbToOklab(fromLin3(b)));
-    }
-    // ---------------------------------------------------------------------------
-    // Palette decomposition
-    // ---------------------------------------------------------------------------
-    /** Euclidean projection onto the probability simplex (Duchi et al., 2008). */
-    function projectToSimplex(v) {
-        const n = v.length;
-        const sorted = [...v].sort((a, b) => b - a);
-        let cumulative = 0;
-        let theta = 0;
-        for (let i = 0; i < n; i++) {
-            cumulative += sorted[i];
-            const t = (cumulative - 1) / (i + 1);
-            if (sorted[i] - t > 0)
-                theta = t;
-            else
-                break;
-        }
-        return v.map((x) => Math.max(0, x - theta));
-    }
-    /**
-     * Find non-negative weights, summing to 1, whose LINEAR-LIGHT mix of
-     * `palette` matches `target`. "A green made of this yellow, this blue, and a
-     * touch of that orange."
-     *
-     * Minimises |Σ wᵢcᵢ − target|² on the simplex by accelerated projected
-     * gradient (FISTA with function-value restart). Palettes are tiny (3–8
-     * colours) so this costs microseconds. With more than 4 colours the exact mix
-     * is not unique; the solution nearest `options.prior` (equal weights by
-     * default) is returned, which keeps all the colours in play rather than
-     * collapsing onto 3.
-     *
-     * The target need not be reachable. When it lies outside the palette's convex
-     * hull the closest reachable mix is returned and `residual` says how far off
-     * it is.
-     */
-    function decomposePalette(target, palette, options = {}) {
-        const k = palette.length;
-        if (k === 0)
-            throw new RangeError("decomposePalette needs at least one palette colour");
-        const { maxIterations = 500, tolerance = 1e-10 } = options;
-        const cols = palette.map(toLin3);
-        const t = toLin3(target);
-        const prior = options.prior;
-        if (prior !== undefined && prior.length !== k) {
-            throw new RangeError(`prior has ${prior.length} entries for a palette of ${k}`);
-        }
-        // Step size 1 / L, with L = 2·‖A‖²_F >= the largest eigenvalue of 2·AᵀA.
-        let frob2 = 0;
-        for (const c of cols)
-            frob2 += c[0] * c[0] + c[1] * c[1] + c[2] * c[2];
-        const step = frob2 > 0 ? 1 / (2 * frob2) : 1;
-        const mixOf = (w) => {
-            const m = [0, 0, 0];
-            for (let i = 0; i < k; i++) {
-                const c = cols[i];
-                m[0] += w[i] * c[0];
-                m[1] += w[i] * c[1];
-                m[2] += w[i] * c[2];
-            }
-            return m;
-        };
-        const cost = (w) => {
-            const m = mixOf(w);
-            return (m[0] - t[0]) ** 2 + (m[1] - t[1]) ** 2 + (m[2] - t[2]) ** 2;
-        };
-        let w = projectToSimplex(prior ?? new Array(k).fill(1 / k));
-        let y = w;
-        let momentum = 1;
-        let previousCost = cost(w);
-        for (let iteration = 0; iteration < maxIterations && previousCost > tolerance ** 2; iteration++) {
-            const m = mixOf(y);
-            const r0 = m[0] - t[0];
-            const r1 = m[1] - t[1];
-            const r2 = m[2] - t[2];
-            const stepped = new Array(k);
-            for (let i = 0; i < k; i++) {
-                const c = cols[i];
-                stepped[i] = y[i] - step * 2 * (c[0] * r0 + c[1] * r1 + c[2] * r2);
-            }
-            const next = projectToSimplex(stepped);
-            const nextCost = cost(next);
-            if (nextCost > previousCost) {
-                // Momentum overshot: restart from the best point with plain steps.
-                y = w;
-                momentum = 1;
-                continue;
-            }
-            const nextMomentum = (1 + Math.sqrt(1 + 4 * momentum * momentum)) / 2;
-            const beta = (momentum - 1) / nextMomentum;
-            y = next.map((x, i) => x + beta * (x - w[i]));
-            w = next;
-            previousCost = nextCost;
-            momentum = nextMomentum;
-        }
-        const mixLinear = mixOf(w);
-        return {
-            weights: w,
-            mix: linearRgbToRgb(fromLin3(mixLinear)),
-            residual: deltaEOKRgbLinear(mixLinear, t),
-        };
-    }
-    /**
-     * Turn real-valued weights into whole dab counts that sum to exactly `count`
-     * (largest-remainder method). Deterministic, and always within 1 of
-     * `weight * count`, so proportions are stratified rather than left to chance.
-     */
-    function allocateCounts(weights, count) {
-        if (!Number.isInteger(count) || count < 0) {
-            throw new RangeError(`count must be a non-negative integer (got ${count})`);
-        }
-        const total = weights.reduce((a, b) => a + Math.max(0, b), 0);
-        if (total <= 0)
-            throw new RangeError("weights must have a positive sum");
-        const exact = weights.map((w) => (Math.max(0, w) / total) * count);
-        const counts = exact.map(Math.floor);
-        let leftover = count - counts.reduce((a, b) => a + b, 0);
-        const byRemainder = exact
-            .map((x, i) => ({ i, frac: x - Math.floor(x) }))
-            .sort((a, b) => b.frac - a.frac || a.i - b.i);
-        for (let j = 0; leftover > 0; j++, leftover--)
-            counts[byRemainder[j].i]++;
-        return counts;
-    }
-    // ---------------------------------------------------------------------------
-    // Mean-pinned dab sampling
-    // ---------------------------------------------------------------------------
-    /**
-     * One pass of the bridge. `centres` has one linear-light colour per dab (all
-     * equal to the target for the plain sampler, or palette colours for the
-     * palette sampler); `scale` multiplies the spread.
-     *
-     * For dab k with m = n − k dabs still to place, the total the rest must reach
-     * is R = n·target − (sum so far). Spreading the shortfall evenly gives an
-     * IDEAL colour for this dab, centre_k + (R − Σ remaining centres) / m, and the
-     * perturbation is drawn around it with its spread tapered by sqrt((m−1)/m).
-     * That taper is the conditional standard deviation of an i.i.d. sequence
-     * pinned to a fixed sum, which is what makes the draw exact: the final dab has
-     * m = 1, zero spread, and is simply whatever is left.
-     *
-     * The running sum uses the colour as actually emitted (after gamut mapping),
-     * so a clipped dab is compensated by the ones after it.
-     */
-    function bridge(target, centres, spread, scale, rng) {
-        const n = centres.length;
-        const out = new Array(n);
-        const sum = [0, 0, 0];
-        const remainingCentres = [0, 0, 0];
-        for (const c of centres) {
-            remainingCentres[0] += c[0];
-            remainingCentres[1] += c[1];
-            remainingCentres[2] += c[2];
-        }
-        for (let k = 0; k < n; k++) {
-            const m = n - k;
-            const centre = centres[k];
-            const ideal = linearRgb(centre[0] + (n * target[0] - sum[0] - remainingCentres[0]) / m, centre[1] + (n * target[1] - sum[1] - remainingCentres[1]) / m, centre[2] + (n * target[2] - sum[2] - remainingCentres[2]) / m);
-            remainingCentres[0] -= centre[0];
-            remainingCentres[1] -= centre[1];
-            remainingCentres[2] -= centre[2];
-            let x;
-            if (m === 1 || scale === 0) {
-                // Nothing to vary: take the ideal exactly (no OKLCh round trip, so the
-                // pinned mean is exact in floating point), mapped only if out of gamut.
-                x = isInGamut(ideal) ? ideal : mapIntoGamut(ideal);
-            }
-            else {
-                const taper = scale * Math.sqrt((m - 1) / m);
-                const lch = oklabToOklch(linearRgbToOklab(ideal));
-                const perturbed = {
-                    L: Math.min(1, Math.max(0, lch.L + spread.lightness * taper * gaussian(rng))),
-                    C: Math.max(0, lch.C + spread.chroma * taper * gaussian(rng)),
-                    h: lch.h + spread.hue * taper * gaussian(rng),
-                };
-                x = gamutMapToLinearRgb(perturbed);
-            }
-            out[k] = [x.r, x.g, x.b];
-            sum[0] += x.r;
-            sum[1] += x.g;
-            sum[2] += x.b;
-        }
-        return out;
-    }
-    function mapIntoGamut(lin) {
-        return gamutMapToLinearRgb(oklabToOklch(linearRgbToOklab(lin)));
-    }
-    function resolveSpread(partial) {
-        return { ...DEFAULT_DAB_SPREAD, ...partial };
-    }
-    function finish(target, centres, options, rng) {
-        const n = centres.length;
-        if (n === 0) {
-            return { colors: [], mean: linearRgbToRgb(fromLin3(target)), error: 0, spreadScale: 1 };
-        }
-        const spread = resolveSpread(options.spread);
-        const tolerance = options.tolerance ?? 1e-4;
-        const maxAttempts = Math.max(1, options.maxAttempts ?? 8);
-        const shrink = options.shrinkFactor ?? 0.5;
-        if (!(shrink > 0 && shrink < 1))
-            throw new RangeError("shrinkFactor must be in (0, 1)");
-        let best;
-        let scale = 1;
-        for (let attempt = 0; attempt < maxAttempts; attempt++, scale *= shrink) {
-            const dabs = bridge(target, centres, spread, scale, rng);
-            const mean = [0, 0, 0];
-            for (const d of dabs) {
-                mean[0] += d[0];
-                mean[1] += d[1];
-                mean[2] += d[2];
-            }
-            mean[0] /= n;
-            mean[1] /= n;
-            mean[2] /= n;
-            const error = deltaEOKRgbLinear(mean, target);
-            if (best === undefined || error < best.error)
-                best = { dabs, error, scale };
-            if (error <= tolerance)
-                break;
-        }
-        const chosen = best;
-        const shuffled = rng.shuffle(chosen.dabs);
-        const mean = [0, 0, 0];
-        for (const d of shuffled) {
-            mean[0] += d[0] / n;
-            mean[1] += d[1] / n;
-            mean[2] += d[2] / n;
-        }
-        return {
-            colors: shuffled.map((d) => linearRgbToRgb(fromLin3(d))),
-            mean: linearRgbToRgb(fromLin3(mean)),
-            error: chosen.error,
-            spreadScale: chosen.scale,
-        };
-    }
-    /**
-     * `count` varied colours whose linear-light mean is `target`.
-     *
-     * Every dab is the target plus an OKLCh perturbation (see `DabSpread`), drawn
-     * so the set averages back to the target exactly. Colours near the edge of the
-     * gamut get less variation automatically (see `DabColorOptions.maxAttempts`);
-     * check `spreadScale` and `error` on the result if that matters.
-     *
-     * Colours are returned unquantised. Rounding each to 8 bits afterwards adds
-     * up to half a level of error per dab, which is invisible per dab but biases
-     * the aggregate in flat, dark regions; render at float precision or dither the
-     * final quantisation.
-     */
-    function sampleDabColors(target, count, rng, options = {}) {
-        if (!Number.isInteger(count) || count < 0) {
-            throw new RangeError(`count must be a non-negative integer (got ${count})`);
-        }
-        const t = toLin3(target);
-        return finish(t, new Array(count).fill(t), options, rng);
-    }
-    /**
-     * Like `sampleDabColors`, but the dabs cluster around the colours of a small
-     * `palette` instead of around the target itself, in proportions that
-     * reproduce the target when mixed. This is the pointillist case: a grey-green
-     * region built from yellow, blue and orange dabs.
-     *
-     * `weights` defaults to the best linear-light fit from `decomposePalette`.
-     * Dab counts per colour follow the weights by largest remainder; any leftover
-     * mismatch (rounding, or a target outside the palette's hull) is absorbed by
-     * nudging the dabs, so the mean still lands on the target.
-     */
-    function sampleDabColorsFromPalette(target, palette, count, rng, options = {}) {
-        if (!Number.isInteger(count) || count < 0) {
-            throw new RangeError(`count must be a non-negative integer (got ${count})`);
-        }
-        const weights = options.weights
-            ? [...options.weights]
-            : decomposePalette(target, palette).weights;
-        if (weights.length !== palette.length) {
-            throw new RangeError(`weights has ${weights.length} entries for a palette of ${palette.length}`);
-        }
-        const counts = allocateCounts(weights, count);
-        const lin = palette.map(toLin3);
-        const centres = [];
-        counts.forEach((c, i) => {
-            for (let j = 0; j < c; j++)
-                centres.push(lin[i]);
-        });
-        // The bridge shortens the spread of later dabs, so randomise who goes last.
-        const ordered = rng.shuffle(centres);
-        return { ...finish(toLin3(target), ordered, options, rng), weights };
-    }
-
-    var opticalMix = /*#__PURE__*/Object.freeze({
-        __proto__: null,
-        DEFAULT_DAB_SPREAD: DEFAULT_DAB_SPREAD,
-        allocateCounts: allocateCounts,
-        decomposePalette: decomposePalette,
-        sampleDabColors: sampleDabColors,
-        sampleDabColorsFromPalette: sampleDabColorsFromPalette
-    });
-
+    /** Stateless apart from its (empty) defaults, so one shared instance is enough. */
+    const DEFAULT_MIXER = new OpticalMixer();
     /**
      * JᵀJ, where J is the 3×3 Jacobian of linear-light sRGB -> OKLab at `target`
      * (central differences). For a small deviation δ in linear light the
@@ -7608,8 +8646,8 @@
     function layoutDabColors(points, target, rng, options) {
         const n = points.length;
         const sample = options.palette
-            ? sampleDabColorsFromPalette(target, options.palette, n, rng, options)
-            : sampleDabColors(target, n, rng, options);
+            ? DEFAULT_MIXER.sampleDabsFromPalette(target, options.palette, n, rng, options)
+            : DEFAULT_MIXER.sampleDabs(target, n, rng, options);
         const values = new Float64Array(3 * n);
         sample.colors.forEach((c, i) => {
             const l = rgbToLinearRgb(c);
@@ -7711,7 +8749,6 @@
         balance: balance$1,
         dabLayout: dabLayout,
         harmony: harmony,
-        opticalMix: opticalMix,
         regionTargets: regionTargets,
         weight: weight
     });
@@ -16810,182 +17847,193 @@
         ordinal: ordinal
     });
 
+    /** 2^32, the divisor that maps an unsigned 32-bit integer onto [0, 1). */
+    const TWO_POW_32 = 0x100000000;
+    /** Mask for wrapping BigInt arithmetic to 64 bits (shared by LCG and PCG). */
+    const MASK64 = 0xffffffffffffffffn;
+    /** Maps an unsigned 32-bit integer onto [0, 1). */
+    function u32ToUnit(value) {
+        return value / TWO_POW_32;
+    }
+    /**
+     * Returns a cryptographically secure unsigned 32-bit integer, or `undefined`
+     * when the Web Crypto API is unavailable.
+     */
+    function secureUint32() {
+        if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+            return crypto.getRandomValues(new Uint32Array(1))[0];
+        }
+        return undefined;
+    }
+    /**
+     * A default seed for generators constructed without one. Prefers the Web
+     * Crypto API; otherwise mixes the clock with Math.random() so two generators
+     * built in the same millisecond don't end up with identical streams.
+     */
+    function entropySeed() {
+        return secureUint32() ?? ((Date.now() ^ (Math.random() * TWO_POW_32)) >>> 0);
+    }
+    /**
+     * Shared behaviour for every generator: seed bookkeeping, argument validation,
+     * and all derived operations (ranges, booleans, weighted choice, shuffling).
+     *
+     * A concrete generator supplies only its raw state and two members:
+     *
+     * - `random()`: the next float in [0, 1)
+     * - `reseed(seed)`: reset internal state from a seed
+     *
+     * Subclass constructors must call `this.setSeed(seed)` after `super(seed)`.
+     * (The base constructor can't call `reseed` itself: subclass field
+     * initialisers run after `super()` returns and would overwrite the state.)
+     */
     class BaseRandom {
-        /**
-         * Generates a random number between 0 (inclusive) and 1 (exclusive).
-         * Uses crypto.getRandomValues when available for cryptographic security,
-         * falls back to xoshiro128** algorithm otherwise.
-         *
-         * @returns A floating-point number between 0 (inclusive) and 1 (exclusive)
-         */
-        random() {
-            throw Error('random method has not been implemented');
+        _seed;
+        constructor(seed) {
+            this._seed = seed;
+        }
+        get seed() {
+            return this._seed;
+        }
+        setSeed(seed) {
+            this._seed = seed;
+            this.reseed(seed);
         }
         /**
          * Generates a random integer between min (inclusive) and max (exclusive).
          *
-         * @param min - The lower bound (inclusive)
-         * @param max - The upper bound (exclusive)
-         * @returns A random integer in the specified range
-         * @throws {Error} If min or max are not integers, or if max <= min
+         * @throws {RangeError} If min or max are not integers, or if max <= min
          */
         randInt(min, max) {
             if (!Number.isInteger(min) || !Number.isInteger(max)) {
-                throw new Error('randInt requires integer arguments');
+                throw new RangeError('randInt requires integer arguments');
             }
             if (max <= min) {
-                throw new Error('max must be greater than min');
+                throw new RangeError('max must be greater than min');
             }
-            const range = max - min;
-            const value = Math.floor(this.random() * range);
-            return min + value;
+            return min + Math.floor(this.random() * (max - min));
         }
         /**
-         * Generates a random floating-point number between min (inclusive) and max (exclusive).
+         * Generates a random float between min (inclusive) and max (exclusive).
          *
-         * @param min - The lower bound (inclusive)
-         * @param max - The upper bound (exclusive)
-         * @returns A random float in the specified range
-         * @throws {Error} If max <= min
+         * @throws {RangeError} If max <= min
          */
         randFloat(min, max) {
             if (max <= min) {
-                throw new Error('max must be greater than min');
+                throw new RangeError('max must be greater than min');
             }
-            const range = max - min;
-            return min + (this.random() * range);
+            return min + this.random() * (max - min);
         }
         /**
-         * Generates a random boolean value with the specified probability of being true.
+         * Generates a random boolean that is `true` with the given probability.
          *
-         * @param probability - The probability of returning true (default: 0.5)
-         * @returns A random boolean value
-         * @throws {Error} If probability is not between 0 and 1
+         * @throws {RangeError} If probability is not between 0 and 1
          */
         randBool(probability = 0.5) {
             if (probability < 0 || probability > 1) {
-                throw new Error('probability must be between 0 and 1');
+                throw new RangeError('probability must be between 0 and 1');
             }
             return this.random() < probability;
         }
         /**
-         * Randomly selects a single element from the given array.
+         * Randomly selects a single element, optionally weighted.
          *
-         * @template T - The type of elements in the array
-         * @param array - The array to choose from
-         * @param weights - Optional array of weights corresponding to each element
-         * @returns A randomly selected element from the array
-         * @throws {Error} If the array is empty
+         * @throws {RangeError} If the array is empty or the weights are invalid
          */
         choice(array, weights) {
-            if (array.length === 0) {
-                throw new Error('Cannot choose from an empty array');
+            assertNonEmpty(array);
+            if (!weights) {
+                return array[this.randInt(0, array.length)];
             }
-            if (weights) {
-                return this.weightedChoice(array, weights);
-            }
-            const index = this.randInt(0, array.length);
-            return array[index];
-        }
-        weightedChoice(array, weights) {
-            if (weights.length !== array.length) {
-                throw new Error('Weights array must have the same length as the input array');
-            }
-            if (weights.some(w => w < 0)) {
-                throw new Error('Weights must be non-negative');
-            }
-            // Calculate cumulative weights
-            const cumWeights = [];
-            let sum = 0;
-            for (const weight of weights) {
-                sum += weight;
-                cumWeights.push(sum);
-            }
-            if (sum === 0) {
-                throw new Error('Sum of weights must be positive');
-            }
-            // Generate random value between 0 and total weight sum
-            const rand = this.random() * sum;
-            // Binary search to find the selected index
-            let left = 0;
-            let right = cumWeights.length - 1;
-            while (left < right) {
-                const mid = Math.floor((left + right) / 2);
-                if (cumWeights[mid] < rand) {
-                    left = mid + 1;
-                }
-                else {
-                    right = mid;
-                }
-            }
-            return array[left];
+            return array[this.pickIndex(cumulativeWeights(weights, array.length))];
         }
         /**
-         * Randomly selects multiple elements from the given array.
+         * Randomly selects `count` elements, optionally weighted and optionally
+         * without repetition.
          *
-         * @template T - The type of elements in the array
-         * @param array - The array to choose from
-         * @param count - The number of elements to select
-         * @param allowRepetition - Whether to allow the same element to be selected multiple times (default: true)
-         * @param weights - Optional array of weights corresponding to each element
-         * @returns An array of randomly selected elements
-         * @throws {Error} If the array is empty, count is negative, or if requesting more items than available without repetition
+         * @throws {RangeError} If the array is empty, count is negative, weights are
+         * invalid, or more items are requested than available without repetition
          */
         choices(array, count, allowRepetition = true, weights) {
-            if (array.length === 0) {
-                throw new Error('Cannot choose from an empty array');
-            }
+            assertNonEmpty(array);
             if (count < 0) {
-                throw new Error('Count must be non-negative');
+                throw new RangeError('Count must be non-negative');
             }
             if (!allowRepetition && count > array.length) {
-                throw new Error('Cannot choose more items than available without repetition');
+                throw new RangeError('Cannot choose more items than available without repetition');
             }
-            if (weights && weights.length !== array.length) {
-                throw new Error('Weights array must have the same length as the input array');
-            }
+            // Validates the weights up front, and for the repeating case is built
+            // once rather than once per pick.
+            const cumulative = weights && cumulativeWeights(weights, array.length);
             if (allowRepetition) {
-                return Array.from({ length: count }, () => this.choice(array, weights));
+                return Array.from({ length: count }, () => array[cumulative ? this.pickIndex(cumulative) : this.randInt(0, array.length)]);
             }
-            else {
-                if (weights) {
-                    // For selection without repetition with weights, we need a special approach
-                    const result = [];
-                    const remainingIndices = Array.from({ length: array.length }, (_, i) => i);
-                    const remainingWeights = [...(weights || [])];
-                    for (let i = 0; i < count; i++) {
-                        // Choose an index based on remaining weights
-                        const selectedIdx = this.choice(remainingIndices, remainingWeights);
-                        result.push(array[selectedIdx]);
-                        // Remove the selected index and weight
-                        const indexToRemove = remainingIndices.indexOf(selectedIdx);
-                        remainingIndices.splice(indexToRemove, 1);
-                        remainingWeights.splice(indexToRemove, 1);
-                    }
-                    return result;
-                }
-                const shuffled = this.shuffle([...array]);
-                return shuffled.slice(0, count);
+            if (weights) {
+                // Weighted, no repetition: zero out each weight as it is drawn.
+                const remaining = weights.slice();
+                return Array.from({ length: count }, () => {
+                    const index = this.pickIndex(cumulativeWeights(remaining, array.length));
+                    remaining[index] = 0;
+                    return array[index];
+                });
             }
+            return this.shuffle([...array]).slice(0, count);
         }
         /**
-         * Randomly shuffles the elements of an array using the Fisher-Yates algorithm.
-         * Modifies the array in place and returns it.
-         *
-         * @template T - The type of elements in the array
-         * @param array - The array to shuffle
-         * @returns The shuffled array (same reference as input)
+         * Shuffles an array in place using Fisher-Yates and returns the same array.
          */
         shuffle(array) {
-            // Fisher-Yates shuffle algorithm
             for (let i = array.length - 1; i > 0; i--) {
                 const j = this.randInt(0, i + 1);
                 [array[i], array[j]] = [array[j], array[i]];
             }
             return array;
         }
+        /** Binary-searches a cumulative weight table for a random index. */
+        pickIndex(cumulative) {
+            const target = this.random() * cumulative[cumulative.length - 1];
+            let left = 0;
+            let right = cumulative.length - 1;
+            // First index whose cumulative weight exceeds the target. Using `<=`
+            // (not `<`) means a zero-weight entry can never be selected.
+            while (left < right) {
+                const mid = (left + right) >>> 1;
+                if (cumulative[mid] <= target) {
+                    left = mid + 1;
+                }
+                else {
+                    right = mid;
+                }
+            }
+            return left;
+        }
+    }
+    function assertNonEmpty(array) {
+        if (array.length === 0) {
+            throw new RangeError('Cannot choose from an empty array');
+        }
+    }
+    /** Validates `weights` and returns their running totals. */
+    function cumulativeWeights(weights, expectedLength) {
+        if (weights.length !== expectedLength) {
+            throw new RangeError('Weights array must have the same length as the input array');
+        }
+        const cumulative = new Float64Array(weights.length);
+        let sum = 0;
+        for (let i = 0; i < weights.length; i++) {
+            if (weights[i] < 0) {
+                throw new RangeError('Weights must be non-negative');
+            }
+            sum += weights[i];
+            cumulative[i] = sum;
+        }
+        if (sum === 0) {
+            throw new RangeError('Sum of weights must be positive');
+        }
+        return cumulative;
     }
 
+    const A = 6364136223846793005n;
+    const C = 1442695040888963407n;
     /**
      * Implementation of a N-dimensional Linear Congruential Generator (LCG) for pseudo-random number generation.
      *
@@ -17000,27 +18048,18 @@
      *
      * This implementation uses 64-bit integers for high-quality random number generation with
      * a long period of 2^64.
-     *
-     * @implements {IRandom}
      */
     class LCGRandom extends BaseRandom {
         state;
-        _seed;
-        a = 6364136223846793005n;
-        c = 1442695040888963407n;
-        MASK64 = 0xffffffffffffffffn;
-        constructor(seed = Date.now()) {
-            super();
-            this._seed = seed;
-            this.state = BigInt(seed);
+        constructor(seed = entropySeed()) {
+            super(seed);
+            this.setSeed(seed);
         }
-        get seed() { return this._seed; }
-        setSeed(seed) {
-            this._seed = seed;
+        reseed(seed) {
             this.state = BigInt(seed);
         }
         random() {
-            this.state = (this.a * this.state + this.c) & this.MASK64;
+            this.state = (A * this.state + C) & MASK64;
             // Take top 53 bits for uniform double coverage
             return Number(this.state >> 11n) / 0x20000000000000;
         }
@@ -17034,7 +18073,6 @@
      * This implementation follows the MT19937 variant, which is the most widely used
      * version of the algorithm.
      *
-     * @implements {IRandom}
      * @see {@link http://www.math.sci.hiroshima-u.ac.jp/~m-mat/MT/emt.html} Original implementation
      */
     class MersenneTwister extends BaseRandom {
@@ -17049,39 +18087,15 @@
         /** Least significant r bits mask */
         static LOWER_MASK = 0x7fffffff;
         /** State vector array storing the internal state of the generator */
-        mt;
+        mt = new Array(MersenneTwister.N);
         /** Current index in the state vector array */
-        mti;
-        /** Current seed value */
-        _seed;
-        /**
-         * Creates a new instance of the Mersenne Twister PRNG.
-         *
-         * @param seed - Initial seed value for the generator. Defaults to current timestamp.
-         */
-        constructor(seed = Date.now()) {
-            super();
-            this.mt = new Array(MersenneTwister.N);
-            this.mti = 0;
-            this._seed = seed;
+        mti = 0;
+        constructor(seed = entropySeed()) {
+            super(seed);
             this.setSeed(seed);
         }
-        /**
-         * Gets the current seed value used by the generator.
-         *
-         * @returns The current seed value.
-         */
-        get seed() {
-            return this._seed;
-        }
-        /**
-         * Initializes the generator with a new seed value.
-         *
-         * @param seed - The new seed value to initialize the generator with.
-         */
-        setSeed(seed) {
-            this._seed = seed >>> 0; // Convert to unsigned 32-bit
-            this.mt[0] = this._seed;
+        reseed(seed) {
+            this.mt[0] = seed >>> 0; // Convert to unsigned 32-bit
             for (this.mti = 1; this.mti < MersenneTwister.N; this.mti++) {
                 const s = this.mt[this.mti - 1] ^ (this.mt[this.mti - 1] >>> 30);
                 this.mt[this.mti] = (((((s & 0xffff0000) >>> 16) * 1812433253) << 16) +
@@ -17090,22 +18104,13 @@
             }
             this.mti = MersenneTwister.N; // Initialize to N for first random() call
         }
-        /**
-         * Generates a random 32-bit integer using the Mersenne Twister algorithm.
-         *
-         * @private
-         * @returns A random 32-bit unsigned integer.
-         */
+        /** Generates a random 32-bit unsigned integer. */
         int32() {
             let y;
             const mag01 = [0x0, MersenneTwister.MATRIX_A];
             // Generate N words at a time
             if (this.mti >= MersenneTwister.N) {
                 let kk;
-                // If setSeed() has not been called, initialize with default seed
-                if (this.mti === MersenneTwister.N + 1) {
-                    this.setSeed(5489);
-                }
                 for (kk = 0; kk < MersenneTwister.N - MersenneTwister.M; kk++) {
                     y = (this.mt[kk] & MersenneTwister.UPPER_MASK) |
                         (this.mt[kk + 1] & MersenneTwister.LOWER_MASK);
@@ -17131,205 +18136,37 @@
             y ^= (y >>> 18);
             return y >>> 0; // Convert to unsigned 32-bit
         }
-        /**
-         * Generates a random floating-point number in the range [0, 1).
-         *
-         * @returns A random number between 0 (inclusive) and 1 (exclusive).
-         */
         random() {
-            return this.int32() * (1.0 / 4294967296.0); // Divide by 2^32
+            return u32ToUnit(this.int32());
         }
     }
 
     /**
-     * Mulberry32 — small, fast, well-distributed 32-bit seeded PRNG. We only
-     * need it to shuffle small arrays and produce reproducible streams, so
-     * cryptographic strength is irrelevant; reproducibility from a 32-bit
-     * seed is what matters.
-     *
-     * This class is a full {@link IRandom} implementation built on top of the
-     * Mulberry32 core. The underlying generator state is a single 32-bit
-     * integer, which makes seeding cheap and the stream perfectly
-     * reproducible across runs and platforms.
+     * Mulberry32 — small, fast, well-distributed 32-bit seeded PRNG. Reproducibility
+     * from a 32-bit seed is what matters here, not cryptographic strength. The
+     * underlying generator state is a single 32-bit integer, which makes seeding
+     * cheap and the stream perfectly reproducible across runs and platforms.
      */
-    class Mulberry32 {
+    class Mulberry32 extends BaseRandom {
         /**
-         * Internal 32-bit state. We keep it as a regular number and coerce
-         * back to int32 with `| 0` after each step to stay in the same
-         * numeric domain the original Mulberry32 reference uses.
+         * Internal 32-bit state. Kept as a regular number and coerced back to
+         * int32 with `| 0` after each step, matching the Mulberry32 reference.
          */
-        state;
-        /** The seed last passed to the constructor or {@link setSeed}. */
-        _seed;
-        constructor(seed = (Date.now() ^ (Math.random() * 0x100000000)) | 0) {
-            this._seed = seed | 0;
+        state = 0;
+        constructor(seed = entropySeed()) {
+            super(seed);
+            this.setSeed(seed);
+        }
+        reseed(seed) {
             // Nudge the seed off zero so seed=0 doesn't yield a degenerate stream.
-            this.state = this._seed ^ 0x9e3779b9;
+            this.state = (seed | 0) ^ 0x9e3779b9;
         }
-        get seed() {
-            return this._seed;
-        }
-        setSeed(seed) {
-            this._seed = seed | 0;
-            this.state = this._seed ^ 0x9e3779b9;
-        }
-        // ---- IRandomCore -------------------------------------------------------
-        /**
-         * Core Mulberry32 step. Returns a float in [0, 1).
-         *
-         * Implementation note: this is inlined rather than delegated to a
-         * closure (as in the original snippet) so the state lives on `this`
-         * and {@link setSeed} can reset it cleanly.
-         */
         random() {
             this.state = (this.state + 0x6d2b79f5) | 0;
             let t = this.state;
             t = Math.imul(t ^ (t >>> 15), t | 1);
             t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-            return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-        }
-        // ---- IRandomRange ------------------------------------------------------
-        /**
-         * Random integer in [min, max). Uses Math.floor on a scaled draw,
-         * which is unbiased given that {@link random} returns a uniform
-         * float in [0, 1).
-         */
-        randInt(min, max) {
-            if (max <= min) {
-                throw new RangeError(`randInt: max (${max}) must be greater than min (${min})`);
-            }
-            const lo = Math.ceil(min);
-            const hi = Math.floor(max);
-            return lo + Math.floor(this.random() * (hi - lo));
-        }
-        randFloat(min, max) {
-            if (max <= min) {
-                throw new RangeError(`randFloat: max (${max}) must be greater than min (${min})`);
-            }
-            return min + this.random() * (max - min);
-        }
-        // ---- IRandomBoolean ----------------------------------------------------
-        /**
-         * Random boolean. `probability` is the chance of returning `true`,
-         * defaulting to 0.5 for a fair coin. Values outside [0, 1] are
-         * clamped so callers get the obvious behavior (always-true /
-         * always-false) instead of a silently broken distribution.
-         */
-        randBool(probability = 0.5) {
-            if (probability <= 0)
-                return false;
-            if (probability >= 1)
-                return true;
-            return this.random() < probability;
-        }
-        // ---- IRandomArray ------------------------------------------------------
-        choice(array, weights) {
-            if (array.length === 0) {
-                throw new RangeError("choice: cannot pick from an empty array");
-            }
-            if (weights === undefined) {
-                return array[this.randInt(0, array.length)];
-            }
-            if (weights.length !== array.length) {
-                throw new RangeError(`choice: weights.length (${weights.length}) must equal array.length (${array.length})`);
-            }
-            return array[this.weightedIndex(weights)];
-        }
-        /**
-         * Choose `count` items from `array`.
-         *
-         * - With repetition (default): each pick is independent. O(count).
-         * - Without repetition: uses a partial Fisher–Yates over a copy of
-         *   indices so we never pick the same slot twice. O(array.length).
-         *   Weights without repetition use the standard "draw, remove,
-         *   renormalize" approach.
-         */
-        choices(array, count, allowRepetition = true, weights) {
-            if (count < 0 || !Number.isFinite(count)) {
-                throw new RangeError(`choices: count (${count}) must be a non-negative finite number`);
-            }
-            if (weights !== undefined && weights.length !== array.length) {
-                throw new RangeError(`choices: weights.length (${weights.length}) must equal array.length (${array.length})`);
-            }
-            if (allowRepetition) {
-                const out = new Array(count);
-                for (let i = 0; i < count; i++) {
-                    out[i] = this.choice(array, weights);
-                }
-                return out;
-            }
-            if (count > array.length) {
-                throw new RangeError(`choices: cannot pick ${count} unique items from an array of length ${array.length}`);
-            }
-            if (weights === undefined) {
-                // Partial Fisher–Yates on an index buffer. Avoids mutating
-                // the caller's array and avoids allocating per-pick.
-                const indices = Array.from({ length: array.length }, (_, i) => i);
-                const out = new Array(count);
-                for (let i = 0; i < count; i++) {
-                    const j = this.randInt(i, indices.length);
-                    const tmp = indices[i];
-                    indices[i] = indices[j];
-                    indices[j] = tmp;
-                    out[i] = array[indices[i]];
-                }
-                return out;
-            }
-            // Weighted, no repetition: copy weights, zero out as we pick.
-            const w = weights.slice();
-            const out = new Array(count);
-            for (let i = 0; i < count; i++) {
-                const idx = this.weightedIndex(w);
-                out[i] = array[idx];
-                w[idx] = 0;
-            }
-            return out;
-        }
-        /**
-         * Fisher–Yates shuffle in place. Returns the same array for
-         * chaining convenience.
-         */
-        shuffle(array) {
-            for (let i = array.length - 1; i > 0; i--) {
-                const j = this.randInt(0, i + 1);
-                const tmp = array[i];
-                array[i] = array[j];
-                array[j] = tmp;
-            }
-            return array;
-        }
-        // ---- internals ---------------------------------------------------------
-        /**
-         * Sample an index from a weight array proportional to each weight.
-         * Negative or non-finite weights are treated as zero. Throws if the
-         * total weight is zero (no valid choice exists).
-         */
-        weightedIndex(weights) {
-            let total = 0;
-            for (let i = 0; i < weights.length; i++) {
-                const wi = weights[i];
-                if (Number.isFinite(wi) && wi > 0)
-                    total += wi;
-            }
-            if (total <= 0) {
-                throw new RangeError("weightedIndex: total weight must be positive");
-            }
-            let r = this.random() * total;
-            for (let i = 0; i < weights.length; i++) {
-                const wi = weights[i];
-                if (!Number.isFinite(wi) || wi <= 0)
-                    continue;
-                r -= wi;
-                if (r < 0)
-                    return i;
-            }
-            // Floating-point slop fallback: return last index with positive weight.
-            for (let i = weights.length - 1; i >= 0; i--) {
-                if (Number.isFinite(weights[i]) && weights[i] > 0)
-                    return i;
-            }
-            // Unreachable given the total > 0 check above.
-            throw new RangeError("weightedIndex: no positive weight found");
+            return u32ToUnit((t ^ (t >>> 14)) >>> 0);
         }
     }
 
@@ -17338,58 +18175,22 @@
      * built-in Math.random() function.
      *
      * @remarks
-     * This implementation provides a wrapper around JavaScript's native Math.random()
-     * functionality. While it implements the IRandom interface and includes seed-related
-     * methods, it's important to note that the underlying Math.random() cannot actually
-     * be seeded. The seed value is stored only for interface compliance.
-     *
-     * @implements {IRandom}
+     * Math.random() cannot be seeded. The seed is stored only so the class satisfies
+     * the interface; changing it does not affect the generated sequence.
      */
     class NativeRandom extends BaseRandom {
-        /** @private The stored seed value (note: does not affect Math.random()) */
-        _seed;
-        /**
-         * Creates a new instance of the Native random number generator.
-         *
-         * @param seed - Optional seed value. If not provided, current timestamp is used.
-         * @remarks While the seed is stored, it does not affect the random number generation
-         * as Math.random() cannot be seeded.
-         */
-        constructor(seed) {
-            super();
-            this._seed = seed ?? Date.now();
+        constructor(seed = entropySeed()) {
+            super(seed);
         }
-        /**
-         * Gets the current seed value.
-         *
-         * @returns The current seed value
-         * @remarks This is stored for interface compliance but does not affect
-         * the random number generation.
-         */
-        get seed() {
-            return this._seed;
-        }
-        /**
-         * Sets a new seed value.
-         *
-         * @param seed - The new seed value to set
-         * @remarks This method is provided for interface compliance but does not affect
-         * the random number generation as Math.random() cannot be seeded.
-         */
-        setSeed(seed) {
-            this._seed = seed;
-        }
-        /**
-         * Generates a random number between 0 (inclusive) and 1 (exclusive).
-         *
-         * @returns A pseudo-random decimal number in [0, 1)
-         * @remarks This is a direct wrapper around Math.random()
-         */
+        /** Math.random() has no state to reset. */
+        reseed() { }
         random() {
             return Math.random();
         }
     }
 
+    const INC = 0xda3e39cb94b95bdbn;
+    const MULT = 0x5851f42d4c957f2dn;
     /**
      * Implementation of PCG (Permuted Congruential Generator), a family of simple fast
      * space-efficient statistically good algorithms for random number generation.
@@ -17408,33 +18209,25 @@
      */
     class PCGRandom extends BaseRandom {
         state;
-        _seed;
-        inc = 0xda3e39cb94b95bdbn;
-        MULT = 0x5851f42d4c957f2dn;
-        MASK64 = 0xffffffffffffffffn;
-        constructor(seed = Date.now()) {
-            super();
-            this._seed = seed;
-            this.state = 0n;
+        constructor(seed = entropySeed()) {
+            super(seed);
             this.setSeed(seed);
         }
-        get seed() { return this._seed; }
-        setSeed(seed) {
-            this._seed = seed;
+        reseed(seed) {
             this.state = 0n;
-            this._next();
-            this.state = (this.state + BigInt(seed)) & this.MASK64;
-            this._next();
+            this.next();
+            this.state = (this.state + BigInt(seed)) & MASK64;
+            this.next();
         }
-        _next() {
+        next() {
             const oldState = this.state;
-            this.state = (oldState * this.MULT + this.inc) & this.MASK64;
+            this.state = (oldState * MULT + INC) & MASK64;
             const xorShifted = Number((((oldState >> 18n) ^ oldState) >> 27n) & 0xffffffffn) >>> 0;
             const rot = Number(oldState >> 59n) & 31;
             return ((xorShifted >>> rot) | (xorShifted << ((-rot) & 31))) >>> 0;
         }
         random() {
-            return this._next() / 0x100000000;
+            return u32ToUnit(this.next());
         }
     }
 
@@ -17444,7 +18237,6 @@
      * using the XORShift algorithm, which is significantly faster than Math.random()
      * while still maintaining good statistical properties.
      *
-     * @implements {IRandom}
      * @example
      * ```typescript
      * const rng = new XORShiftRandom(12345); // Create with seed
@@ -17453,19 +18245,13 @@
      * ```
      */
     class XORShiftRandom extends BaseRandom {
-        state;
-        _seed;
-        constructor(seed = Date.now()) {
-            super();
-            this._seed = seed;
-            this.state = (seed >>> 0) || 0x9E3779B9; // guard against zero
-            for (let i = 0; i < 10; i++)
-                this.xorshift();
+        state = 0;
+        constructor(seed = entropySeed()) {
+            super(seed);
+            this.setSeed(seed);
         }
-        get seed() { return this._seed; }
-        setSeed(seed) {
-            this._seed = seed;
-            this.state = (seed >>> 0) || 0x9E3779B9;
+        reseed(seed) {
+            this.state = (seed >>> 0) || 0x9E3779B9; // guard against zero
             for (let i = 0; i < 10; i++)
                 this.xorshift();
         }
@@ -17478,7 +18264,7 @@
             return this.state;
         }
         random() {
-            return this.xorshift() / 0x100000000;
+            return u32ToUnit(this.xorshift());
         }
     }
 
@@ -17971,316 +18757,342 @@
         similarity: similarity
     });
 
+    // =========================================================================
+    // Numeric helpers
+    // =========================================================================
+    /** Clamps to [-1, 1]. Guards the generators' outputs against fp drift. */
+    function clamp11(x) {
+        return x < -1 ? -1 : x > 1 ? 1 : x;
+    }
+    function requireFinite(name, value) {
+        if (!Number.isFinite(value)) {
+            throw new Error(`${name} must be finite, got ${value}`);
+        }
+    }
+    function requirePositiveFinite(name, value) {
+        if (!Number.isFinite(value) || value <= 0) {
+            throw new Error(`${name} must be > 0, got ${value}`);
+        }
+    }
+    // =========================================================================
+    // Dimension checks
+    // =========================================================================
+    function assertDimension(dimension, label) {
+        if (!Number.isInteger(dimension) || dimension < 1) {
+            throw new Error(`${label} must be a positive integer, got ${dimension}`);
+        }
+    }
+    function assertPointDimension(point, expected, owner) {
+        if (point.dimension !== expected) {
+            throw new Error(`${owner}<${expected}>: point has dimension ${point.dimension}`);
+        }
+    }
+    /** The concrete `Vector` subclass `point` was built from, so we can make siblings. */
+    function vectorClassOf(point) {
+        return point.constructor;
+    }
+    /** `point + offset`, as a new vector of the same class. */
+    function translate(point, offset) {
+        const coords = point.toArray();
+        const shifted = new Float64Array(coords.length);
+        for (let i = 0; i < coords.length; i++)
+            shifted[i] = coords[i] + offset[i];
+        return new (vectorClassOf(point))(shifted);
+    }
+    // =========================================================================
+    // Finite differences
+    // =========================================================================
+    /**
+     * Central-difference estimate of the partial derivative of `f` along `axis`
+     * at `coords`: (f(x + h) - f(x - h)) / 2h. The forward sample is evaluated
+     * before the backward one (this matters for stateful generators).
+     */
+    function centralDifference(coords, axis, epsilon, f) {
+        const forward = Float64Array.from(coords);
+        const backward = Float64Array.from(coords);
+        forward[axis] += epsilon;
+        backward[axis] -= epsilon;
+        const fPlus = f(forward);
+        const fMinus = f(backward);
+        return (fPlus - fMinus) / (2 * epsilon);
+    }
+    /**
+     * Central-difference gradient of a scalar field at `point`, over the first
+     * `axes` axes (default: all of them). Skipping trailing axes is how a 4D
+     * field gets a purely spatial gradient.
+     */
+    function fieldGradient(field, point, epsilon, axes = point.dimension) {
+        const VecCtor = vectorClassOf(point);
+        const coords = point.toArray();
+        const grad = new Float64Array(axes);
+        for (let i = 0; i < axes; i++) {
+            grad[i] = centralDifference(coords, i, epsilon, c => field.evaluate(new VecCtor(c)));
+        }
+        return grad;
+    }
+    // =========================================================================
+    // Lattice helpers
+    // =========================================================================
+    /**
+     * Visits every cell in the 3^D block centred on `base`, writing each into
+     * `out` (a caller-owned scratch buffer, reused across visits) before calling
+     * `visit`. Axis 0 varies slowest, so the order is stable and independent of D.
+     */
+    function forEachNeighborCell(base, out, visit, axis = 0) {
+        if (axis === out.length) {
+            visit(out);
+            return;
+        }
+        for (let delta = -1; delta <= 1; delta++) {
+            out[axis] = base[axis] + delta;
+            forEachNeighborCell(base, out, visit, axis + 1);
+        }
+    }
+    /**
+     * The classic 256-entry permutation, duplicated to length 512 so lookups can
+     * overflow without wrapping. Driven by any `IRandomCore`, so the same seed
+     * gives the same table.
+     */
+    function buildPermutation(rng) {
+        const base = new Uint8Array(256);
+        for (let i = 0; i < 256; i++)
+            base[i] = i;
+        // Fisher–Yates
+        for (let i = 255; i > 0; i--) {
+            const j = Math.floor(rng.random() * (i + 1));
+            const tmp = base[i];
+            base[i] = base[j];
+            base[j] = tmp;
+        }
+        const doubled = new Uint8Array(512);
+        doubled.set(base, 0);
+        doubled.set(base, 256);
+        return doubled;
+    }
+
+    /**
+     * Common ground for the configurable noise generators: a fixed dimension,
+     * `frequency` / `amplitude` state, and a validated `configure()`.
+     *
+     * Subclasses that take more options override `configure()` and call
+     * `super.configure(options)` first.
+     */
+    class ConfigurableNoise {
+        dimension;
+        label;
+        frequency = 1;
+        amplitude = 1;
+        /**
+         * @param dimension Fixed dimensionality D.
+         * @param label     Class name used in error messages.
+         */
+        constructor(dimension, label) {
+            this.dimension = dimension;
+            this.label = label;
+        }
+        /**
+         * Applies `frequency` (finite, > 0) and `amplitude` (finite). Omitted
+         * fields keep their previous value. Octave-shape options belong on
+         * `OctaveNoiseGenerator`, so they are ignored here.
+         */
+        configure(options) {
+            if (options.frequency !== undefined) {
+                requirePositiveFinite('frequency', options.frequency);
+                this.frequency = options.frequency;
+            }
+            if (options.amplitude !== undefined) {
+                requireFinite('amplitude', options.amplitude);
+                this.amplitude = options.amplitude;
+            }
+        }
+        assertPoint(point) {
+            assertPointDimension(point, this.dimension, this.label);
+        }
+    }
+    /**
+     * Gradient noise driven by a seeded permutation table (Perlin, Simplex).
+     * Owns the RNG, the table, and re-seeding. Subclasses call
+     * `rebuildPermutation()` once at the end of their constructor.
+     */
+    class PermutationNoise extends ConfigurableNoise {
+        rng;
+        /** Length-512 doubled permutation, values in [0, 255]. */
+        perm;
+        constructor(dimension, label, rng) {
+            super(dimension, label);
+            this.rng = rng;
+        }
+        /** Re-seeds the RNG and rebuilds the table. Same seed => same output. */
+        seed(seed) {
+            this.rng.setSeed(seed);
+            this.rebuildPermutation();
+        }
+        rebuildPermutation() {
+            this.perm = buildPermutation(this.rng);
+        }
+        /**
+         * One step of the lattice hash: folds an integer coordinate into the
+         * running hash through the permutation table. `& 0xff` handles negative
+         * coordinates under JS's bitwise semantics.
+         */
+        permutationStep(hash, coord) {
+            return this.perm[(hash + (coord & 0xff)) & 0xff];
+        }
+    }
+
     /**
      * @module BlueNoise
      * @description
-     * A module implementing Mitchell's Best Candidate algorithm for generating Blue Noise distributions.
-     * Blue Noise is characterized by a roughly even distribution of points with minimal clumping, making
-     * it useful for:
-     * - Texture synthesis and dithering
-     * - Sampling patterns for anti-aliasing
-     * - Procedural object placement
-     * - Point cloud generation
-     *
-     * The implementation uses a generic approach that works in any dimension, though it's most commonly
-     * used in 2D and 3D spaces.
+     * Mitchell's Best Candidate algorithm for generating Blue Noise
+     * distributions: a roughly even spread of points with minimal clumping,
+     * useful for dithering, anti-aliasing sample patterns, procedural object
+     * placement and point-cloud generation. Works in any dimension.
      *
      * @example
      * ```typescript
-     * // Create a 2D blue noise generator with 1000 samples
      * const generator = new BlueNoiseGenerator(2, 1000, customRNG);
-     *
-     * // Configure the generator
-     * generator.configure({
-     *   frequency: 1.5,
-     *   amplitude: 1.0,
-     *   candidateCount: 15
-     * });
-     *
-     * // Generate and get samples
+     * generator.configure({ frequency: 1.5, amplitude: 1.0, candidateCount: 15 });
      * const samples = generator.getSamples();
-     *
-     * // Evaluate noise at a point
-     * const point = new Vector2D([0.5, 0.5]);
-     * const noiseValue = generator.evaluate(point);
+     * const value = generator.evaluate(new Vector2D([0.5, 0.5]));
      * ```
      */
     /**
-     * @class BlueNoiseGenerator
-     * @template D - The number of dimensions for the noise space
-     * @implements {ConfigurableNoiseGenerator<D>}
-     * @description
-     * Generates blue noise using Mitchell's Best Candidate algorithm. This algorithm creates a distribution
-     * of points with approximately equal spacing between neighboring points, resulting in a high-quality
-     * sampling pattern with blue noise spectral characteristics.
-     *
-     * The generator maintains a set of sample points and uses a candidate-based approach to place new points,
-     * ensuring good spatial distribution. Each new point is chosen by generating multiple candidates and
-     * selecting the one with the largest minimum distance to existing points.
+     * Generates blue noise using Mitchell's Best Candidate algorithm: each new
+     * point is chosen from several random candidates as the one farthest (in
+     * toroidal distance) from every existing point, which yields near-uniform
+     * spacing with blue-noise spectral characteristics.
      *
      * @example
      * ```typescript
-     * // Create a 3D blue noise generator
      * const generator = new BlueNoiseGenerator(3, 512, randomNumberGenerator);
-     *
-     * // Set the seed for reproducibility
      * generator.seed(12345);
-     *
-     * // Get generated sample points
      * const samples = generator.getSamples();
      * ```
      */
-    class BlueNoiseGenerator {
-        dimensions;
+    class BlueNoiseGenerator extends ConfigurableNoise {
         sampleCount;
-        /**
-         * @property {Vector<D>[]} private samples
-         * @description Stores the generated blue noise sample points
-         */
+        rng;
         samples = [];
-        /**
-         * @property {number} private frequency
-         * @description Controls the spatial frequency of the noise pattern
-         * Higher values result in more tightly packed samples
-         */
-        frequency = 1.0;
-        /**
-         * @property {number} private amplitude
-         * @description Controls the intensity range of the noise values
-         * Values are scaled to [-amplitude, amplitude]
-         */
-        amplitude = 1.0;
-        /**
-         * @property {number} private candidateCount
-         * @description Number of candidates to generate when placing each new point
-         * Higher values produce better quality but slower generation
-         */
+        /** Candidates generated per placed point. Higher = better quality, slower. */
         candidateCount = 10;
         /**
-         * @property {number} private minDistance
-         * @description Minimum allowed distance between points
-         * Calculated based on frequency and sample count
+         * Distance at which `evaluate` saturates to its minimum: 1 / (frequency *
+         * sqrt(sampleCount)). Set from the defaults at construction and
+         * recomputed on every `configure` call.
          */
-        minDistance = 0.1;
-        rng;
-        /**
-         * @constructor
-         * @param dimensions - The number of dimensions for the noise space
-         * @param sampleCount - The number of samples to generate (default: 4096)
-         * @param rng - Random number generator implementing IRandomCore & IRandomArray interfaces
-         *
-         * @throws {Error} If dimensions is less than 1
-         * @throws {Error} If sampleCount is less than 1
-         */
-        constructor(dimensions, sampleCount = 4096, rng) {
-            this.dimensions = dimensions;
-            this.sampleCount = sampleCount;
-            this.VectorClass = Vector.forDimension(dimensions);
-            this.rng = rng;
-        }
+        minDistance;
         VectorClass;
         /**
-         * @method seed
-         * @param {number} seed - The seed value for the random number generator
-         * @description
-         * Seeds the random number generator to create reproducible noise patterns.
-         * The same seed will always produce the same distribution of points.
-         *
-         * @example
-         * ```typescript
-         * const generator = new BlueNoiseGenerator(2, 1000, rng);
-         * generator.seed(12345);  // Make pattern reproducible
-         * ```
+         * @param dimensions  The number of dimensions for the noise space
+         * @param sampleCount The number of samples to generate (default: 4096)
+         * @param rng         Random number generator
          */
+        constructor(dimensions, sampleCount = 4096, rng) {
+            super(dimensions, 'BlueNoiseGenerator');
+            this.sampleCount = sampleCount;
+            this.rng = rng;
+            assertDimension(dimensions, 'BlueNoiseGenerator dimensions');
+            assertDimension(sampleCount, 'BlueNoiseGenerator sampleCount');
+            this.VectorClass = Vector.forDimension(dimensions);
+            this.minDistance = this.computeMinDistance();
+        }
+        computeMinDistance() {
+            return 1 / (this.frequency * Math.sqrt(this.sampleCount));
+        }
+        /** Seeds the RNG; the same seed gives the same distribution of points. */
         seed(seed) {
             this.rng.setSeed(seed);
         }
         /**
-         * @method configure
-         * @param {NoiseOptions & { candidateCount?: number }} options - Configuration options
-         * @description
-         * Configures the noise generator parameters. Available options include:
-         * - frequency: Controls spatial frequency of the pattern
-         * - amplitude: Controls range of output values
-         * - candidateCount: Number of candidates per point placement
-         *
-         * The minimum distance between points is automatically calculated based on
-         * the frequency and total number of samples.
-         *
-         * @example
-         * ```typescript
-         * generator.configure({
-         *   frequency: 2.0,    // Double the spatial frequency
-         *   amplitude: 0.5,    // Halve the output range
-         *   candidateCount: 20 // More candidates for better quality
-         * });
-         * ```
+         * Applies `frequency`, `amplitude` (validated by the base class) and
+         * `candidateCount` (a positive integer), then recomputes the minimum distance from the
+         * frequency and total sample count.
          */
         configure(options) {
-            this.frequency = options.frequency ?? this.frequency;
-            this.amplitude = options.amplitude ?? this.amplitude;
-            this.candidateCount = options.candidateCount ?? this.candidateCount;
-            this.minDistance = 1 / (this.frequency * Math.sqrt(this.sampleCount));
+            super.configure(options);
+            if (options.candidateCount !== undefined) {
+                // 0 candidates would leave sample generation with nothing to place.
+                assertDimension(options.candidateCount, 'candidateCount');
+                this.candidateCount = options.candidateCount;
+            }
+            this.minDistance = this.computeMinDistance();
         }
-        /**
-         * @method private generateSamples
-         * @description
-         * Generates the initial set of blue noise samples using Mitchell's Best
-         * Candidate algorithm:
-         * 1. Places first point randomly
-         * 2. For each subsequent point:
-         *    - Generates multiple candidate positions
-         *    - Computes minimum distance to existing points for each candidate
-         *    - Selects candidate with largest minimum distance
-         * 3. Continues until reaching desired sample count
-         *
-         * This approach ensures points are well-distributed while maintaining
-         * the blue noise spectral characteristics.
-         */
+        /** Places the first point randomly, then best-candidates the rest. */
         generateSamples() {
             this.samples = [];
-            // Add first sample randomly
             this.samples.push(this.generateRandomPoint());
-            // Generate remaining samples
             while (this.samples.length < this.sampleCount) {
-                let bestCandidate = null;
-                let bestDistance = -Infinity;
-                // Generate and test multiple candidates
-                for (let i = 0; i < this.candidateCount; i++) {
-                    const candidate = this.generateRandomPoint();
-                    const minDist = this.getMinimumDistance(candidate);
-                    if (minDist > bestDistance) {
-                        bestDistance = minDist;
-                        bestCandidate = candidate;
-                    }
-                }
-                if (bestCandidate) {
-                    this.samples.push(bestCandidate);
-                }
+                this.samples.push(this.bestCandidate()); // candidateCount >= 1 is enforced
             }
         }
         /**
-         * @method private generateRandomPoint
-         * @returns {Vector<D>} A random point in the D-dimensional unit space
-         * @description
-         * Generates a random point with coordinates in [0,1] for each dimension.
-         * Uses the provided random number generator to ensure reproducibility
-         * when seeded.
+         * Draws `candidateCount` random points and returns the one farthest from
+         * all current samples (or `null` when `candidateCount` is 0).
          */
+        bestCandidate() {
+            let best = null;
+            let bestDistance = -Infinity;
+            for (let i = 0; i < this.candidateCount; i++) {
+                const candidate = this.generateRandomPoint();
+                const distance = this.getMinimumDistance(candidate);
+                if (distance > bestDistance) {
+                    bestDistance = distance;
+                    best = candidate;
+                }
+            }
+            return best;
+        }
+        /** A random point with each coordinate in [0, 1). */
         generateRandomPoint() {
-            const coords = new Float64Array(this.dimensions);
-            for (let i = 0; i < this.dimensions; i++) {
-                coords[i] = this.rng.random(); // Using IRandom interface
+            const coords = new Float64Array(this.dimension);
+            for (let i = 0; i < this.dimension; i++) {
+                coords[i] = this.rng.random();
             }
             return new this.VectorClass(coords);
         }
-        /**
-         * @method private getMinimumDistance
-         * @param {Vector<D>} point - The point to check
-         * @returns {number} Distance to nearest existing sample
-         * @description
-         * Calculates the minimum toroidal distance between a point and all
-         * existing samples. Uses toroidal distance to handle wrapping at
-         * boundaries, ensuring seamless tiling.
-         */
+        /** Toroidal distance from `point` to the nearest existing sample. */
         getMinimumDistance(point) {
             if (this.samples.length === 0)
                 return Infinity;
-            // Use array of distances and get minimum
             return Math.min(...this.samples.map(sample => this.toroidalDistance(point, sample)));
         }
         /**
-         * @method private toroidalDistance
-         * @param {Vector<D>} a - First point
-         * @param {Vector<D>} b - Second point
-         * @returns {number} Toroidal distance between points
-         * @description
-         * Computes the shortest distance between two points in a toroidal space
-         * (wrapping around boundaries). This ensures consistent sample spacing
-         * across boundaries and enables seamless tiling of the noise pattern.
+         * Shortest distance between two points on the unit torus (wrapping at
+         * the boundaries), so the pattern tiles seamlessly.
          */
         toroidalDistance(a, b) {
             let sumSquares = 0;
-            for (let i = 0; i < this.dimensions; i++) {
+            for (let i = 0; i < this.dimension; i++) {
                 let diff = Math.abs(a.get(i) - b.get(i));
-                diff = Math.min(diff, 1 - diff); // Wrap around
+                diff = Math.min(diff, 1 - diff);
                 sumSquares += diff * diff;
             }
             return Math.sqrt(sumSquares);
         }
+        ensureSamples() {
+            if (this.samples.length === 0)
+                this.generateSamples();
+        }
         /**
-         * @method evaluate
-         * @param {Vector<D>} point - The point at which to evaluate the noise
-         * @returns {number} Noise value in range [-amplitude, amplitude]
-         * @description
-         * Evaluates the blue noise function at a given point in space. The value
-         * is determined by the distance to the nearest sample point:
-         * - Returns amplitude when on a sample point
-         * - Returns -amplitude at points furthest from any sample
-         * - Smoothly interpolates between these extremes
-         *
-         * If samples haven't been generated yet, this method will trigger generation.
-         *
-         * @example
-         * ```typescript
-         * const point = new Vector2D([0.5, 0.5]);
-         * const value = generator.evaluate(point);
-         * ```
+         * Noise value in [-amplitude, amplitude]: `amplitude` on a sample point,
+         * `-amplitude` at `minDistance` or more from every sample, linear between.
+         * Generates the samples on first use.
          */
         evaluate(point) {
-            // Generate samples if not already generated
-            if (this.samples.length === 0) {
-                this.generateSamples();
-            }
-            // Find distance to nearest sample
+            this.ensureSamples();
             const distance = this.getMinimumDistance(point);
-            // Convert distance to noise value
-            // Returns 1 when point is on a sample, -1 when furthest from samples
             const normalizedDistance = Math.min(distance / this.minDistance, 1);
             return this.amplitude * (1 - 2 * normalizedDistance);
         }
-        /**
-         * @method getSamples
-         * @returns {Vector<D>[]} Array of sample points
-         * @description
-         * Returns a copy of the generated sample points. If samples haven't been
-         * generated yet, this method will trigger generation.
-         *
-         * The samples are returned as an array of D-dimensional vectors, each
-         * representing a point in the noise space.
-         *
-         * @example
-         * ```typescript
-         * const samples = generator.getSamples();
-         * for (const point of samples) {
-         *   console.log(`Sample at (${point.toString()})`);
-         * }
-         * ```
-         */
+        /** A copy of the sample points, generating them on first use. */
         getSamples() {
-            if (this.samples.length === 0) {
-                this.generateSamples();
-            }
+            this.ensureSamples();
             return [...this.samples];
         }
         /**
-         * @method resample
-         * @param {number} percentage - Percentage of points to resample (0 to 1)
-         * @description
-         * Randomly resamples a portion of the existing points while maintaining
-         * blue noise characteristics. This is useful for:
-         * - Creating variation in the pattern
-         * - Adjusting the distribution over time
-         * - Animated noise effects
-         *
-         * For each resampled point, multiple candidates are generated and the best
-         * one is chosen, similar to the initial generation process.
-         *
-         * @example
-         * ```typescript
-         * // Resample 20% of the points
-         * generator.resample(0.2);
-         * ```
+         * Re-places a fraction (0 to 1) of the existing points, each by the same
+         * best-candidate rule as initial generation. Useful for animated noise
+         * or varying a pattern over time.
          */
         resample(percentage) {
             if (this.samples.length === 0) {
@@ -18289,59 +19101,39 @@
             }
             const numToResample = Math.floor(this.samples.length * percentage);
             const indices = Array.from({ length: this.samples.length }, (_, i) => i);
-            // Use IRandom shuffle to select random indices
             this.rng.shuffle(indices);
-            // Resample selected points
             for (let i = 0; i < numToResample; i++) {
                 const idx = indices[i];
-                let bestCandidate = null;
-                let bestDistance = -Infinity;
-                // Remove the point we're resampling temporarily
+                // Take the point out of the pool while we search for its replacement.
                 const removedPoint = this.samples[idx];
                 this.samples[idx] = this.samples[this.samples.length - 1];
                 this.samples.pop();
-                // Generate and test candidates
-                for (let j = 0; j < this.candidateCount; j++) {
-                    const candidate = this.generateRandomPoint();
-                    const minDist = this.getMinimumDistance(candidate);
-                    if (minDist > bestDistance) {
-                        bestDistance = minDist;
-                        bestCandidate = candidate;
-                    }
-                }
-                // Add best candidate back
-                this.samples.push(bestCandidate || removedPoint);
+                this.samples.push(this.bestCandidate() ?? removedPoint);
             }
         }
         /**
-         * @method valueToColor
-         * @static
-         * @param {number} value - Noise value in range [-1, 1]
-         * @returns {string} RGB color string
-         * @throws {Error} If value is outside [-1, 1] range
-         * @description
-         * Converts a noise value to a grayscale color string for visualization.
-         * - -1 maps to black (rgb(0,0,0))
-         * - 1 maps to white (rgb(255,255,255))
-         * - Values in between are linearly interpolated
+         * Converts a noise value in [-1, 1] to a grayscale `rgb(...)` string
+         * (-1 → black, 1 → white).
          *
-         * @example
-         * ```typescript
-         * const color = BlueNoiseGenerator.valueToColor(0.5);
-         * // Use color in canvas/SVG rendering
-         * context.fillStyle = color;
-         * ```
+         * @throws {Error} If value is outside [-1, 1]
          */
         static valueToColor(value) {
             if (value < -1 || value > 1) {
                 throw Error(`value (${value}) must be in range [-1, 1]`);
             }
-            const normalized = (value + 1) / 2; // Convert from [-1,1] to [0,1]
+            const normalized = (value + 1) / 2;
             const intensity = Math.floor(normalized * 255);
             return `rgb(${intensity},${intensity},${intensity})`;
         }
     }
 
+    /** `CurlNoiseOptions` with its defaults filled in. Shared by every curl-style field. */
+    function resolveCurlOptions(options = {}) {
+        return {
+            epsilon: options.epsilon ?? 1e-3,
+            amplitude: options.amplitude ?? 1,
+        };
+    }
     /**
      * Generates a divergence-free vector field by taking the generalized cross
      * product of the gradients of (D - 1) independent scalar noise fields:
@@ -18370,8 +19162,7 @@
      * possible because `Vector.cross` implements the generalized cross
      * product: `first.cross(...rest)` is the 2D perpendicular when `rest` is
      * empty, the textbook 3D cross product when `rest` has one vector, and
-     * the determinant-based nD generalization otherwise. (This relies on the
-     * `types.ts` fix to `cross()`'s general branch -- see the patched file.)
+     * the determinant-based nD generalization otherwise.
      *
      * @example
      * ```typescript
@@ -18407,8 +19198,7 @@
                 throw new Error(`CurlNoiseField in ${dimension}D requires exactly ${expected} potential field(s) ` +
                     `(the cross product needs D-1 gradients), got ${potentials.length}`);
             }
-            this.epsilon = options.epsilon ?? 1e-3;
-            this.amplitude = options.amplitude ?? 1;
+            ({ epsilon: this.epsilon, amplitude: this.amplitude } = resolveCurlOptions(options));
         }
         /** Convenience constructor for the common 2D, single-potential case. */
         static planar(potential, options) {
@@ -18419,29 +19209,14 @@
             return new CurlNoiseField(potentials, 3, options);
         }
         evaluate(point) {
-            const gradients = this.potentials.map(field => this.gradient(field, point));
+            const VecCtor = vectorClassOf(point);
+            const gradients = this.potentials.map(field => new VecCtor(fieldGradient(field, point, this.epsilon, this.dimension)));
             const [first, ...rest] = gradients;
             return first.cross(...rest).scale(this.amplitude);
         }
         /** Re-seeds every underlying potential field that supports seeding. */
         seed(seed) {
             this.potentials.forEach((field, i) => field.seed?.(seed + i));
-        }
-        /** Central-difference estimate of the gradient of `field` at `point`. */
-        gradient(field, point) {
-            const VecCtor = point.constructor;
-            const coords = point.toArray();
-            const grad = new Float64Array(this.dimension);
-            for (let i = 0; i < this.dimension; i++) {
-                const forward = Float64Array.from(coords);
-                const backward = Float64Array.from(coords);
-                forward[i] += this.epsilon;
-                backward[i] -= this.epsilon;
-                const fPlus = field.evaluate(new VecCtor(forward));
-                const fMinus = field.evaluate(new VecCtor(backward));
-                grad[i] = (fPlus - fMinus) / (2 * this.epsilon);
-            }
-            return new VecCtor(grad);
         }
     }
 
@@ -18468,12 +19243,7 @@
             this.offset = offset;
         }
         evaluate(point) {
-            const VecCtor = point.constructor;
-            const coords = point.toArray();
-            const shifted = new Float64Array(coords.length);
-            for (let i = 0; i < coords.length; i++)
-                shifted[i] = coords[i] + this.offset[i];
-            return this.base.evaluate(new VecCtor(shifted));
+            return this.base.evaluate(translate(point, this.offset));
         }
         seed(seed) {
             this.base.seed?.(seed);
@@ -18498,14 +19268,11 @@
      *
      * Honest caveat: the actual performance win described in the original
      * article comes from computing both gradients *analytically* while
-     * sharing the underlying simplex-lattice traversal between them (each
-     * lattice corner gets two hashed gradients instead of one, in the same
-     * pass) -- bringing the cost to about 1.3x a single simplex noise call.
-     * That requires hooking into a noise generator's internals and isn't
+     * sharing the underlying simplex-lattice traversal between them. That
+     * requires hooking into a noise generator's internals and isn't
      * something a generic `NoiseGenerator<D>.evaluate` wrapper can do. This
      * class gets the *construction* right -- one noise function, sampled
-     * twice, crossed -- at the finite-difference cost of `CurlNoiseField`,
-     * not the shader-level optimized cost from the original article.
+     * twice, crossed -- at the finite-difference cost of `CurlNoiseField`.
      *
      * @example
      * ```typescript
@@ -18530,6 +19297,7 @@
             this.noise.seed?.(seed);
         }
     }
+    const Vec3 = Vector.forDimension(3);
     /**
      * Bitangent Noise, 4D ("spatiotemporal") case. Input is a 4D point
      * (x, y, z, w) -- conventionally w is time -- but the OUTPUT stays a
@@ -18537,19 +19305,15 @@
      * rather than a full divergence-free 4-vector.
      *
      * Mechanically: take only the spatial (x, y, z) partial derivatives of
-     * each 4D potential -- project away the dw component of the 4D gradient
-     * -- then cross those two 3-vectors. Each projected gradient is still
-     * curl-free as a function of (x, y, z) *at fixed w* (it's literally
-     * grad_xyz of a scalar function of (x, y, z, w) with w held constant), so
-     * the div(grad(a) x grad(b)) = 0 identity still applies -- just
+     * the 4D potential -- project away the dw component of the 4D gradient
+     * -- at two offset points, then cross those two 3-vectors. Each
+     * projected gradient is still curl-free as a function of (x, y, z) *at
+     * fixed w*, so the div(grad(a) x grad(b)) = 0 identity still applies,
      * restricted to the spatial subspace. The result is a 3D flow field with
      * zero spatial divergence at every instant, animated by w.
      *
      * This is deliberately NOT the same thing as `CurlNoiseField<4>`, which
      * would need 3 potentials and produce a full divergence-free 4-vector.
-     * This needs only 1 potential (sampled twice) and produces a 3-vector --
-     * the shape you actually want for "noise that animates over time but
-     * stays a 3D velocity field at each frame."
      *
      * @example
      * ```typescript
@@ -18567,46 +19331,23 @@
         constructor(noise, offset = DEFAULT_OFFSET_4D, options = {}) {
             this.noise = noise;
             this.offset = offset;
-            this.epsilon = options.epsilon ?? 1e-3;
-            this.amplitude = options.amplitude ?? 1;
+            ({ epsilon: this.epsilon, amplitude: this.amplitude } = resolveCurlOptions(options));
         }
         evaluate(point) {
-            const a = this.spatialGradient(this.noise, point);
-            const b = this.spatialGradient(this.noise, this.shift(point, this.offset));
+            const a = this.spatialGradient(point);
+            const b = this.spatialGradient(translate(point, this.offset));
             return a.cross(b).scale(this.amplitude);
         }
         /** Re-seeds the single underlying noise function (both samples share it). */
         seed(seed) {
             this.noise.seed?.(seed);
         }
-        shift(point, offset) {
-            const VecCtor = point.constructor;
-            const coords = point.toArray();
-            const shifted = new Float64Array(4);
-            for (let i = 0; i < 4; i++)
-                shifted[i] = coords[i] + offset[i];
-            return new VecCtor(shifted);
-        }
         /**
-         * Central-difference estimate of just the spatial (x, y, z) part of
-         * grad(field) at `point`. The w/time partial is never computed -- it
-         * isn't part of the output, so there's no reason to pay for it.
+         * Spatial (x, y, z) part of grad(noise) at `point`. The w/time partial
+         * is never computed -- it isn't part of the output.
          */
-        spatialGradient(field, point) {
-            const VecCtor4 = point.constructor;
-            const Vec3 = Vector.forDimension(3);
-            const coords = point.toArray();
-            const grad = new Float64Array(3);
-            for (let i = 0; i < 3; i++) {
-                const forward = Float64Array.from(coords);
-                const backward = Float64Array.from(coords);
-                forward[i] += this.epsilon;
-                backward[i] -= this.epsilon;
-                const fPlus = field.evaluate(new VecCtor4(forward));
-                const fMinus = field.evaluate(new VecCtor4(backward));
-                grad[i] = (fPlus - fMinus) / (2 * this.epsilon);
-            }
-            return new Vec3(grad);
+        spatialGradient(point) {
+            return new Vec3(fieldGradient(this.noise, point, this.epsilon, 3));
         }
     }
 
@@ -18652,9 +19393,7 @@
          *                  `weightedAverage`.
          */
         constructor(dimension, combiner = CompositeNoiseGenerator.weightedAverage) {
-            if (!Number.isInteger(dimension) || dimension < 1) {
-                throw new Error(`CompositeNoiseGenerator dimension must be a positive integer, got ${dimension}`);
-            }
+            assertDimension(dimension, 'CompositeNoiseGenerator dimension');
             this.dim = dimension;
             this.combiner = combiner;
         }
@@ -18670,9 +19409,7 @@
             if (this.entries.has(name)) {
                 throw new Error(`CompositeNoiseGenerator already has a generator named "${name}"`);
             }
-            if (!Number.isFinite(weight)) {
-                throw new Error(`weight must be finite, got ${weight}`);
-            }
+            requireFinite('weight', weight);
             this.entries.set(name, { generator, weight });
         }
         /** Remove the entry named `name`. Returns true if something was removed. */
@@ -18688,9 +19425,7 @@
             if (!entry) {
                 throw new Error(`CompositeNoiseGenerator has no generator named "${name}"`);
             }
-            if (!Number.isFinite(weight)) {
-                throw new Error(`weight must be finite, got ${weight}`);
-            }
+            requireFinite('weight', weight);
             entry.weight = weight;
         }
         has(name) {
@@ -18717,9 +19452,7 @@
             if (this.entries.size === 0) {
                 throw new Error('CompositeNoiseGenerator has no generators; add at least one before evaluating');
             }
-            if (point.dimension !== this.dim) {
-                throw new Error(`CompositeNoiseGenerator<${this.dim}>: point has dimension ${point.dimension}`);
-            }
+            assertPointDimension(point, this.dim, 'CompositeNoiseGenerator');
             // Materialize values and weights in matching order. Map
             // iteration order is insertion order, which is the natural
             // contract here — combiners that care about order (e.g. an
@@ -18738,8 +19471,7 @@
          */
         seed(seed) {
             for (const { generator } of this.entries.values()) {
-                if (generator.seed)
-                    generator.seed(seed);
+                generator.seed?.(seed);
             }
         }
         // ---------------------------------------------------------------------
@@ -18759,9 +19491,8 @@
             }
             if (totalAbsWeight === 0)
                 return 0;
-            const result = total / totalAbsWeight;
             // Clamp guard against fp drift; mathematically already in range.
-            return result < -1 ? -1 : result > 1 ? 1 : result;
+            return clamp11(total / totalAbsWeight);
         }
         /**
          * Minimum across all values. Weights act as a gate: entries with
@@ -18824,7 +19555,7 @@
                 result *= v < 0 ? -mag : mag;
             }
             // Product of values in [-1, 1] is in [-1, 1]; clamp for fp safety.
-            return result < -1 ? -1 : result > 1 ? 1 : result;
+            return clamp11(result);
         }
         /**
          * Median of the values, ignoring weights entirely. Robust against
@@ -18900,12 +19631,9 @@
      * const v = noise.evaluate(new (Vector.forDimension(2))([0.5, 0.5])); // in [-1, 1]
      * ```
      */
-    class JitteredGridNoise {
-        dimension;
+    class JitteredGridNoise extends ConfigurableNoise {
         VectorClass;
         _seed;
-        frequency = 1;
-        amplitude = 1;
         distanceMetric;
         /**
          * Per-axis maximum distance (in cell units) used to normalize evaluate() into
@@ -18916,14 +19644,12 @@
         featurePointCache;
         cacheCapacity;
         constructor(dimension, options = {}) {
-            if (!Number.isInteger(dimension) || dimension < 1) {
-                throw new Error(`Dimension must be a positive integer, got ${dimension}`);
-            }
+            super(dimension, 'JitteredGridNoise');
+            assertDimension(dimension, 'Dimension');
             if (Math.pow(3, dimension) > MAX_NEIGHBOR_CELLS) {
                 throw new Error(`Dimension ${dimension} requires ${Math.pow(3, dimension)} neighbor lookups ` +
                     `per evaluation, exceeding the safety limit of ${MAX_NEIGHBOR_CELLS}.`);
             }
-            this.dimension = dimension;
             this.VectorClass = Vector.forDimension(dimension);
             this._seed = (options.seed ?? 0) | 0;
             this.cacheCapacity = options.cacheCapacity ?? DEFAULT_CACHE_CAPACITY;
@@ -18944,6 +19670,10 @@
         // ---------------------------------------------------------------------
         // Configuration
         // ---------------------------------------------------------------------
+        /**
+         * Stricter than the base `configure`: `amplitude` must also be > 0.
+         * Overrides rather than extends the base validation.
+         */
         configure(options) {
             if (options.frequency !== undefined) {
                 if (!(options.frequency > 0) || !Number.isFinite(options.frequency)) {
@@ -19063,28 +19793,11 @@
             }
             // Max-heap of size up to `count`, holding the smallest distances seen.
             const heap = new MaxHeap(count);
-            const offset = new Int32Array(this.dimension);
-            const neighborCell = new Int32Array(this.dimension);
-            this.forEachNeighborOffset(offset, 0, () => {
-                for (let i = 0; i < this.dimension; i++) {
-                    neighborCell[i] = baseCell[i] + offset[i];
-                }
-                const fp = this.getFeaturePointInCellSpace(neighborCell);
-                const d = this.distanceMetric(cellSpacePoint, fp);
-                heap.offer(d);
+            forEachNeighborCell(baseCell, new Int32Array(this.dimension), cell => {
+                const fp = this.getFeaturePointInCellSpace(cell);
+                heap.offer(this.distanceMetric(cellSpacePoint, fp));
             });
             return heap.drainAscending();
-        }
-        /** Recursively enumerate every offset in {-1, 0, 1}^D, calling `cb` per leaf. */
-        forEachNeighborOffset(offset, axis, cb) {
-            if (axis === this.dimension) {
-                cb();
-                return;
-            }
-            for (let delta = -1; delta <= 1; delta++) {
-                offset[axis] = delta;
-                this.forEachNeighborOffset(offset, axis + 1, cb);
-            }
         }
         // ---------------------------------------------------------------------
         // Feature points (deterministic, hash-based)
@@ -19126,24 +19839,20 @@
         // Convenience factories for built-in metrics
         // ---------------------------------------------------------------------
         static forEuclidean(dimension, options = {}) {
-            return new JitteredGridNoise(dimension, {
-                ...options,
-                distanceMetric: euclideanDistance,
-                maxNeighborhoodDistance: options.maxNeighborhoodDistance ?? DEFAULT_MAX_DISTANCE_NORMALIZER.euclidean(dimension),
-            });
+            return JitteredGridNoise.forMetric(dimension, options, euclideanDistance, DEFAULT_MAX_DISTANCE_NORMALIZER.euclidean);
         }
         static forManhattan(dimension, options = {}) {
-            return new JitteredGridNoise(dimension, {
-                ...options,
-                distanceMetric: DistanceMetrics.manhattan(),
-                maxNeighborhoodDistance: options.maxNeighborhoodDistance ?? DEFAULT_MAX_DISTANCE_NORMALIZER.manhattan(dimension),
-            });
+            return JitteredGridNoise.forMetric(dimension, options, DistanceMetrics.manhattan(), DEFAULT_MAX_DISTANCE_NORMALIZER.manhattan);
         }
         static forChebyshev(dimension, options = {}) {
+            return JitteredGridNoise.forMetric(dimension, options, DistanceMetrics.chebyshev(), DEFAULT_MAX_DISTANCE_NORMALIZER.chebyshev);
+        }
+        /** Shared body of the `for*` factories: metric + its default normalizer. */
+        static forMetric(dimension, options, distanceMetric, defaultNormalizer) {
             return new JitteredGridNoise(dimension, {
                 ...options,
-                distanceMetric: DistanceMetrics.chebyshev(),
-                maxNeighborhoodDistance: options.maxNeighborhoodDistance ?? DEFAULT_MAX_DISTANCE_NORMALIZER.chebyshev(dimension),
+                distanceMetric,
+                maxNeighborhoodDistance: options.maxNeighborhoodDistance ?? defaultNormalizer(dimension),
             });
         }
     }
@@ -19194,9 +19903,12 @@
     // =========================================================================
     // Distance metrics
     // =========================================================================
-    function euclideanDistance(a, b) {
+    function assertSameDimension(a, b) {
         if (a.dimension !== b.dimension)
             throw new Error('Vectors must have same dimension');
+    }
+    function euclideanDistance(a, b) {
+        assertSameDimension(a, b);
         let sumSq = 0;
         for (let i = 0; i < a.dimension; i++) {
             const d = a.get(i) - b.get(i);
@@ -19207,16 +19919,14 @@
     const DistanceMetrics = {
         euclidean: () => euclideanDistance,
         manhattan: () => (a, b) => {
-            if (a.dimension !== b.dimension)
-                throw new Error('Vectors must have same dimension');
+            assertSameDimension(a, b);
             let sum = 0;
             for (let i = 0; i < a.dimension; i++)
                 sum += Math.abs(a.get(i) - b.get(i));
             return sum;
         },
         chebyshev: () => (a, b) => {
-            if (a.dimension !== b.dimension)
-                throw new Error('Vectors must have same dimension');
+            assertSameDimension(a, b);
             let max = 0;
             for (let i = 0; i < a.dimension; i++) {
                 const d = Math.abs(a.get(i) - b.get(i));
@@ -19237,8 +19947,7 @@
             }
             const invP = 1 / p;
             return (a, b) => {
-                if (a.dimension !== b.dimension)
-                    throw new Error('Vectors must have same dimension');
+                assertSameDimension(a, b);
                 let sum = 0;
                 for (let i = 0; i < a.dimension; i++) {
                     sum += Math.pow(Math.abs(a.get(i) - b.get(i)), p);
@@ -19343,11 +20052,8 @@
      * next to the work inside any real base noise (especially Worley's
      * cell scan or Simplex's gradient lookups).
      */
-    class OctaveNoiseGenerator {
-        dim;
+    class OctaveNoiseGenerator extends ConfigurableNoise {
         base;
-        frequency = 1;
-        amplitude = 1;
         octaves = 1;
         persistence = 0.5;
         lacunarity = 2;
@@ -19360,10 +20066,8 @@
          * @param options   Optional initial fBm parameters.
          */
         constructor(dimension, base, options) {
-            if (!Number.isInteger(dimension) || dimension < 1) {
-                throw new Error(`OctaveNoiseGenerator dimension must be a positive integer, got ${dimension}`);
-            }
-            this.dim = dimension;
+            super(dimension, 'OctaveNoiseGenerator');
+            assertDimension(dimension, 'OctaveNoiseGenerator dimension');
             this.base = base;
             if (options)
                 this.configure(options);
@@ -19372,9 +20076,7 @@
         // NoiseGenerator<D>
         // ---------------------------------------------------------------------
         evaluate(point) {
-            if (point.dimension !== this.dim) {
-                throw new Error(`OctaveNoiseGenerator<${this.dim}>: point has dimension ${point.dimension}`);
-            }
+            this.assertPoint(point);
             let total = 0;
             let normalizer = 0;
             let amp = 1;
@@ -19387,30 +20089,18 @@
                 freq *= this.lacunarity;
             }
             const normalized = normalizer > 0 ? total / normalizer : 0;
-            const result = this.amplitude * normalized;
-            return result < -1 ? -1 : result > 1 ? 1 : result;
+            return clamp11(this.amplitude * normalized);
         }
         /** Forwards to the base generator if it supports seeding. */
         seed(seed) {
-            if (this.base.seed)
-                this.base.seed(seed);
+            this.base.seed?.(seed);
         }
         // ---------------------------------------------------------------------
         // Configuration
         // ---------------------------------------------------------------------
+        /** Applies `frequency` and `amplitude` (see base), then the octave-shape options. */
         configure(options) {
-            if (options.frequency !== undefined) {
-                if (!Number.isFinite(options.frequency) || options.frequency <= 0) {
-                    throw new Error(`frequency must be > 0, got ${options.frequency}`);
-                }
-                this.frequency = options.frequency;
-            }
-            if (options.amplitude !== undefined) {
-                if (!Number.isFinite(options.amplitude)) {
-                    throw new Error(`amplitude must be finite, got ${options.amplitude}`);
-                }
-                this.amplitude = options.amplitude;
-            }
+            super.configure(options);
             if (options.octaves !== undefined) {
                 if (!Number.isInteger(options.octaves) || options.octaves < 1) {
                     throw new Error(`octaves must be a positive integer, got ${options.octaves}`);
@@ -19418,15 +20108,11 @@
                 this.octaves = options.octaves;
             }
             if (options.persistence !== undefined) {
-                if (!Number.isFinite(options.persistence)) {
-                    throw new Error(`persistence must be finite, got ${options.persistence}`);
-                }
+                requireFinite('persistence', options.persistence);
                 this.persistence = options.persistence;
             }
             if (options.lacunarity !== undefined) {
-                if (!Number.isFinite(options.lacunarity) || options.lacunarity <= 0) {
-                    throw new Error(`lacunarity must be > 0, got ${options.lacunarity}`);
-                }
+                requirePositiveFinite('lacunarity', options.lacunarity);
                 this.lacunarity = options.lacunarity;
             }
         }
@@ -19470,7 +20156,7 @@
      * Direct generalization of Ken Perlin's "Improving Noise" (2002,
      * https://cs.nyu.edu/~perlin/noise/) to arbitrary dimension D. Multi-
      * octave / fractal Brownian motion is intentionally NOT handled here —
-     * wrap an instance of this class in `FBMNoise<D>` for that.
+     * wrap an instance of this class in `OctaveNoiseGenerator<D>` for that.
      *
      * Algorithm sketch (per evaluation point p ∈ ℝ^D):
      *   1. Locate the integer lattice cell containing p:
@@ -19504,20 +20190,10 @@
      * lands in approximately [−1, 1]. A final clamp guards floating-point
      * slack from the fade.
      */
-    class PerlinNoise {
-        // --- Configuration ----------------------------------------------------
-        dim;
-        frequency = 1;
-        amplitude = 1;
+    class PerlinNoise extends PermutationNoise {
         /** 1 / sqrt(D/2): scales raw output to ~[−1, 1]. */
         singleOctaveNorm;
-        // --- Injected collaborators ------------------------------------------
-        rng;
         interpolator;
-        // --- Permutation table (rebuilt on seed) -----------------------------
-        /** Length-512 doubled permutation, values in [0, 255]. */
-        perm;
-        // --- Gradient table (precomputed for the given D) --------------------
         /**
          * Each gradient is encoded as [i, j, sign_i, sign_j]: the two
          * non-zero axes (i ≤ j) and their ±1 signs. Avoids allocating a full
@@ -19525,7 +20201,7 @@
          * `sign_i * d[i] + sign_j * d[j]`.
          */
         gradients;
-        // --- Scratch buffers (re-used per evaluate call) ---------------------
+        // Scratch buffers (re-used per evaluate call)
         intCoords;
         fracCoords;
         cornerCoords;
@@ -19543,13 +20219,11 @@
          *                      `PerlinFadeInterpolator`.
          * @param options.noise Optional initial parameters. Only `frequency`
          *                      and `amplitude` are honored — octave-shape
-         *                      knobs belong on `FBMNoise`.
+         *                      knobs belong on `OctaveNoiseGenerator`.
          */
         constructor(dimension, options = {}) {
-            if (!Number.isInteger(dimension) || dimension < 1) {
-                throw new Error(`PerlinNoise dimension must be a positive integer, got ${dimension}`);
-            }
-            this.dim = dimension;
+            super(dimension, 'PerlinNoise', options.rng ?? new Mulberry32(options.seed ?? 0));
+            assertDimension(dimension, 'PerlinNoise dimension');
             this.singleOctaveNorm = 1 / Math.sqrt(dimension / 2);
             this.intCoords = new Int32Array(dimension);
             this.fracCoords = new Float64Array(dimension);
@@ -19562,14 +20236,13 @@
             }
             this.cornerValues = new Float64Array(cornerCount);
             this.gradients = PerlinNoise.buildGradientTable(dimension);
-            this.rng = options.rng ?? new Mulberry32(options.seed ?? 0);
             this.interpolator =
                 options.interpolator ?? new PerlinFadeInterpolator();
             if (options.noise)
                 this.configure(options.noise);
             // Build the permutation from the RNG's *current* state. If a
             // pre-seeded RNG was passed, we don't second-guess it.
-            this.perm = PerlinNoise.buildPermutation(this.rng);
+            this.rebuildPermutation();
         }
         // ---------------------------------------------------------------------
         // Public API
@@ -19579,34 +20252,8 @@
          * [−1, 1] (modulo the configured `amplitude`, which is then clamped).
          */
         evaluate(point) {
-            if (point.dimension !== this.dim) {
-                throw new Error(`PerlinNoise<${this.dim}>: point has dimension ${point.dimension}`);
-            }
+            this.assertPoint(point);
             return clamp11(this.amplitude * this.sampleSingleOctave(point, this.frequency));
-        }
-        /**
-         * Re-seed the underlying RNG and rebuild the permutation table. Same
-         * seed ⇒ identical output, given the same RNG implementation.
-         */
-        seed(seed) {
-            this.rng.setSeed(seed);
-            this.perm = PerlinNoise.buildPermutation(this.rng);
-        }
-        configure(options) {
-            if (options.frequency !== undefined) {
-                if (!Number.isFinite(options.frequency) || options.frequency <= 0) {
-                    throw new Error(`frequency must be > 0, got ${options.frequency}`);
-                }
-                this.frequency = options.frequency;
-            }
-            if (options.amplitude !== undefined) {
-                if (!Number.isFinite(options.amplitude)) {
-                    throw new Error(`amplitude must be finite, got ${options.amplitude}`);
-                }
-                this.amplitude = options.amplitude;
-            }
-            // octaves/persistence/lacunarity are intentionally ignored. They
-            // belong on the FBMNoise wrapper.
         }
         /**
          * Returns the gradient vector selected at the given integer lattice
@@ -19614,27 +20261,25 @@
          * the encoded form directly to skip allocation.
          */
         getGradient(point) {
-            if (point.dimension !== this.dim) {
-                throw new Error(`PerlinNoise<${this.dim}>: point has dimension ${point.dimension}`);
-            }
-            const integerCoords = new Int32Array(this.dim);
-            for (let k = 0; k < this.dim; k++) {
+            this.assertPoint(point);
+            const integerCoords = new Int32Array(this.dimension);
+            for (let k = 0; k < this.dimension; k++) {
                 integerCoords[k] = Math.floor(point.get(k));
             }
             const g = this.gradients[this.cornerHash(integerCoords) % this.gradients.length];
-            const out = new Float64Array(this.dim);
+            const out = new Float64Array(this.dimension);
             out[g[0]] = g[2];
             out[g[1]] = g[3];
-            return new point.constructor(out);
+            return new (vectorClassOf(point))(out);
         }
         // ---------------------------------------------------------------------
         // Core: single-octave noise sample
         // ---------------------------------------------------------------------
         sampleSingleOctave(point, freq) {
-            const D = this.dim;
+            const D = this.dimension;
             // Step 1: scaled coordinates → integer base + fractional. Note
-            // that fade is now applied *inside* the interpolator, so we no
-            // longer pre-compute a fade table.
+            // that fade is applied *inside* the interpolator, so there is no
+            // pre-computed fade table.
             for (let k = 0; k < D; k++) {
                 const x = point.get(k) * freq;
                 const i = Math.floor(x);
@@ -19677,22 +20322,14 @@
         // ---------------------------------------------------------------------
         // Hashing
         // ---------------------------------------------------------------------
-        /**
-         * Fold D integer coordinates through the permutation table. Each
-         * coordinate is masked to [0,255]; `& 0xff` correctly handles
-         * negatives under JS's unsigned bitwise semantics.
-         */
+        /** Fold D integer coordinates through the permutation table. */
         cornerHash(coords) {
             let h = 0;
-            const p = this.perm;
-            for (let k = 0; k < this.dim; k++) {
-                h = p[(h + (coords[k] & 0xff)) & 0xff];
+            for (let k = 0; k < this.dimension; k++) {
+                h = this.permutationStep(h, coords[k]);
             }
             return h;
         }
-        // ---------------------------------------------------------------------
-        // Static helpers
-        // ---------------------------------------------------------------------
         /**
          * Build the 2·D·(D−1) gradient table for dimension D. For D=1 this
          * degenerates to {−1, +1} encoded as (axis 0, axis 0, ±1, 0) — the
@@ -19716,32 +20353,6 @@
             }
             return out;
         }
-        /**
-         * Build the classic 256-entry permutation, then duplicate to length
-         * 512. Driven by an arbitrary `IRandomCore` so any PRNG can be used.
-         */
-        static buildPermutation(rng) {
-            const base = new Uint8Array(256);
-            for (let i = 0; i < 256; i++)
-                base[i] = i;
-            // Fisher–Yates
-            for (let i = 255; i > 0; i--) {
-                const j = Math.floor(rng.random() * (i + 1));
-                const tmp = base[i];
-                base[i] = base[j];
-                base[j] = tmp;
-            }
-            const doubled = new Uint8Array(512);
-            doubled.set(base, 0);
-            doubled.set(base, 256);
-            return doubled;
-        }
-    }
-    // =========================================================================
-    // Helpers
-    // =========================================================================
-    function clamp11(x) {
-        return x < -1 ? -1 : x > 1 ? 1 : x;
     }
 
     // =========================================================================
@@ -19782,14 +20393,8 @@
      * Result is approximately [-1, 1]. A final clamp guards floating-point
      * slack.
      */
-    class SimplexNoise {
-        frequency = 1.0;
-        amplitude = 1.0;
-        dimension;
+    class SimplexNoise extends PermutationNoise {
         VectorClass;
-        rng;
-        /** Length-512 doubled permutation, values in [0, 255]. */
-        perm;
         // Skew / unskew factors per dimension (Gustavson)
         static SKEWING_FACTORS = {
             2: 0.5 * (Math.sqrt(3.0) - 1.0),
@@ -19858,12 +20463,11 @@
         cornerOffset;
         cornerStep;
         constructor(dimension, rng) {
+            super(dimension, 'SimplexNoise', rng);
             if (![2, 3, 4].includes(dimension)) {
                 throw new Error(`SimplexNoise only supports 2, 3, or 4 dimensions. Got: ${dimension}`);
             }
-            this.dimension = dimension;
             this.VectorClass = Vector.forDimension(dimension);
-            this.rng = rng;
             const d = dimension;
             this.skewFactor = SimplexNoise.SKEWING_FACTORS[d];
             this.unskewFactor = SimplexNoise.UNSKEWING_FACTORS[d];
@@ -19875,32 +20479,10 @@
             this.cornerInt = new Int32Array(d);
             this.cornerOffset = new Float64Array(d);
             this.cornerStep = new Int32Array(d);
-            this.perm = SimplexNoise.buildPermutation(this.rng);
-        }
-        seed(seed) {
-            this.rng.setSeed(seed);
-            this.perm = SimplexNoise.buildPermutation(this.rng);
-        }
-        configure(options) {
-            if (options.frequency !== undefined) {
-                if (!Number.isFinite(options.frequency) || options.frequency <= 0) {
-                    throw new Error(`frequency must be > 0, got ${options.frequency}`);
-                }
-                this.frequency = options.frequency;
-            }
-            if (options.amplitude !== undefined) {
-                if (!Number.isFinite(options.amplitude)) {
-                    throw new Error(`amplitude must be finite, got ${options.amplitude}`);
-                }
-                this.amplitude = options.amplitude;
-            }
-            // octaves/persistence/lacunarity are intentionally ignored. They
-            // belong on the OctaveNoiseGenerator wrapper.
+            this.rebuildPermutation();
         }
         evaluate(point) {
-            if (point.dimension !== this.dimension) {
-                throw new Error(`SimplexNoise<${this.dimension}>: point has dimension ${point.dimension}`);
-            }
+            this.assertPoint(point);
             const D = this.dimension;
             // Step 1: scaled coordinates, then skew into simplex grid.
             let coordSum = 0;
@@ -19966,7 +20548,7 @@
                     let hashCoords = 0;
                     for (let k = 0; k < D; k++) {
                         this.cornerInt[k] = this.intCoords[k] + this.cornerStep[k];
-                        hashCoords = this.perm[(hashCoords + (this.cornerInt[k] & 0xff)) & 0xff];
+                        hashCoords = this.permutationStep(hashCoords, this.cornerInt[k]);
                     }
                     const g = this.gradients[hashCoords % this.gradients.length];
                     // gradient · offset
@@ -19981,18 +20563,14 @@
                     this.cornerStep[order[corner]] += 1;
                 }
             }
-            const raw = total * this.outputScale;
-            const result = this.amplitude * raw;
-            return result < -1 ? -1 : result > 1 ? 1 : result;
+            return clamp11(this.amplitude * (total * this.outputScale));
         }
         /**
          * Returns the gradient vector assigned to the integer lattice cell
          * containing `point`. Mainly for inspection.
          */
         getGradient(point) {
-            if (point.dimension !== this.dimension) {
-                throw new Error(`SimplexNoise<${this.dimension}>: point has dimension ${point.dimension}`);
-            }
+            this.assertPoint(point);
             const D = this.dimension;
             let coordSum = 0;
             for (let k = 0; k < D; k++)
@@ -20001,287 +20579,66 @@
             let h = 0;
             for (let k = 0; k < D; k++) {
                 const i = Math.floor(point.get(k) * this.frequency + skew);
-                h = this.perm[(h + (i & 0xff)) & 0xff];
+                h = this.permutationStep(h, i);
             }
             const g = this.gradients[h % this.gradients.length];
             return new this.VectorClass(g.slice());
         }
-        /**
-         * Build the classic 256-entry permutation, then duplicate to length
-         * 512. Driven by the injected RNG so the same seed gives the same
-         * permutation.
-         */
-        static buildPermutation(rng) {
-            const base = new Uint8Array(256);
-            for (let i = 0; i < 256; i++)
-                base[i] = i;
-            // Fisher–Yates
-            for (let i = 255; i > 0; i--) {
-                const j = Math.floor(rng.random() * (i + 1));
-                const tmp = base[i];
-                base[i] = base[j];
-                base[j] = tmp;
-            }
-            const doubled = new Uint8Array(512);
-            doubled.set(base, 0);
-            doubled.set(base, 256);
-            return doubled;
-        }
     }
 
+    /** Draws a 32-bit integer seed from `rng`. */
+    function drawSeed(rng) {
+        return Math.floor(rng.random() * 0x100000000) | 0;
+    }
     /**
-     * A cellular noise generator that implements Worley noise (also known as
-     * Voronoi noise) — **single octave only**.
+     * Worley (Voronoi / cellular) noise, single octave: `F2 − F1`, the gap
+     * between the distances to the second-nearest and nearest feature points,
+     * mapped to [-1, 1].
      *
-     * @description
-     * Worley noise was introduced by Steven Worley in 1996. It generates
-     * cellular-looking patterns by computing distances to randomly placed
-     * feature points: for each evaluation point, find the nearest feature
-     * points and combine their distances into a noise value. This produces
-     * organic patterns useful for stone, water, and cellular textures.
+     * Worley, S. "A cellular texture basis function", SIGGRAPH 1996.
      *
-     * @summary
-     * This implementation supports:
-     * - Multiple distance metrics (Euclidean, Manhattan, Chebyshev)
-     * - Multi-dimensional noise generation (2D, 3D)
-     * - Deterministic seeding for reproducible results
+     * Feature points, the 3^D neighbour search, the bounded cache and the
+     * distance metrics all come from {@link JitteredGridNoise}; this class only
+     * adds the `F2 − F1` output and seeds itself from an `IRandomCore`.
      *
-     * Multi-octave / fractal Brownian motion is intentionally NOT handled
-     * here. For fBm, wrap an instance in `OctaveNoiseGenerator<D>`, exactly
-     * as you would with `PerlinNoise<D>` or `SimplexNoise<D>`. This keeps
-     * `WorleyNoise` composable with `CompositeNoiseGenerator` without an
-     * octave loop running inside each composed layer.
+     * Because each cell's feature point is a hash of (seed, cell) rather than a
+     * draw from a stateful RNG, the value at a point depends only on the seed
+     * and the point, never on what was evaluated before. `frequency` scales the
+     * grid once, so `frequency = f` at `p` equals `frequency = 1` at `f·p`.
+     *
+     * For fractal output, wrap it in `OctaveNoiseGenerator`.
      *
      * @example
      * ```typescript
-     * // Single-octave Worley
      * const noise = new WorleyNoise(2, rng);
-     * noise.configure({ frequency: 1.0, amplitude: 1.0 });
+     * noise.configure({ frequency: 4 });
      * const value = noise.evaluate(new Vector2([0.5, 0.5]));
-     *
-     * // Fractal Worley via OctaveNoiseGenerator
-     * const fractal = new OctaveNoiseGenerator(2, noise, {
-     *   octaves: 4, persistence: 0.5, lacunarity: 2.0,
-     * });
      * ```
-     *
-     * @remark
-     * The implementation uses a grid-based approach to efficiently locate
-     * nearest feature points: each cell holds one feature point and only
-     * the cell containing the query plus its immediate neighbors are
-     * searched. This gives O(1) work per evaluation regardless of total
-     * space size.
      */
-    class WorleyNoise {
-        frequency = 1;
-        amplitude = 1;
-        distanceMetric;
-        VectorClass;
-        rng;
-        featurePoints;
+    class WorleyNoise extends JitteredGridNoise {
+        random;
         /**
-         * Creates a new Worley noise generator for the specified dimension.
-         *
-         * @param dimension - The number of dimensions for the noise (2 or 3)
-         * @param random - Random number generator implementation
-         * @throws {Error} If dimension is not 2 or 3
+         * @param dimension Dimensionality (1–8: the 3^D neighbour search is capped).
+         * @param random    Source of the seed. One value is drawn at construction
+         *                  and one on each `seed()` call.
          */
         constructor(dimension, random) {
-            this.VectorClass = Vector.forDimension(dimension);
-            this.rng = random;
-            this.featurePoints = new Map();
-            // Default to Euclidean distance
-            this.distanceMetric = this.euclideanDistance;
+            super(dimension, { seed: drawSeed(random) });
+            this.random = random;
         }
-        /**
-         * Sets the seed for the random number generator.
-         *
-         * @param seed - The seed value for the RNG
-         * @remarks
-         * Setting a seed ensures reproducible noise patterns. The same seed
-         * with the same parameters always generates the same pattern.
-         */
+        /** Re-seeds `random`, then derives a new feature-point seed from it. */
         seed(seed) {
-            this.rng.setSeed(seed);
-            this.featurePoints.clear();
+            this.random.setSeed(seed);
+            super.seed(drawSeed(this.random));
         }
         /**
-         * Calculates the Euclidean distance between two points.
-         *
-         * @param a - First point
-         * @param b - Second point
-         * @returns The Euclidean distance between points a and b
-         * @private
-         */
-        euclideanDistance(a, b) {
-            return a.subtract(b).length();
-        }
-        /**
-         * Sets the distance metric used for calculating distances between points.
-         *
-         * @param metric - Function that takes two Vector<D> parameters and returns their distance
-         * @example
-         * ```typescript
-         * // Use Manhattan distance instead of default Euclidean
-         * noise.setDistanceMetric(noise.manhattanDistance);
-         * ```
-         */
-        setDistanceMetric(metric) {
-            this.distanceMetric = metric;
-        }
-        /**
-         * Converts a point's coordinates to cell coordinates based on current frequency.
-         *
-         * @param point - The point to convert
-         * @returns Array of cell coordinates
-         * @private
-         */
-        getCellCoordinates(point) {
-            const coords = [];
-            for (let i = 0; i < point.dimension; i++) {
-                coords.push(Math.floor(point.get(i) * this.frequency));
-            }
-            return coords;
-        }
-        /**
-         * Generates a unique string key for cell coordinates.
-         *
-         * @param coords - Array of cell coordinates
-         * @returns String key representing the cell coordinates
-         * @private
-         */
-        getCellKey(coords) {
-            return coords.join(',');
-        }
-        /**
-         * Generates or retrieves feature points for a given cell.
-         *
-         * @param cellCoords - The cell coordinates
-         * @returns Array of feature points for the cell
-         * @private
-         * @remarks
-         * Feature points are cached in the featurePoints map for reuse.
-         */
-        generateFeaturePointsForCell(cellCoords) {
-            const key = this.getCellKey(cellCoords);
-            if (this.featurePoints.has(key)) {
-                return this.featurePoints.get(key);
-            }
-            const points = [];
-            const numPoints = 1; // Can be adjusted for different noise patterns
-            for (let i = 0; i < numPoints; i++) {
-                const coords = new Float64Array(cellCoords.length);
-                for (let j = 0; j < cellCoords.length; j++) {
-                    coords[j] = (cellCoords[j] + this.rng.random()) / this.frequency;
-                }
-                points.push(new this.VectorClass(coords));
-            }
-            this.featurePoints.set(key, points);
-            return points;
-        }
-        /**
-         * Gets the coordinates of all neighboring cells.
-         *
-         * @param cellCoords - The cell coordinates
-         * @returns Array of neighboring cell coordinates
-         * @private
-         * @remarks
-         * Includes all 8 neighbors for 2D or 26 neighbors for 3D, plus the cell itself.
-         */
-        getNeighborCells(cellCoords) {
-            const neighbors = [];
-            const dim = cellCoords.length;
-            // Generate all neighboring cell coordinates
-            for (let i = -1; i <= 1; i++) {
-                for (let j = -1; j <= 1; j++) {
-                    if (dim === 2) {
-                        neighbors.push([cellCoords[0] + i, cellCoords[1] + j]);
-                    }
-                    else if (dim === 3) {
-                        for (let k = -1; k <= 1; k++) {
-                            neighbors.push([
-                                cellCoords[0] + i,
-                                cellCoords[1] + j,
-                                cellCoords[2] + k,
-                            ]);
-                        }
-                    }
-                }
-            }
-            return neighbors;
-        }
-        /**
-         * Finds the distances to the nearest feature points.
-         *
-         * @param point - The point to find nearest feature points for
-         * @param count - Number of nearest feature points to find
-         * @returns Array of distances to the nearest feature points, sorted ascending
-         */
-        getNearestFeaturePoints(point, count) {
-            const cellCoords = this.getCellCoordinates(point);
-            const neighborCells = this.getNeighborCells(cellCoords);
-            const distances = [];
-            // Collect feature points from current and neighboring cells
-            for (const cell of neighborCells) {
-                const featurePoints = this.generateFeaturePointsForCell(cell);
-                for (const featurePoint of featurePoints) {
-                    const distance = this.distanceMetric(point, featurePoint);
-                    distances.push(distance);
-                }
-            }
-            // Sort distances and return the nearest 'count' points
-            return distances.sort((a, b) => a - b).slice(0, count);
-        }
-        /**
-         * Evaluates the noise value at the given point (single octave).
-         *
-         * @param point - The point to evaluate noise at
-         * @returns Noise value in the range [-1, 1]
-         * @example
-         * ```typescript
-         * const value = noise.evaluate(new Vector2([0.5, 0.5]));
-         * ```
-         * @remarks
-         * Uses the classic `F2 - F1` formulation (difference between the
-         * distances to the second-nearest and nearest feature points),
-         * mapped from approximately [0, 1] to [-1, 1]. For multi-octave
-         * fractal output, wrap this in `OctaveNoiseGenerator`.
+         * `F2 − F1` in cell space (raw range roughly [0, 1]), mapped to [-1, 1]
+         * and scaled by `amplitude`.
          */
         evaluate(point) {
-            const scaledPoint = point.scale(this.frequency);
-            const [f1, f2] = this.getNearestFeaturePoints(scaledPoint, 2);
-            // F2 - F1 gives more interesting patterns than just F1.
-            // Raw range is roughly [0, 1]; map to [-1, 1] and scale by amplitude.
-            const raw = (f2 - f1) * 2 - 1;
-            const result = this.amplitude * raw;
-            return result < -1 ? -1 : result > 1 ? 1 : result;
-        }
-        /**
-         * Configures the noise generator parameters.
-         *
-         * @param options - Configuration options
-         * @param options.frequency - Base frequency of the noise (must be > 0)
-         * @param options.amplitude - Base amplitude of the noise (must be finite)
-         * @remarks
-         * `octaves`, `persistence`, and `lacunarity` are intentionally
-         * ignored. They belong on `OctaveNoiseGenerator`, which can wrap
-         * this generator for fractal output.
-         */
-        configure(options) {
-            if (options.frequency !== undefined) {
-                if (!Number.isFinite(options.frequency) || options.frequency <= 0) {
-                    throw new Error(`frequency must be > 0, got ${options.frequency}`);
-                }
-                this.frequency = options.frequency;
-            }
-            if (options.amplitude !== undefined) {
-                if (!Number.isFinite(options.amplitude)) {
-                    throw new Error(`amplitude must be finite, got ${options.amplitude}`);
-                }
-                this.amplitude = options.amplitude;
-            }
-            // octaves/persistence/lacunarity are intentionally ignored. They
-            // belong on the OctaveNoiseGenerator wrapper.
+            this.assertSameDimension(point);
+            const [f1, f2] = this.nearestDistanceCellSpace(point, 2);
+            return clamp11(this.amplitude * ((f2 - f1) * 2 - 1));
         }
     }
 
@@ -24512,6 +24869,629 @@
         return Math.sqrt(tiles.reduce((s, t) => s + t.area(), 0) / tiles.length);
     }
 
+    function vec2$6(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    /** Maps -0 to 0 so elements and results compare cleanly. */
+    const clean$1 = (n) => (n === 0 ? 0 : n);
+    /** [cos, sin] for 0, 1, 2, 3 quarter turns. Exact, unlike Math.cos(k * PI / 2). */
+    const QUARTER_TURN$1 = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+    ];
+    /**
+     * 2D affine transform implementing the `TransformMatrix` interface.
+     *
+     * Element layout is the SVG one, `[a, b, c, d, e, f]`, representing
+     *
+     *     | a  c  e |
+     *     | b  d  f |
+     *     | 0  0  1 |
+     *
+     * so a point maps as `x' = a*x + c*y + e`, `y' = b*x + d*y + f`, and
+     * `toSvg()` can be dropped straight into a `transform` attribute.
+     *
+     * Conventions:
+     * - Coordinates are y-down (screen/SVG). A positive rotation angle therefore
+     *   appears clockwise on screen.
+     * - `a.compose(b)` is the matrix product `a · b`: **`b` is applied first**,
+     *   then `a`. `a.then(b)` reads left to right: `a` first, then `b`.
+     * - Instances are immutable.
+     */
+    let Affine2D$1 = class Affine2D {
+        elements;
+        constructor(a, b, c, d, e, f) {
+            if (![a, b, c, d, e, f].every((n) => Number.isFinite(n))) {
+                throw new Error('Affine2D elements must be finite numbers');
+            }
+            this.elements = new Float64Array([clean$1(a), clean$1(b), clean$1(c), clean$1(d), clean$1(e), clean$1(f)]);
+        }
+        // ---- factories --------------------------------------------------------
+        static identity() {
+            return new Affine2D(1, 0, 0, 1, 0, 0);
+        }
+        static fromElements(a, b, c, d, e, f) {
+            return new Affine2D(a, b, c, d, e, f);
+        }
+        /** Adopts any `TransformMatrix` that uses the 6-element SVG layout. */
+        static from(m) {
+            if (m instanceof Affine2D)
+                return m;
+            // `TransformMatrix.elements` has no agreed layout (6 numbers [a b c d e f], or a 3x3 of 9), so
+            // do not read it. An affine map is fixed by where it sends the origin and the two unit vectors.
+            const o = m.transform(vec2$6(0, 0));
+            const x = m.transform(vec2$6(1, 0));
+            const y = m.transform(vec2$6(0, 1));
+            const e = o.get(0), f = o.get(1);
+            return new Affine2D(x.get(0) - e, x.get(1) - f, y.get(0) - e, y.get(1) - f, e, f);
+        }
+        static translation(tx, ty) {
+            return new Affine2D(1, 0, 0, 1, tx, ty);
+        }
+        /** Rotation by `angle` radians (clockwise on screen), about `center` or the origin. */
+        static rotation(angle, center) {
+            const cos = Math.cos(angle);
+            const sin = Math.sin(angle);
+            return Affine2D.linearAbout(cos, sin, -sin, cos, center);
+        }
+        /**
+         * Exact rotation by a whole number of quarter turns (clockwise on screen).
+         * Negative values turn the other way. Entries are exactly 0 or ±1, so
+         * repeated tile rotations never accumulate floating-point error.
+         */
+        static quarterTurns(turns, center) {
+            if (!Number.isInteger(turns)) {
+                throw new Error(`quarterTurns expects an integer, got ${turns}`);
+            }
+            const k = ((turns % 4) + 4) % 4;
+            const [cos, sin] = QUARTER_TURN$1[k];
+            return Affine2D.linearAbout(cos, sin, -sin, cos, center);
+        }
+        static scaling(sx, sy = sx, center) {
+            return Affine2D.linearAbout(sx, 0, 0, sy, center);
+        }
+        /** Mirror across the vertical line `x = cx`. */
+        static flipHorizontal(cx = 0) {
+            return new Affine2D(-1, 0, 0, 1, 2 * cx, 0);
+        }
+        /** Mirror across the horizontal line `y = cy`. */
+        static flipVertical(cy = 0) {
+            return new Affine2D(1, 0, 0, -1, 0, 2 * cy);
+        }
+        /** Linear part `[[a, c], [b, d]]` applied about `center` (or the origin). */
+        static linearAbout(a, b, c, d, center) {
+            if (!center)
+                return new Affine2D(a, b, c, d, 0, 0);
+            const cx = center.get(0);
+            const cy = center.get(1);
+            return new Affine2D(a, b, c, d, cx - (a * cx + c * cy), cy - (b * cx + d * cy));
+        }
+        // ---- element accessors -----------------------------------------------
+        get a() { return this.elements[0]; }
+        get b() { return this.elements[1]; }
+        get c() { return this.elements[2]; }
+        get d() { return this.elements[3]; }
+        get e() { return this.elements[4]; }
+        get f() { return this.elements[5]; }
+        // ---- TransformMatrix --------------------------------------------------
+        transform(vector) {
+            const x = vector.get(0);
+            const y = vector.get(1);
+            return vec2$6(this.a * x + this.c * y + this.e, this.b * x + this.d * y + this.f);
+        }
+        /** Matrix product `this · other`: `other` is applied first, then `this`. */
+        compose(other) {
+            const o = Affine2D.from(other);
+            return new Affine2D(this.a * o.a + this.c * o.b, this.b * o.a + this.d * o.b, this.a * o.c + this.c * o.d, this.b * o.c + this.d * o.d, this.a * o.e + this.c * o.f + this.e, this.b * o.e + this.d * o.f + this.f);
+        }
+        /** Left-to-right chaining: apply `this` first, then `next`. */
+        then(next) {
+            return Affine2D.from(next).compose(this);
+        }
+        /** @throws if the matrix is singular. */
+        inverse() {
+            const det = this.determinant;
+            if (Math.abs(det) < 1e-12) {
+                throw new Error('Cannot invert a singular transform');
+            }
+            const { a, b, c, d, e, f } = this;
+            return new Affine2D(d / det, -b / det, -c / det, a / det, (c * f - d * e) / det, (b * e - a * f) / det);
+        }
+        // ---- inspection -------------------------------------------------------
+        get determinant() {
+            return this.a * this.d - this.b * this.c;
+        }
+        /** True for rotations/translations/scalings; false once a mirror is involved. */
+        get isOrientationPreserving() {
+            return this.determinant > 0;
+        }
+        /**
+         * If this transform is a similarity (rotation, uniform scale, translation,
+         * optionally with one mirror), returns its decomposition. Otherwise `undefined`.
+         *
+         * For a mirrored similarity the linear part is `scale · R(angle) · diag(1, -1)`.
+         */
+        similarity(epsilon = 1e-9) {
+            const { a, b, c, d } = this;
+            const scale = Math.hypot(a, b);
+            if (scale <= epsilon)
+                return undefined;
+            const rotation = Math.abs(a - d) <= epsilon && Math.abs(b + c) <= epsilon;
+            const mirror = Math.abs(a + d) <= epsilon && Math.abs(b - c) <= epsilon;
+            if (!rotation && !mirror)
+                return undefined;
+            return { scale, angle: Math.atan2(b, a), mirrored: mirror && !rotation };
+        }
+        isSimilarity(epsilon = 1e-9) {
+            return this.similarity(epsilon) !== undefined;
+        }
+        isIdentity(epsilon = 1e-12) {
+            return this.equals(Affine2D.identity(), epsilon);
+        }
+        equals(other, epsilon = 1e-12) {
+            const o = other.elements;
+            if (o.length !== 6)
+                return false;
+            for (let i = 0; i < 6; i++) {
+                if (Math.abs(this.elements[i] - o[i]) > epsilon)
+                    return false;
+            }
+            return true;
+        }
+        /** SVG `transform` attribute value, e.g. `matrix(0 1 -1 0 10 0)`. */
+        toSvg(precision = 6) {
+            const parts = Array.from(this.elements, (n) => {
+                const r = Number(n.toFixed(precision));
+                return String(r === 0 ? 0 : r);
+            });
+            return `matrix(${parts.join(' ')})`;
+        }
+        toString() {
+            return `Affine2D${this.toSvg()}`;
+        }
+    };
+
+    function vec2$5(x, y) {
+        return new (Vector.forDimension(2))([x, y]);
+    }
+    // ---------------------------------------------------------------------------
+    // Builders
+    // ---------------------------------------------------------------------------
+    const moveTo$1 = (to) => ({ kind: 'M', to });
+    const lineTo$1 = (to) => ({ kind: 'L', to });
+    const cubicTo$1 = (c1, c2, to) => ({ kind: 'C', c1, c2, to });
+    const closePath$1 = () => ({ kind: 'Z' });
+    /** `M p0 L p1 L p2 ...` (plus `Z` if `closed`). Empty input gives an empty path. */
+    function segmentsFromPoints$1(points, closed = false) {
+        if (points.length === 0)
+            return [];
+        const out = [moveTo$1(points[0])];
+        for (let i = 1; i < points.length; i++)
+            out.push(lineTo$1(points[i]));
+        if (closed)
+            out.push(closePath$1());
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Arc -> cubic Béziers
+    // ---------------------------------------------------------------------------
+    function lineAsCubic$1(from, to) {
+        const x0 = from.get(0), y0 = from.get(1);
+        const x1 = to.get(0), y1 = to.get(1);
+        return cubicTo$1(vec2$5(x0 + (x1 - x0) / 3, y0 + (y1 - y0) / 3), vec2$5(x0 + (2 * (x1 - x0)) / 3, y0 + (2 * (y1 - y0)) / 3), to);
+    }
+    /**
+     * Converts an arc to cubic Béziers (at most 90° each), following the SVG
+     * implementation notes (F.6.5/F.6.6). Maximum radial error is about 0.03% of
+     * the radius.
+     *
+     * Degenerate cases follow SVG: identical endpoints give no segments, a zero
+     * radius gives a straight line.
+     *
+     * @param from - The current point the arc starts from.
+     */
+    function arcToCubics$1(from, arc) {
+        const x1 = from.get(0), y1 = from.get(1);
+        const x2 = arc.to.get(0), y2 = arc.to.get(1);
+        if (x1 === x2 && y1 === y2)
+            return [];
+        let rx = Math.abs(arc.rx);
+        let ry = Math.abs(arc.ry);
+        if (rx === 0 || ry === 0)
+            return [lineAsCubic$1(from, arc.to)];
+        const cosPhi = Math.cos(arc.xAxisRotation);
+        const sinPhi = Math.sin(arc.xAxisRotation);
+        // Step 1: midpoint in the ellipse's rotated frame.
+        const dx2 = (x1 - x2) / 2;
+        const dy2 = (y1 - y2) / 2;
+        const x1p = cosPhi * dx2 + sinPhi * dy2;
+        const y1p = -sinPhi * dx2 + cosPhi * dy2;
+        // Scale radii up if they cannot span the endpoints.
+        const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry);
+        if (lambda > 1) {
+            const s = Math.sqrt(lambda);
+            rx *= s;
+            ry *= s;
+        }
+        // Step 2: center in the rotated frame.
+        const rx2 = rx * rx;
+        const ry2 = ry * ry;
+        const num = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p;
+        const den = rx2 * y1p * y1p + ry2 * x1p * x1p;
+        const sign = arc.largeArc === arc.sweep ? -1 : 1;
+        const coef = den === 0 ? 0 : sign * Math.sqrt(Math.max(0, num / den));
+        const cxp = (coef * rx * y1p) / ry;
+        const cyp = (-coef * ry * x1p) / rx;
+        // Step 3: center in user space.
+        const cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+        const cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+        // Step 4: start angle and sweep angle.
+        const ux = (x1p - cxp) / rx;
+        const uy = (y1p - cyp) / ry;
+        const vx = (-x1p - cxp) / rx;
+        const vy = (-y1p - cyp) / ry;
+        const theta1 = Math.atan2(uy, ux);
+        let dTheta = Math.atan2(ux * vy - uy * vx, ux * vx + uy * vy);
+        if (!arc.sweep && dTheta > 0)
+            dTheta -= 2 * Math.PI;
+        else if (arc.sweep && dTheta < 0)
+            dTheta += 2 * Math.PI;
+        // Split into pieces of at most 90 degrees.
+        const n = Math.max(1, Math.ceil(Math.abs(dTheta) / (Math.PI / 2) - 1e-9));
+        const delta = dTheta / n;
+        const k = (4 / 3) * Math.tan(delta / 4);
+        const toUser = (px, py) => vec2$5(cx + cosPhi * rx * px - sinPhi * ry * py, cy + sinPhi * rx * px + cosPhi * ry * py);
+        const out = [];
+        for (let i = 0; i < n; i++) {
+            const a0 = theta1 + i * delta;
+            const a1 = theta1 + (i + 1) * delta;
+            const cos0 = Math.cos(a0), sin0 = Math.sin(a0);
+            const cos1 = Math.cos(a1), sin1 = Math.sin(a1);
+            out.push(cubicTo$1(toUser(cos0 - k * sin0, sin0 + k * cos0), toUser(cos1 + k * sin1, sin1 - k * cos1), i === n - 1 ? arc.to : toUser(cos1, sin1)));
+        }
+        return out;
+    }
+    // ---------------------------------------------------------------------------
+    // Transform
+    // ---------------------------------------------------------------------------
+    /**
+     * Applies an affine transform to a path. Accepts any `TransformMatrix`; a non-`Affine2D` one
+     * is converted via `Affine2D.from`.
+     *
+     * Arcs stay arcs under similarities (rotation, uniform scale, translation,
+     * mirroring), which covers tile placement. A mirror flips the sweep direction.
+     * Under a general affine map (e.g. non-uniform scale) a circle becomes a
+     * rotated ellipse, so arcs are converted to cubic Béziers first.
+     */
+    function transformSegments$1(segments, matrix) {
+        const m = Affine2D$1.from(matrix); // no-op for an Affine2D; adopts any other TransformMatrix
+        const sim = m.similarity();
+        const out = [];
+        let current;
+        let start;
+        for (const seg of segments) {
+            switch (seg.kind) {
+                case 'M':
+                    current = start = seg.to;
+                    out.push(moveTo$1(m.transform(seg.to)));
+                    break;
+                case 'L':
+                    current = seg.to;
+                    out.push(lineTo$1(m.transform(seg.to)));
+                    break;
+                case 'C':
+                    current = seg.to;
+                    out.push(cubicTo$1(m.transform(seg.c1), m.transform(seg.c2), m.transform(seg.to)));
+                    break;
+                case 'A':
+                    if (sim) {
+                        // Linear part = scale * R(angle) [* diag(1,-1) if mirrored].
+                        out.push({
+                            kind: 'A',
+                            rx: seg.rx * sim.scale,
+                            ry: seg.ry * sim.scale,
+                            xAxisRotation: sim.mirrored ? sim.angle - seg.xAxisRotation : sim.angle + seg.xAxisRotation,
+                            largeArc: seg.largeArc,
+                            sweep: sim.mirrored ? !seg.sweep : seg.sweep,
+                            to: m.transform(seg.to),
+                        });
+                    }
+                    else {
+                        if (!current)
+                            throw new Error('Path must start with a moveTo (M) segment');
+                        for (const c of arcToCubics$1(current, seg)) {
+                            out.push(cubicTo$1(m.transform(c.c1), m.transform(c.c2), m.transform(c.to)));
+                        }
+                    }
+                    current = seg.to;
+                    break;
+                case 'Z':
+                    current = start;
+                    out.push(seg);
+                    break;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Fixed window mapping: sends `viewport.bounds` onto `[0, width] x [0, height]`.
+     * With `flipY`, world y-up becomes output y-down (bounds.max.y lands on 0).
+     * Unlike a data-fit normalizer, the result does not depend on the points drawn.
+     */
+    function viewportTransform(viewport, flipY = false) {
+        const { min, max } = viewport.bounds;
+        const spanX = max.get(0) - min.get(0);
+        const spanY = max.get(1) - min.get(1);
+        if (!(spanX > 0) || !(spanY > 0) || !(viewport.width > 0) || !(viewport.height > 0)) {
+            throw new RangeError('Viewport bounds and size must be positive');
+        }
+        const sx = viewport.width / spanX;
+        const sy = viewport.height / spanY;
+        return flipY
+            ? Affine2D$1.fromElements(sx, 0, 0, -sy, -sx * min.get(0), sy * max.get(1))
+            : Affine2D$1.fromElements(sx, 0, 0, sy, -sx * min.get(0), -sy * min.get(1));
+    }
+
+    // Import Vector class from the provided module
+    const Vector2D = Vector.forDimension(2);
+    const getX = (p) => p.get(0);
+    const getY = (p) => p.get(1);
+    // Error types
+    class PathGenerationError extends Error {
+        component;
+        data;
+        constructor(message, component, data) {
+            super(`[${component}] ${message}`);
+            this.component = component;
+            this.data = data;
+            this.name = 'PathGenerationError';
+        }
+    }
+    // Implementation class. Format-agnostic: the output syntax comes from `config.commandGenerator`.
+    class PathGenerator {
+        config;
+        constructor(config) {
+            this.validateConfig(config);
+            this.config = config;
+        }
+        validateConfig(config) {
+            if (!config.commandGenerator) {
+                throw new PathGenerationError('Command generator is required', 'Configuration');
+            }
+            if (!config.viewport) {
+                throw new PathGenerationError('Viewport configuration is required', 'Configuration');
+            }
+            if (config.viewTransform && config.normalizer) {
+                throw new PathGenerationError('viewTransform and normalizer are mutually exclusive', 'Configuration');
+            }
+        }
+        generate(points) {
+            try {
+                if (!this.validatePoints(points)) {
+                    throw new PathGenerationError('Invalid points data', 'Validation', points);
+                }
+                let processedPoints = points;
+                // Apply normalizer if present
+                if (this.config.normalizer) {
+                    processedPoints = this.config.normalizer.normalize(processedPoints, this.config.viewport);
+                }
+                else if (this.config.viewTransform) {
+                    const t = this.config.viewTransform;
+                    processedPoints = processedPoints.map(point => t.transform(point));
+                }
+                // Apply point reducer if present
+                if (this.config.pointReducer) {
+                    processedPoints = this.config.pointReducer.reduce(processedPoints, this.config.pointReducer.getToleranceThreshold());
+                }
+                // Apply curve fitting if present
+                if (this.config.curveFitter) {
+                    processedPoints = this.config.curveFitter.fitCurve(processedPoints);
+                }
+                // Generate path commands
+                let pathString = this.config.commandGenerator.generateCommands(processedPoints);
+                // Optimize if optimizer is present
+                if (this.config.optimizer) {
+                    pathString = this.config.optimizer.optimize(pathString);
+                }
+                return pathString;
+            }
+            catch (error) {
+                throw error instanceof PathGenerationError
+                    ? error
+                    : new PathGenerationError(error instanceof Error ? error.message : 'Unknown error', 'PathGenerator');
+            }
+        }
+        /**
+         * Renders explicit segments (lines, cubics, arcs, closed subpaths) exactly.
+         * Applies `viewTransform` if configured, then the command generator and optimizer.
+         * The point reducer and curve fitter are not applied: the geometry is already explicit.
+         */
+        generateFromSegments(segments) {
+            try {
+                if (!this.validatePoints(controlPoints(segments))) {
+                    throw new PathGenerationError('Invalid segment data', 'Validation', segments);
+                }
+                const t = this.config.viewTransform;
+                let pathString = this.config.commandGenerator.generateFromSegments(t ? transformSegments$1(segments, Affine2D$1.from(t)) : segments);
+                if (this.config.optimizer) {
+                    pathString = this.config.optimizer.optimize(pathString);
+                }
+                return pathString;
+            }
+            catch (error) {
+                throw error instanceof PathGenerationError
+                    ? error
+                    : new PathGenerationError(error instanceof Error ? error.message : 'Unknown error', 'PathGenerator');
+            }
+        }
+        validatePoints(points) {
+            if (!Array.isArray(points) || points.length === 0) {
+                return false;
+            }
+            // Apply all validation rules if present
+            if (this.config.validationRules) {
+                return this.config.validationRules.every(rule => rule.validate(points));
+            }
+            // Default validation - check if points are valid Vector2D instances
+            return points.every(point => point instanceof Vector2D &&
+                !isNaN(getX(point)) &&
+                !isNaN(getY(point)) &&
+                isFinite(getX(point)) &&
+                isFinite(getY(point)));
+        }
+        setConfig(config) {
+            this.config = { ...this.config, ...config };
+            this.validateConfig(this.config);
+        }
+    }
+    /** Every point a segment list mentions: endpoints and Bezier control points. */
+    function controlPoints(segments) {
+        const out = [];
+        for (const s of segments) {
+            if (s.kind === 'C')
+                out.push(s.c1, s.c2, s.to);
+            else if (s.kind !== 'Z')
+                out.push(s.to);
+        }
+        return out;
+    }
+
+    /**
+     * Writes `PathSegment`s as an SVG path `d` string.
+     *
+     * - Supports M, L, C, A and Z. (H, V, S, Q and T are never emitted, so
+     *   `supportsCommand` reports false for them.)
+     * - Relative mode keeps the first `M` absolute, as SVG treats it that way
+     *   anyway. Deltas are computed from the already-rounded absolute positions,
+     *   so rounding error does not accumulate along a long path.
+     * - Arc `xAxisRotation` is converted from radians to the degrees SVG expects.
+     */
+    let SvgSegmentCommandGenerator$1 = class SvgSegmentCommandGenerator {
+        relative;
+        precision;
+        constructor(options = {}) {
+            const precision = options.precision ?? 3;
+            if (!Number.isInteger(precision) || precision < 0 || precision > 12) {
+                throw new RangeError('precision must be an integer between 0 and 12');
+            }
+            this.precision = precision;
+            this.relative = options.relative ?? false;
+        }
+        setRelativeCommands(useRelative) {
+            this.relative = useRelative;
+        }
+        supportsCommand(command) {
+            return command === 'M' || command === 'L' || command === 'C' || command === 'A';
+        }
+        /** Points-only entry point required by `IPathCommandGenerator`: emits `M p0 L p1 L p2 ...`. */
+        generateCommands(points) {
+            return this.generateFromSegments(segmentsFromPoints$1(points));
+        }
+        generateFromSegments(segments) {
+            const rel = this.relative;
+            const q = (n) => {
+                const r = Number(n.toFixed(this.precision));
+                return r === 0 ? 0 : r; // no "-0"
+            };
+            const num = (n) => String(q(n));
+            let first = true;
+            let cx = 0, cy = 0; // current point, quantized
+            let sx = 0, sy = 0; // subpath start, quantized
+            const parts = [];
+            for (const seg of segments) {
+                if (first && seg.kind !== 'M') {
+                    throw new Error('Path must start with a moveTo (M) segment');
+                }
+                switch (seg.kind) {
+                    case 'M': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel && !first ? `m${num(x - cx)} ${num(y - cy)}` : `M${num(x)} ${num(y)}`);
+                        cx = sx = x;
+                        cy = sy = y;
+                        break;
+                    }
+                    case 'L': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel ? `l${num(x - cx)} ${num(y - cy)}` : `L${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'C': {
+                        const x1 = q(seg.c1.get(0)), y1 = q(seg.c1.get(1));
+                        const x2 = q(seg.c2.get(0)), y2 = q(seg.c2.get(1));
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        parts.push(rel
+                            ? `c${num(x1 - cx)} ${num(y1 - cy)} ${num(x2 - cx)} ${num(y2 - cy)} ${num(x - cx)} ${num(y - cy)}`
+                            : `C${num(x1)} ${num(y1)} ${num(x2)} ${num(y2)} ${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'A': {
+                        const x = q(seg.to.get(0)), y = q(seg.to.get(1));
+                        const head = `${num(seg.rx)} ${num(seg.ry)} ${num((seg.xAxisRotation * 180) / Math.PI)} ${seg.largeArc ? 1 : 0} ${seg.sweep ? 1 : 0}`;
+                        parts.push(rel ? `a${head} ${num(x - cx)} ${num(y - cy)}` : `A${head} ${num(x)} ${num(y)}`);
+                        cx = x;
+                        cy = y;
+                        break;
+                    }
+                    case 'Z':
+                        parts.push(rel ? 'z' : 'Z');
+                        cx = sx;
+                        cy = sy;
+                        break;
+                }
+                first = false;
+            }
+            return parts.join('');
+        }
+    };
+
+    /** A closed polygon shape. */
+    function polygonShape(points, style = {}) {
+        return { segments: segmentsFromPoints$1(points, true), ...style };
+    }
+    const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    /**
+     * Renders shapes into a standalone <svg> document. All geometry goes through
+     * `PathGenerator`, so view mapping, number formatting and command syntax live in one place.
+     * Knows nothing about what the shapes represent.
+     */
+    function renderSvg(shapes, options) {
+        const Vec2 = Vector.forDimension(2);
+        const bounds = options.view ?? { min: new Vec2([0, 0]), max: new Vec2([options.width, options.height]) };
+        const viewport = { width: options.width, height: options.height, bounds };
+        const renderer = new PathGenerator({
+            viewport,
+            viewTransform: viewportTransform(viewport, options.flipY ?? false),
+            commandGenerator: options.commandGenerator ?? new SvgSegmentCommandGenerator$1({ precision: options.precision ?? 2 }),
+        });
+        const stroke = options.stroke ?? '#1d1d1d';
+        const strokeWidth = options.strokeWidth ?? 0.6;
+        const parts = [
+            `<svg xmlns="http://www.w3.org/2000/svg" width="${options.width}" height="${options.height}" viewBox="0 0 ${options.width} ${options.height}">`,
+        ];
+        if (options.background)
+            parts.push(`<rect width="100%" height="100%" fill="${esc(options.background)}"/>`);
+        parts.push(`<g stroke="${esc(stroke)}" stroke-width="${strokeWidth}" stroke-linejoin="round">`);
+        for (const s of shapes) {
+            const own = (s.stroke !== undefined ? ` stroke="${esc(s.stroke)}"` : '') +
+                (s.strokeWidth !== undefined ? ` stroke-width="${s.strokeWidth}"` : '');
+            parts.push(`<path d="${renderer.generateFromSegments(s.segments)}" fill="${esc(s.fill ?? 'none')}"${own}/>`);
+        }
+        parts.push('</g></svg>');
+        return parts.join('\n');
+    }
+
+    /**
+     * Tiling adapter for the generic SVG renderer (`rendering/svg/document.ts`): maps tiles to
+     * shapes and supplies tile-aware colouring. Geometry, view mapping and number formatting
+     * are not done here.
+     */
     const DEFAULT_PALETTE = ['#e9c46a', '#2a9d8f', '#e76f51', '#264653', '#f4a261', '#8ab17d', '#b56576'];
     /** A fill function that colours by tile type, then shades mirrored tiles slightly. */
     function colorByType(types, palette = DEFAULT_PALETTE) {
@@ -24526,29 +25506,24 @@
         return (tile) => palette[hash(tile.ancestorId(levelsUp)) % palette.length];
     }
     function toSVG(tiles, options) {
+        const Vec2 = Vector.forDimension(2);
         const view = options.view ?? { minX: 0, minY: 0, maxX: options.width, maxY: options.height };
-        const sx = options.width / (view.maxX - view.minX);
-        const sy = options.height / (view.maxY - view.minY);
-        const map = ([x, y]) => {
-            const px = (x - view.minX) * sx;
-            const py = options.flipY ? (view.maxY - y) * sy : (y - view.minY) * sy;
-            return `${px.toFixed(2)},${py.toFixed(2)}`;
-        };
         const fill = options.fill ?? colorByType([...new Set(tiles.map((t) => t.tileType))]);
-        const stroke = options.stroke ?? '#1d1d1d';
-        const sw = options.strokeWidth ?? 0.6;
-        const parts = [
-            `<svg xmlns="http://www.w3.org/2000/svg" width="${options.width}" height="${options.height}" viewBox="0 0 ${options.width} ${options.height}">`,
+        const pts = (ps) => ps.map(([x, y]) => new Vec2([x, y]));
+        const shapes = [
+            ...tiles.map((t, i) => polygonShape(pts(t.points()), { fill: fill(t, i) })),
+            ...(options.overlays ?? []).map((o) => polygonShape(pts(o.points), { fill: o.fill, stroke: o.stroke })),
         ];
-        if (options.background)
-            parts.push(`<rect width="100%" height="100%" fill="${options.background}"/>`);
-        parts.push(`<g stroke="${stroke}" stroke-width="${sw}" stroke-linejoin="round">`);
-        tiles.forEach((t, i) => parts.push(`<polygon points="${t.points().map(map).join(' ')}" fill="${fill(t, i)}"/>`));
-        for (const o of options.overlays ?? []) {
-            parts.push(`<polygon points="${o.points.map(map).join(' ')}" fill="${o.fill ?? 'none'}" stroke="${o.stroke ?? stroke}"/>`);
-        }
-        parts.push('</g></svg>');
-        return parts.join('\n');
+        return renderSvg(shapes, {
+            width: options.width,
+            height: options.height,
+            view: { min: new Vec2([view.minX, view.minY]), max: new Vec2([view.maxX, view.maxY]) },
+            flipY: options.flipY,
+            precision: options.precision,
+            background: options.background,
+            stroke: options.stroke,
+            strokeWidth: options.strokeWidth,
+        });
     }
     function shade(hex, amount) {
         const n = parseInt(hex.slice(1), 16);
@@ -25414,95 +26389,6 @@
                 Math.floor((point.get(0) - this.origin.get(0)) / s),
                 Math.floor((point.get(1) - this.origin.get(1)) / s),
             ];
-        }
-    }
-
-    /**
-     * Immutable finite distribution with explicit weights; a plain implementation
-     * of `ICategoricalDistribution`. `TruchetTiling` only depends on the
-     * interface, so any other implementation can be used in its place.
-     *
-     * States are compared by identity (`Map` semantics), so pass the same object
-     * references you put in `support`. States with zero weight are dropped, in
-     * keeping with "all states with nonzero probability".
-     */
-    class WeightedCategorical {
-        support;
-        probabilities;
-        indexOf;
-        /**
-         * @param entries - `[state, weight]` pairs. Weights need not sum to 1.
-         *   Repeated states have their weights added.
-         * @throws RangeError for a negative or non-finite weight, or if nothing has positive weight.
-         */
-        constructor(entries) {
-            const merged = new Map();
-            for (const [state, weight] of entries) {
-                if (!Number.isFinite(weight) || weight < 0) {
-                    throw new RangeError(`Weights must be finite and non-negative, got ${weight}`);
-                }
-                if (weight > 0)
-                    merged.set(state, (merged.get(state) ?? 0) + weight);
-            }
-            let total = 0;
-            for (const w of merged.values())
-                total += w;
-            if (merged.size === 0 || !Number.isFinite(total) || total <= 0) {
-                throw new RangeError('A distribution needs at least one state with positive weight');
-            }
-            const support = [];
-            const probabilities = [];
-            for (const [state, weight] of merged) {
-                support.push(state);
-                probabilities.push(weight / total);
-            }
-            this.support = support;
-            this.probabilities = probabilities;
-            this.indexOf = new Map(support.map((s, i) => [s, i]));
-        }
-        static uniform(states) {
-            return new WeightedCategorical(Array.from(states, (s) => [s, 1]));
-        }
-        /** A distribution that always yields `state`. */
-        static pointMass(state) {
-            return new WeightedCategorical([[state, 1]]);
-        }
-        sample(rng) {
-            return rng.choice(this.support, this.probabilities);
-        }
-        pmf(state) {
-            const i = this.indexOf.get(state);
-            return i === undefined ? 0 : this.probabilities[i];
-        }
-        /**
-         * `p'(s) ∝ p(s)^(1/T)`. `T = 1` returns this distribution, `T = 0` keeps only
-         * the most likely states (ties stay equally likely), `T = Infinity` is uniform.
-         */
-        withTemperature(temperature) {
-            if (Number.isNaN(temperature) || temperature < 0) {
-                throw new RangeError(`temperature must be >= 0, got ${temperature}`);
-            }
-            if (temperature === 1)
-                return this;
-            if (temperature === Infinity)
-                return WeightedCategorical.uniform(this.support);
-            let maxP = 0;
-            for (const p of this.probabilities)
-                if (p > maxP)
-                    maxP = p;
-            if (temperature === 0) {
-                return new WeightedCategorical(this.support.map((s, i) => [s, this.probabilities[i] === maxP ? 1 : 0]));
-            }
-            // Work in log space relative to the maximum so tiny temperatures do not overflow.
-            const logMax = Math.log(maxP);
-            return new WeightedCategorical(this.support.map((s, i) => [s, Math.exp((Math.log(this.probabilities[i]) - logMax) / temperature)]));
-        }
-        /** Shannon entropy in bits. */
-        entropy() {
-            let h = 0;
-            for (const p of this.probabilities)
-                h -= p * Math.log2(p);
-            return h;
         }
     }
 
@@ -26622,7 +27508,6 @@
         TruchetTile: TruchetTile,
         TruchetTileSet: TruchetTileSet,
         TruchetTiling: TruchetTiling,
-        WeightedCategorical: WeightedCategorical,
         alternateVertexArcsTile: alternateVertexArcsTile,
         arcTo: arcTo,
         arcToCubics: arcToCubics,
@@ -27673,9 +28558,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         core: index$1
     });
 
-    exports.algorithms = index$s;
+    exports.algorithms = index$t;
+    exports.color = index$s;
     exports.composition = index$q;
-    exports.core = index$t;
+    exports.core = index$u;
     exports.distribution = index$8;
     exports.gpu = index;
     exports.layout = index$o;
