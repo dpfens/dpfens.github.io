@@ -35,14 +35,12 @@ In this post I will cover the following measures:
 
 The first measure of node strength was the [Hirsch Index](https://en.wikipedia.org/wiki/H-index) for measuring the output of an academic scholar in terms of publications and citations.  This metric inspires all of the metrics that are in this post and their calculations are based on those of the Hirsch Index.
 
-<blockquote cite="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1283832/">
+<blockquote markdown="1" cite="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1283832/">
 
-A scientist has index \( h \) if \( h \) of his or her  \( N \) papers have at least \( h \) citations each and the other \( N - h \) papers have \( h \) or fewer citations each
+A scientist has index $$ h $$ if $$ h $$ of his or her  $$ N $$ papers have at least $$ h $$ citations each and the other $$ N - h $$ papers have $$ h $$ or fewer citations each
 
 <footer>
-    <cite>
-[An index to quantify an individual's scientific research output](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1283832/)
-</cite>
+<cite><a href="https://www.ncbi.nlm.nih.gov/pmc/articles/PMC1283832/">An index to quantify an individual's scientific research output</a></cite>
 </footer>
 </blockquote>
 
@@ -85,56 +83,56 @@ Here is an implementation of the H-index:
 
 This measure was later the inspiration for the [lobby index](https://arxiv.org/abs/0809.0514), which is a generalization of the Hirsch index to be applied to any weighted or unweighted network.  Formally, the lobby index is defined as 
 
-<blockquote cite="https://arxiv.org/abs/0809.0514">
+<blockquote markdown="1" cite="https://arxiv.org/abs/0809.0514">
 
-The l-index or **lobby index** of a node \( n \) is the largest integer \( k \) such that \( n \) has at least \( k \) neighbors with a degree of at least \( k \)...
+The l-index or **lobby index** of a node $$ n $$ is the largest integer $$ k $$ such that $$ n $$ has at least $$ k $$ neighbors with a degree of at least $$ k $$...
 
 $$ l(n) = \max{\{ k: deg(y_k) \geq k  \}} $$
 
-such that all \( y_k \) are neighbors of node \( n \)
+such that all $$ y_k $$ are neighbors of node $$ n $$
 
-    <footer>
-        <cite><a href="https://arxiv.org/pdf/0809.0514.pdf#page=3">Lobby index in networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://arxiv.org/pdf/0809.0514.pdf#page=3">Lobby index in networks</a></cite>
+</footer>
 </blockquote>
 
 The **lobby index** is called a lobby index because it is a quantified  indicator for how strong a node's lobbying/influence is in a network both in terms of number of neighbors a node has and how highly connected their neighbors are.  So, to put it simply, the lobby index is based on the degree distribution of a node's direct neighbors.  This makes the lobby index useful for identifying strong/weak nodes based on the degree distribution of it's neighbors, such as in communication networks and social networks, or political influence networks.
 
-<blockquote>
+<blockquote markdown="1">
 
-It is clear that a person has strong lobby power, the ability to influence people’s opinions, if he or she has many highly connected neighbors. This is exactly the aim of a lobbyist or a diplomat. The diplomat’s goal is to have strong influence on the community while keeping the number of his connections (which have a cost) low. If \( x \) has a high lobby index, then the l-core  \( L(x) \) (those neighbors which provide the index) has high connectivity.
+It is clear that a person has strong lobby power, the ability to influence people’s opinions, if he or she has many highly connected neighbors. This is exactly the aim of a lobbyist or a diplomat. The diplomat’s goal is to have strong influence on the community while keeping the number of his connections (which have a cost) low. If $$ x $$ has a high lobby index, then the l-core  $$ L(x) $$ (those neighbors which provide the index) has high connectivity.
 
-    <footer>
-        <cite><a href="https://arxiv.org/pdf/0809.0514.pdf#page=3">Lobby index in networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://arxiv.org/pdf/0809.0514.pdf#page=3">Lobby index in networks</a></cite>
+</footer>
 </blockquote>
 
 **l-core** nodes are the neighbor nodes that contribute to the lobby index of a node.  The author also provides a metric called **lobby gain** which <q cite="https://arxiv.org/pdf/0809.0514.pdf#page=4">shows how the access to the network is multiplied using a link to the l-core nodes</q>. The lobby gain can be determined using the following equation:
 
 $$  \Gamma_l(x) =  \Large{deg_2^L(x) \over l(x) }  $$
 
-where \( deg_2^L(x) \)  is the number of second neighbors reachable via the l-core nodes of \( x \).  These formulas quantify the effects of a neighborhood's degree distribution on a node's ability to access the rest of the network.  The lobby gain quantifies a node's accessibility to the network through it's most important connections and makes the connections of different nodes comparable in terms of connectivity. Between the lobby index and the lobby gain, developers can identify the high-degree neighbors of a node and quantify the access that they provide to the network.
+where $$ deg_2^L(x) $$  is the number of second neighbors reachable via the l-core nodes of $$ x $$.  These formulas quantify the effects of a neighborhood's degree distribution on a node's ability to access the rest of the network.  The lobby gain quantifies a node's accessibility to the network through it's most important connections and makes the connections of different nodes comparable in terms of connectivity. Between the lobby index and the lobby gain, developers can identify the high-degree neighbors of a node and quantify the access that they provide to the network.
 
 The lobby-index has a moderate correlation with closeness, betweenness and eigenvector centrality.  The distribution of the lobby index can be approximated to be the following in a scale-free network:
 
 $$ P( l(x) \geq k) \eqsim k^{-\alpha(\alpha + 1)} $$
 
 
-where \( \alpha \) is the tail exponent of the degree distribution.  If a node has many neighbors with high-degree it has a high lobby index.  But how so we know if a given lobby-index is <i>good</i>? The author of the original paper gives the reader the following equation to evaluate a lobby index in a scale-free network:
+where $$ \alpha $$ is the tail exponent of the degree distribution.  If a node has many neighbors with high-degree it has a high lobby index.  But how so we know if a given lobby-index is <i>good</i>? The author of the original paper gives the reader the following equation to evaluate a lobby index in a scale-free network:
 
 $$ l(x) \approx c deg(x)^{1 \over{\alpha + 1}} $$
 
 
-where \( c \) is a constant.
+where $$ c $$ is a constant.
 
 An alternative to the lobby index in weighted graphs is the weighted lobby index, or w-lobby index.  The **w-lobby index** accounts for the number of connections a node has, and the strength of relationships that those neighbors have via their edge weights.  The strength of relationships a node has with it's neighbors is called it's node strength. **Node strength** is the sum of the weights of edges to/from a node.
 
-<blockquote>
-    the w-lobby index (weighted network lobby index) of node \( n \), is defined as the largest integer  \( k \) such that node \( n \) has at least \( k \) neighbors with node strength at least \( k \).
+<blockquote markdown="1">
+the w-lobby index (weighted network lobby index) of node $$ n $$, is defined as the largest integer  $$ k $$ such that node $$ n $$ has at least $$ k $$ neighbors with node strength at least $$ k $$.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
+</footer>
 </blockquote>
 
 I have been able to find remarkably little research on the w-lobby index, so I won't dedicate anymore time/space to this measure.
@@ -362,17 +360,17 @@ def g_index(G, node, attribute):
 
 The H-index and lobby index inspired the creation of the H-degree in 2011, which is based on the relationships of a node with its neighbors rather than on the relationships of the node's neighbors. The **H-degree** is a measure based on the distribution of edge weights of a given node with it's neighbors and can be applied to both undirected and directed graphs.  The h-degree of a node increases as the node's degree increases and as the weights of the node's edges increase.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157711000691">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157711000691">
 
-The h-degree (\( d_h \)) of node \( n \) in a weighted network is equal to \( d_h(n) \) if \( d_h(n) \) is the largest natural number such that \( n \) has at least \( d_h(n) \) links each with strength at least equal to \( d_h(n) \)
+The h-degree ($$ d_h $$) of node $$ n $$ in a weighted network is equal to $$ d_h(n) $$ if $$ d_h(n) $$ is the largest natural number such that $$ n $$ has at least $$ d_h(n) $$ links each with strength at least equal to $$ d_h(n) $$
 
-    <footer>
-        <cite>[h-Degree as a basic measure in weighted networks](https://www.sciencedirect.com/science/article/pii/S1751157711000691)</cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
+</footer>
 </blockquote>
 
-<figure>
-    <img class="lazy-load" data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1604357858/communication_centrality_undirected_hdegree_yzo7ht.png" style="width: 100%">
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100" src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1604357858/communication_centrality_undirected_hdegree_yzo7ht.png">
     <figcaption>The H-degree is correlated with the node degree, but differs to the role of edge weights in the H-degree.  Also pictures are the Lobby Index, and w-Lobby Index, and Communication centrality of each node.  This graph originally appeared in <a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></figcaption>
 </figure>
 
@@ -381,15 +379,15 @@ The H-degree can be used in communications network to measure the strength and b
 {% include components/heading.html heading='Directed H-Degree' level=3 %}
 In a directed graph, the H-degree can computed for in/out degrees, and is called the In-h-Degree and Out-h-Degree.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Definition 1**. In a directed weighted network, the In-h-degree (\( h_I \)) of Node \( n \) is equal to \( h_I(n) \) if \( h_I(n) \) is the largest natural number such that \( n \) has at least \( h_I(n) \) In-links each with strength at least equal to \( h_I(n) \).
+**Definition 1**. In a directed weighted network, the In-h-degree ($$ h_I $$) of Node $$ n $$ is equal to $$ h_I(n) $$ if $$ h_I(n) $$ is the largest natural number such that $$ n $$ has at least $$ h_I(n) $$ In-links each with strength at least equal to $$ h_I(n) $$.
 
-**Definition 2**. In a directed weighted network, the Out-h-degree (\( h_O \)) of Node \( n \) is equal to \( h_O(n) \) if \( h_O(n) \) is the largest natural number such that \( n \) has at least \( h_O(n) \) Out-links each with strength at least equal to \( h_O(n) \).
+**Definition 2**. In a directed weighted network, the Out-h-degree ($$ h_O $$) of Node $$ n $$ is equal to $$ h_O(n) $$ if $$ h_O(n) $$ is the largest natural number such that $$ n $$ has at least $$ h_O(n) $$ Out-links each with strength at least equal to $$ h_O(n) $$.
 
-    <footer>
-       <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
+</footer>
 </blockquote>
 
 {% highlight python %}{% raw %}def hdegree(G, node, attribute, in_edges=False, out_edges=False):
@@ -463,21 +461,21 @@ for node in nodes:
     hdeg = hdegree(G, node, 'weight')
     print('Node: %r, H-degree: %r' % (node, hdeg)){% endraw %}{% endhighlight %}
 
-These directed H-degree measures adds a directional component to the H-degree and opens the door to comparing the in/out H-degree measures using the \( H_{dif} \).
+These directed H-degree measures adds a directional component to the H-degree and opens the door to comparing the in/out H-degree measures using the $$ H_{dif} $$.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Definition 5.** In a directed weighted network with \( N  \) nodes ( \( N > 1 \) ), the h-difference \( (h_{dif}(n) ) \) of node \( n \) is defined as:
+**Definition 5.** In a directed weighted network with $$ N  $$ nodes ( $$ N > 1 $$ ), the h-difference $$ (h_{dif}(n) ) $$ of node $$ n $$ is defined as:
 
 $$ h_{dif}(n) = h_I(n) − h_O(n) $$
 
-    <footer>
-       <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
+</footer>
 </blockquote>
 
-<figure>
-    <img class="lazy-load" data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1604357858/communication_centrality_directed_hdegree_jozhfi.png" style="width: 100%">
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100" src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1604357858/communication_centrality_directed_hdegree_jozhfi.png">
     <figcaption></figcaption>
 </figure>
 
@@ -486,31 +484,31 @@ The H-difference can be used to measure the difference between the input to a no
 {% include components/heading.html heading='H-degree Centrality' level=3 %}
 H-degree can be used to create a node centrality based on the total number of nodes in the graph:
 
-<blockquote>
+<blockquote markdown="1">
 
-**Definition 2**  In a weighted network with \( N \) nodes, the h-centrality, \( C_h \), of node \( n \) is defined as:
+**Definition 2**  In a weighted network with $$ N $$ nodes, the h-centrality, $$ C_h $$, of node $$ n $$ is defined as:
 
 $$ C_h(n) = \Large{ d_h(n) \over N − 1} $$
-    
-where \( d_h(n) \) is the h-degree of node \( n \).  h-Centrality is just a normalized form of the h-degree.
+
+where $$ d_h(n) $$ is the h-degree of node $$ n $$.  h-Centrality is just a normalized form of the h-degree.
 
 <footer>
-    <cite>[h-Degree as a basic measure in weighted networks](https://www.sciencedirect.com/science/article/pii/S1751157711000691)</cite>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
 </footer>
 </blockquote>
 
 Directed forms of the H-degree centrality are also offered.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Definition 3**  In a directed weighted network with \( N \) nodes ( \( N > 1 \)), the In-h-centrality ( \(C_{hI}(n) \) ) of node \( n \) is defined as:
+**Definition 3**  In a directed weighted network with $$ N $$ nodes ( $$ N > 1 $$), the In-h-centrality ( $$C_{hI}(n) $$ ) of node $$ n $$ is defined as:
 
 $$ C_{hI}(n) = \Large{  h_I(n) \over N - 1 }   $$
-    
-**Definition 4**  In a directed weighted network with \( N \) nodes ( \( N > 1 \)), the Out-h-centrality ( \(C_{hO}(n) \) ) of node \( n \) is defined as:
+
+**Definition 4**  In a directed weighted network with $$ N $$ nodes ( $$ N > 1 $$), the Out-h-centrality ( $$C_{hO}(n) $$ ) of node $$ n $$ is defined as:
 
 $$ C_{hO}(n) = \Large{  h_O(n) \over N - 1 }   $$
-    
+
 <footer>
 <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
 </footer>
@@ -518,38 +516,38 @@ $$ C_{hO}(n) = \Large{  h_O(n) \over N - 1 }   $$
 
 Since both of the directed H-centralities are normalized by the number of nodes in the graph, the In/Out-H centralities of nodes in different graphs, or the same graph over time are comparable.  The directed H-degree centralities are subject to the following constraints, which can be used as minimum and maximum values:
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Proposition 1.** In a directed weighted network with \( N \) nodes (\( N > 1 \)), for a non-isolated node \( n \), the following inequalities always
+**Proposition 1.** In a directed weighted network with $$ N $$ nodes ($$ N > 1 $$), for a non-isolated node $$ n $$, the following inequalities always
 hold:
 
 $$ 0 \leq C_{hI}(n) \leq \Large{ N_I(n) \over N - 1 } \leq 1 $$
-    
+
 
 $$ 0 \leq C_{hO}(n) \leq \Large{ N_O(n) \over N - 1 } \le 1 $$
 
-    <footer>
-       <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
+</footer>
 </blockquote>
 
-where <q cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">\( N_I(n) \) denotes the numbers of node \( n \)’s neighbor nodes which maintain In-links with node \( n \)</q>.
+where <q cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">$$ N_I(n) $$ denotes the numbers of node $$ n $$’s neighbor nodes which maintain In-links with node $$ n $$</q>.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Proposition 2.** In a directed weighted network with \( N \) nodes (\( N > 1\)), for a non-isolated node \( n \), the following inequalities always
+**Proposition 2.** In a directed weighted network with $$ N $$ nodes ($$ N > 1$$), for a non-isolated node $$ n $$, the following inequalities always
 hold:
 
 $$ C_{hI}(n) \leq \Large{ \sqrt{C_I(n)} \over N - 1 } $$
-    
+
 
 $$ C_{hO}(n) \leq \Large{ \sqrt{C_O(n)} \over N - 1 } $$
-    
-where the \( C_I(n) \) and \( C_O(n) \) denote the in-degree centrality and out-degree centrality, respectively.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
-    </footer>
+where the $$ C_I(n) $$ and $$ C_O(n) $$ denote the in-degree centrality and out-degree centrality, respectively.
+
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
+</footer>
 </blockquote>
 
 
@@ -619,42 +617,42 @@ hdeg_centrality = hdegree_centrality(G, 'weight')
 print(hdeg_centrality){% endraw %}{% endhighlight %}
 
 {% include components/heading.html heading='H-Centralization' level=3 %}
-The H-degree allows for developers to quantify the edge weight distribution of network in graphs using the H-centralization \( C_h \).  If the H-centralization of a network is high, a subset of the nodes in the network have higher degree and higher edge weights than the rest of the network.  If the H-centralization is low, then the edges and edge weight are distributed more evenly between all the nodes in the network.
+The H-degree allows for developers to quantify the edge weight distribution of network in graphs using the H-centralization $$ C_h $$.  If the H-centralization of a network is high, a subset of the nodes in the network have higher degree and higher edge weights than the rest of the network.  If the H-centralization is low, then the edges and edge weight are distributed more evenly between all the nodes in the network.
 
-<blockquote>
+<blockquote markdown="1">
 
-**Definition 3**  In a weighted network \( G \) with \( N \) nodes, the h-centralization, 
-$$C_h(G) \) of this network is
+**Definition 3**  In a weighted network $$ G $$ with $$ N $$ nodes, the h-centralization, 
+$$ C_h(G) $$ of this network is
 
 $$ C_h(G) = \Large{ \sum_{i=1}^N [\text{MAX}(G) - d_h(n_i)] \over (N - 1)(N - 2) } $$
 
-    
-where \( d_h(n) \) is the h-degree of node \( n \).  h-Centrality is just a normalized form of the h-degree.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
-        
-    </footer>
+where $$ d_h(n) $$ is the h-degree of node $$ n $$.  h-Centrality is just a normalized form of the h-degree.
+
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157711000691">h-Degree as a basic measure in weighted networks</a></cite>
+
+</footer>
 </blockquote>
 
 The directed H-centralization measures for directed networks quantify the distribution of In/Out-edges and the edge-weights in In/Out edges.  The equations for calculating these measures are very similar to the undirected H-centralization and are quoted from the original paper below:
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S1751157712000508">
 
-**Definition 6.** In a directed weighted network with \( N \) nodes (\( N > 1 \)), the In-h-centralization (\( C_{hI}(G)  \)) of this network is defined as:
+**Definition 6.** In a directed weighted network with $$ N $$ nodes ($$ N > 1 $$), the In-h-centralization ($$ C_{hI}(G)  $$) of this network is defined as:
 
 $$ C_{hI}(G) = \Large{ \sum_{i=1}^N [\text{MAX}_I(G) - d_{hI}(n_i)] \over (N - 1)^2 } $$
-    
 
-**Definition 7.** In a directed weighted network with \( N \) nodes (\( N > 1 \)), the Out-h-centralization (\( C_{hO}(G)  \)) of this network is defined as:
+
+**Definition 7.** In a directed weighted network with $$ N $$ nodes ($$ N > 1 $$), the Out-h-centralization ($$ C_{hO}(G)  $$) of this network is defined as:
 
 $$ C_{hO}(G) = \Large{ \sum_{i=1}^N [\text{MAX}_O(G) - d_{hO}(n_i)] \over (N - 1)^2 } $$
-    
-where the \( C_I(n) \) and \( C_O(n) \) denote the in-degree centrality and out-degree centrality, respectively.
 
-    <footer>
-    <cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
-    </footer>
+where the $$ C_I(n) $$ and $$ C_O(n) $$ denote the in-degree centrality and out-degree centrality, respectively.
+
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S1751157712000508">Exploring the directed h-degree in directed weighted networks</a></cite>
+</footer>
 </blockquote>
 
 These H-centralization measures allow developers to quantify and compare the degree of total centralization, and quantify the in/out centralizations within networks as a method to quantify the differences in distributions of degrees and edge weights between the nodes in networks.
@@ -740,27 +738,27 @@ print(hdeg_centralization){% endraw %}{% endhighlight %}
 
 The H-degree eventually led to the development of the communication centrality , which bases the index of a node on the relationships of it's neighbors weighted by the node's relationship with it's neighbor.  Simply, this measure recognizes that having well-connected neighbors is not valuable to a node, unless they have strong relationships to those neighbors.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
-**Definition 1** (<i>Communication Centrality</i>). The communication centrality \( c(x) \) of node \( x \) is the largest integer \( k \) such that the node \( x \) has at least \( k \) neighbor nodes satisfying the product of each node’s h-degree and the weight of the edge linked with
-node \( x \) is no fewer than \( k \).
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
+**Definition 1** (<i>Communication Centrality</i>). The communication centrality $$ c(x) $$ of node $$ x $$ is the largest integer $$ k $$ such that the node $$ x $$ has at least $$ k $$ neighbor nodes satisfying the product of each node’s h-degree and the weight of the edge linked with
+node $$ x $$ is no fewer than $$ k $$.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
+</footer>
 </blockquote>
 
 In the context of a communications network, weights can be thought of as an indicator of the ease of communication, or cheapness of communication costs between two nodes.  The degree of a node indicates how many communication channels a node has with other nodes in the network.  Together, these indicate the ease of which a information can flow to/from a node and it's neighbors in a network.
 
 Communication centrality does not make assumptions about how information flows/diffuses through a graph.  This is an important attribute, as how information, goods, etc. flow throughout a graph is a key component to whether a centrality measure can be meaningfully applied.  For example, in a computer network, packets always take the shortest path between their source and destination and may not replicated, making closeness centrality and betweenness centrality optimal measures as they are calculated based on the shortest path between nodes. However, gossip, another valid form of communication, is spread randomly,  can be spread by multiple gossipers simultaneously and has no target destination, so closeness and betweenness centrality would not be effective as they do not accurately assume how information flows in a network of gossip.
 
-Communication centrality of a node can be normalized based on the size of the network, making communication centrality comparable across networks.  The normalized form of communication centrality is denoted as \( C_c \)-centrality.
+Communication centrality of a node can be normalized based on the size of the network, making communication centrality comparable across networks.  The normalized form of communication centrality is denoted as $$ C_c $$-centrality.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
-    In a weighted network with \( N \) nodes, the \( c_c \)-centrality, \( C_c \),  of node \( x \) is defined as: \( C_c (x) =  \Large{ c(x) \over (N − 1) } \), here \( N − 1 \) is the maximum value attained by communication centrality \( c(x) \).
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
+In a weighted network with $$ N $$ nodes, the $$ c_c $$-centrality, $$ C_c $$,  of node $$ x $$ is defined as: $$ C_c (x) =  \Large{ c(x) \over (N − 1) } $$, here $$ N − 1 $$ is the maximum value attained by communication centrality $$ c(x) $$.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
+</footer>
 </blockquote>
 
 {% highlight python %}{% raw %}def communication_centrality(G, attribute, normalize=True, **kwargs):
@@ -846,22 +844,22 @@ comm_centrality_norm = communication_centrality(G, 'weight', normalize=True)
 print(comm_centrality)
 print(comm_centrality_norm){% endraw %}{% endhighlight %}
 
-As with H-degree, communication centrality offers a method for measuring the overall distribution of communication ability/costs using a \( C_c \)-centralization function.  As with H-centralization, a high \( C_c \)-centralization value indicates that a subset of nodes are highly communicable with low communication costs in the network, and a low \( C_c \)-centralization value indicates that most of the nodes are equally communicable and have similar communication costs.
+As with H-degree, communication centrality offers a method for measuring the overall distribution of communication ability/costs using a $$ C_c $$-centralization function.  As with H-centralization, a high $$ C_c $$-centralization value indicates that a subset of nodes are highly communicable with low communication costs in the network, and a low $$ C_c $$-centralization value indicates that most of the nodes are equally communicable and have similar communication costs.
 
-<blockquote cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
+<blockquote markdown="1" cite="https://www.sciencedirect.com/science/article/pii/S0378437113006870">
 
-**Definition 4**. In a weighted network \( G \) with \( N \) nodes, the \( C_c \) -centralization, \( C_c( G ) \) of this network is
+**Definition 4**. In a weighted network $$ G $$ with $$ N $$ nodes, the $$ C_c $$ -centralization, $$ C_c( G ) $$ of this network is
 
 $$ C_c(G) = \Large{ \sum_{i = 1}^N (\max(G) - c(x_i) \over (N - 1)(N - 2) } $$
 
-Here \( c( x_i ) \) represents the communication centrality of node \( x_i \).  The denominator of Eq. (1) is obtained as follows. The largest possible value for \( \max(G) \) is \( N − 1 \), which can be reached in a star network. Then, there are \( N − 1 \) nodes with communication centrality equal to 1, and hence a difference with the largest value of \( N − 2 \), leading to a denominator equal to \( ( N − 1 )( N − 2 ) \).
+Here $$ c( x_i ) $$ represents the communication centrality of node $$ x_i $$.  The denominator of Eq. (1) is obtained as follows. The largest possible value for $$ \max(G) $$ is $$ N − 1 $$, which can be reached in a star network. Then, there are $$ N − 1 $$ nodes with communication centrality equal to 1, and hence a difference with the largest value of $$ N − 2 $$, leading to a denominator equal to $$ ( N − 1 )( N − 2 ) $$.
 
-    <footer>
-        <cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
-    </footer>
+<footer>
+<cite><a href="https://www.sciencedirect.com/science/article/pii/S0378437113006870">A centrality measure for communication ability in weighted network</a></cite>
+</footer>
 </blockquote>
 
-In the context of a telecommunications network, the \( C_c(G) \) indicates how dependent a network is on specific infrastructure nodes in the network.  In a network with a high \( C_c(G) \) value, the network has a subset of instrastructure nodes that have a high number of connection with other network components, and have a large volume of traffic.  If any of those susbset nodes were to fail, it would significantly damage the network and cause a significant impact on the service to customers.  So the \( C_c(G) \) metric could be used to as a metric for evaluating the reliability of the structure of a network based on the distribution of services.  While weighted betweenness centrality could also be used to identify bottlenecks, the \( C_c(G) \) metric is many orders of magnitude faster and is moderately correlated with betweenness centrality.
+In the context of a telecommunications network, the $$ C_c(G) $$ indicates how dependent a network is on specific infrastructure nodes in the network.  In a network with a high $$ C_c(G) $$ value, the network has a subset of instrastructure nodes that have a high number of connection with other network components, and have a large volume of traffic.  If any of those susbset nodes were to fail, it would significantly damage the network and cause a significant impact on the service to customers.  So the $$ C_c(G) $$ metric could be used to as a metric for evaluating the reliability of the structure of a network based on the distribution of services.  While weighted betweenness centrality could also be used to identify bottlenecks, the $$ C_c(G) $$ metric is many orders of magnitude faster and is moderately correlated with betweenness centrality.
 
 {% highlight python %}{% raw %}def c_centralization(G, attribute, **kwargs):
     """
@@ -983,3 +981,4 @@ The research below made me want to write up this blog post, and I can attribute 
  *  [**Centrality and Network Flow**](https://www.sciencedirect.com/science/article/abs/pii/S0378873304000693)  (I got a lot out of this one, as it as helped me to think much more critically about when a centrality is applicable and when it is not).
  *  [A centrality measure for communication ability in weighted network](https://www.sciencedirect.com/science/article/abs/pii/S0378437113006870)
  *  [The h-index](https://arxiv.org/abs/2112.02175)
+ 

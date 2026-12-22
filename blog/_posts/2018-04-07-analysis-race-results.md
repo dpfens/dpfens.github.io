@@ -99,7 +99,7 @@ finisher_df = athlete_df[athlete_df['human_readable_time'] != 'DNF']
 {% endraw %}
 {% endhighlight %}
 
-<div class="flourish-embed" data-src="visualisation/96287"></div><script src="https://public.flourish.studio/resources/embed.js"></script>
+<div class="flourish-embed" src="visualisation/96287"></div><script src="https://public.flourish.studio/resources/embed.js"></script>
 
 The race had 2 DNF performances, which we removed.  Let's check the mean, median, and standard deviation again to see how they affected our results:
 
@@ -308,7 +308,7 @@ All athletes past performances can provide insights about the runner and their f
 
 A simple way to get started with time series analysis is to perform time series analysis over recurring meets.  Championship series races are reliable recurring meets such as NCAA Championships, Pan-American Games, IAAF World Championships, Olympic Games, etc.
 
-<div class="flourish-embed" data-src="visualisation/96351"></div><script src="https://public.flourish.studio/resources/embed.js"></script>
+<div class="flourish-embed" src="visualisation/96351"></div><script src="https://public.flourish.studio/resources/embed.js"></script>
 
 A more intermediate way to analyze athlete performances over time would be using the <a href="https://en.wikipedia.org/wiki/Moving_average#Exponential_moving_average">exponential moving average (EMA)</a>.  The exponential moving average applies more weight to performances the closer they are to the present, which holds true with more recent performances tend to be more indicative of future performances than older ones.
 

@@ -1,19 +1,45 @@
 footer.main-footer {
 
-    nav {
-        ul {
-            list-style-type: none;
-            margin: 0;
-            padding: 0;
-            display: flex;
-            flex-direction: row;
-            justify-content: space-between;
+    nav ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
 
-            a {
-                display: block;
-                padding: 1em 1em;
-                text-decoration: none;
-            }
+    nav a {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 3rem;          // comfortable touch target
+        min-height: 3rem;
+        padding: 0.5em 1em;
+        color: black;
+        text-decoration: none;
+        transition: background-color 0.15s ease;
+
+        &:hover,
+        &:focus-visible {
+            background-color: var(--blue-3);
         }
+
+        &:focus-visible {
+            outline: 3px solid var(--purple-5);
+            outline-offset: -3px;
+        }
+    }
+
+    // text link gets an underline instead of a fill
+    nav:not(.social-links) a:hover {
+        background: none;
+        text-decoration: underline;
+        text-underline-offset: 0.25em;
+    }
+
+    // optional: hairline dividers between icons
+    .social-links li + li {
+        border-left: 2px solid black;
     }
 }

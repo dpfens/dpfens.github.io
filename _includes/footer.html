@@ -1,23 +1,21 @@
-<footer class="main-footer pt-5 pb-3">
+<footer class="main-footer border-top border-3 border-black mt-5 px-3 px-md-4 pt-4 pb-3">
 
-  <div class="d-flex flex-column flex-md-row">
-    <nav class="me-auto">
-        <ul>
-          <li>
-              <a class="text-black" href="/privacy">Privacy</a>
-          </li>
-        </ul>
+  <div class="d-flex flex-column flex-md-row align-items-center justify-content-between gap-3">
+    <nav aria-label="Legal">
+      <ul>
+        <li><a href="/privacy">Privacy</a></li>
+      </ul>
     </nav>
 
-    <nav class="ms-auto bg-white border-start border-top border-bottom border-3 border-black drop-shadow">
+    <nav aria-label="Social profiles" class="social-links bg-white border border-3 border-black drop-shadow">
       <ul>
         <li>
-          <a class="text-black" rel="me" aria-label="GitHub" href="https://github.com/dpfens">
+          <a rel="me" aria-label="GitHub" href="https://github.com/dpfens">
             <i class="fab fab-github-alt bt-lg"></i>
           </a>
         </li>
         <li>
-          <a class="text-black" rel="me" aria-label="LLNL profile" href="https://people.llnl.gov/fenstermache1">
+          <a rel="me" aria-label="LLNL profile" href="https://people.llnl.gov/fenstermache1">
             <i class="btl bt-building bt-lg"></i>
           </a>
         </li>
@@ -31,9 +29,11 @@
             <i class="fab fab-stackoverflow bt-lg"></i>
           </a>
         </li>
-        <!-- same pattern for Facebook, Instagram, Twitter -->
       </ul>
     </nav>
   </div>
-  <div class="text-center mt-3">Copyright &copy; {{ site.time | date: '%Y' }}</div>
+
+  <p class="text-center text-body-secondary fs-smaller mt-3 mb-0">
+    &copy; {{ site.time | date: '%Y' }} Douglas Fenstermacher
+  </p>
 </footer>

@@ -789,8 +789,8 @@ Let's first consider the example of users on a website.  Users consume/read cons
 *  Trajectories can be segmented and clustered to identify important/frequently visited "points" for guiding the production of future content
 Using topic models, trajectory analysis can be used to analyze documents themselves.  Typical documents do not contain the same information in each sentence, each sentence builds on each other to convey a large idea.  By considering a document as a time-series of sentence-topic distributions, we can create a trajectory. 
 
-<figure>
-    <img class="lazy-load" data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1608680558/sentence_topic_trajectory_k6cezr.svg" alt="A visualization of mapping topics of sentences are used to create a vector space, where sentences are denoted by coordinates based on their topics.  In this example, the topics of  second paragraph/trajectory are similar in the first, second, and fourth sentence but differs significantly in the third sentence" style="width: 100%;" />
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100" src="https://res.cloudinary.com/ddf6a1kku/image/upload/v1608680558/sentence_topic_trajectory_k6cezr.svg" alt="A visualization of mapping topics of sentences are used to create a vector space, where sentences are denoted by coordinates based on their topics.  In this example, the topics of  second paragraph/trajectory are similar in the first, second, and fourth sentence but differs significantly in the third sentence" />
     <figcaption>Here are two paragraphs which have been converted to a trajectory in a vector space. 
  The color of each sentence in each paragraph corresponds to a point in each respective trajectory.  The trajectories of the two paragraph are similar with the exception of the third point, in which the second trajectory differs significantly from the first trajectory.  Using convoy detectection, we could determine that the two paragraph approximately follow the same topic trajectory until the third paragraph.</figcaption>
 </figure>

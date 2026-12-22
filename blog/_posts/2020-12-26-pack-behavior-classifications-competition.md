@@ -16,14 +16,16 @@ Before we go further, we need to differentiate between a cluster and a pack of c
 
 In a race, packs can be calculated based on splits that are recorded at specific distances throughout the race for all competitors.  These splits give the analyst a discrete number of snapshots of when each competitor passed each specific distance.  For example, in a 1 mile track & field race, splits could be taken every 200 meters, which would give the analyst a view of the race at 200m, 400m, 600m 800m, 1000m, 1200m, 1400m, 1600m, and 1 miles.  Analysts tend to want many evenly distributed splits throughout a race, as they provide more unbiased views into the progression of a race both in terms of packs/clusters, and of each individual competitor.
 
-<img style="margin: 0 auto"  class="lazy-load img-responsive"
-sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-data-srcset="
-https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/pack_eps_membership_fmy5cl 200w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/pack_eps_membership_fmy5cl 500w, 
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img  class="lazy-load img-fluid d-block w-100"
+sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+srcset="
+https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/pack_eps_membership_fmy5cl 300w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/pack_eps_membership_fmy5cl 500w, 
 https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/pack_eps_membership_fmy5cl 800w, 
 https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/pack_eps_membership_fmy5cl 1100w" 
-data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/pack_eps_membership_fmy5cl"
+src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/pack_eps_membership_fmy5cl"
 alt="Clusters are identified by competitors having a minimum number of other competitors within a given distance of them.  Packs are also require the competitors to be travelling at the same speed as them.">
+</figure>
 
 Packs can be organized into 2 broad categories (with subcategories):
 
@@ -44,14 +46,16 @@ Packs can be organized into 2 broad categories (with subcategories):
 
 All packs are fundamentally made up of competitors, but emergent packs can also contain predefined packs. For example, if one or more predefined packs joined together for a given period of time, they would be forming an emergent pack.  Or, if competitors randomly joined a predefined pack , they would form an emergent pack.   As predefined packs have predefined memberships, those predefined packs can still be identified within emergent packs  (assuming the predefined members are still in close proximity of each other in the emergent pack.)  This concept allows us to create a hierarchical visualization of pack membership & behaviors.
 
-<img style="margin: 0 auto" class="lazy-load img-responsive"
-sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-data-srcset="
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100"
+sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+srcset="
 https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_200/packs_hmroph 200w,
 https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/packs_hmroph 500w, 
 https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/packs_hmroph 800w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/packs_hmroph 1100w"
-data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/packs_hmroph"
+src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/packs_hmroph"
 alt="Emergent packs can have valid, predefined packs within them, making the predefined packs still exist even within another pack">
+</figure>
 
 Packs have different properties which define how the packs look and how they might behave:
 
@@ -100,25 +104,25 @@ Packs can also have roles within a competition:
     <dd>A dynamic pack that loses members throughout the duration of a race</dd>
 </dl>
 
-<figure>
-    <img style="margin: 0 auto; max-width:600px" class="lazy-load img-responsive"
-    sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-    data-srcset="
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100"
+    sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+    srcset="
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_200/lead_chase_pack_zoqkcq 200w,
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/lead_chase_pack_zoqkcq 500w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/lead_chase_pack_zoqkcq 800w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/lead_chase_pack_zoqkcq 1100w"
-    data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/lead_chase_pack_zoqkcq"
+    src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/lead_chase_pack_zoqkcq"
     alt="Leaders are at the very front of a pack/cluster, core members in the middle, and trailers at the very back of a pack/cluster">
 
     <figcaption>Dynamic roles based on the relative position of pack/cluster.  Lead packs/clusters and chase packs/clusters are defined by their relative positions to the other packs/clusters.  The lead pack/cluster is the pack/cluster that is currently closest to the finish line, and the chase pack/cluster is the pack/cluster closest to the lead pack/cluster</figcaption>
 </figure>
 
-<figure>
-    <img style="margin: 0 auto; max-width:600px" class="lazy-load img-responsive"
-    sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-    data-srcset="
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img class="lazy-load img-fluid d-block w-100"
+    sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+    srcset="
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_200/absorber_shedder_roles_jxvrvr 200w,
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/absorber_shedder_roles_jxvrvr 500w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/absorber_shedder_roles_jxvrvr 800w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/absorber_shedder_roles_jxvrvr 1100w"
-    data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/absorber_shedder_roles_jxvrvr"
+    src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/absorber_shedder_roles_jxvrvr"
     alt="Leaders are at the very front of a pack/cluster, core members in the middle, and trailers at the very back of a pack/cluster">
 
     <figcaption>Dynamic roles based on temporal changes to the pack/cluster.  An absorber pack/cluster is a cluster that gains more members than it loses throughout the recorded period.  A shedder pack/cluster is a pack/cluster that loses more members than it gains throughout the recorded period.</figcaption>
@@ -140,7 +144,7 @@ The following steps are involved in analyzing intra-race packs:
     
 2.  **Identify pack/cluster identity over time and membership changes**  For example, the following visualization illustrates how pack/cluster membership changed through the men's marathon at the XXXI Olympic Games:
 
-    <div class="flourish-embed" data-src="visualisation/559694"><script src="https://public.flourish.studio/resources/embed.js"></script></div>
+    <div class="flourish-embed" src="visualisation/559694"><script src="https://public.flourish.studio/resources/embed.js"></script></div>
     
 3.  **Assign roles to packs and pack/cluster members**
 4.  **Track changes in roles over time in competitors and packs/clusters**.  Does the competitor tend to move from the core of the pack/cluster towards the rear?  Does the lead pack/cluster end to exchange competitors with the chase pack?
@@ -332,14 +336,14 @@ There is still more progress to be made in terms of integrating pack behavior in
 
 The key to determining the degree of membership of a competitor to a cluster/pack is through a <a href="https://en.wikipedia.org/wiki/Membership_function_(mathematics)">membership function</a> that reflects our intuition of membership to a function.  If we consider the competitors in the interior of a cluster/pack to have a higher membership than those near the edge of a cluster/pack, our function will tend to be triangular, trapezoidal, or Gaussian.  Or, if we consider membership to be based on the density of competitors around the athlete, the membership function will be shaped by the data itself.  I would recommend using the density-based approach to determining membership using <a href="https://link.springer.com/article/10.1007/s00500-016-2435-0">Fuzzy extensions of the DBSCAN clustering algorithm</a>.  If the fuzzy cluster/pack memberships need to be converted into crisp logic, we can use <a href="https://en.wikipedia.org/wiki/Defuzzification">defuzzification</a>
 
-<figure>
-    <img style="margin: 0 auto"  class="lazy-load img-responsive"
-    sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-    data-srcset="
-    https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/triangular_wbaep0 200w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/triangular_wbaep0 500w, 
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img  class="lazy-load img-fluid d-block w-100"
+    sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+    srcset="
+    https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/triangular_wbaep0 300w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/triangular_wbaep0 500w, 
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/triangular_wbaep0 800w, 
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/triangular_wbaep0 1100w" 
-    data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/triangular_wbaep0"
+    src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/triangular_wbaep0"
     alt="">
     <figcaption>
         A <b>triangular membership function</b> where \( x \) denotes the current position of a competitor, \( a \) denotes where cluster/pack membership starts, \( m \) denotes the peak of cluster /pack membership and \( c \) denotes where cluster/pack membership ends.  The mathematical formulas for calculating the degrees of membership below:
@@ -355,14 +359,14 @@ The key to determining the degree of membership of a competitor to a cluster/pac
 </figure>
 
 
-<figure>
-    <img style="margin: 0 auto"  class="lazy-load img-responsive"
-    sizes="(max-width: 840px) calc(100vw - 48px), (max-width: 1050px) 600px,  (max-width: 1225px) 650px, (max-width: 1400px) 700px, 840px"
-    data-srcset="
-    https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/trapezoidal_kiylsh 200w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/trapezoidal_kiylsh 500w, 
+<figure class="col-12 col-md-8 col-lg-6 mx-auto">
+    <img  class="lazy-load img-fluid d-block w-100"
+    sizes="(min-width: 992px) 560px, (min-width: 768px) 66vw, 100vw"
+    srcset="
+    https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_300/trapezoidal_kiylsh 300w, https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_500/trapezoidal_kiylsh 500w, 
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_800/trapezoidal_kiylsh 800w, 
     https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto,w_1100/trapezoidal_kiylsh 1100w" 
-    data-src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/trapezoidal_kiylsh"
+    src="https://res.cloudinary.com/ddf6a1kku/image/upload/c_scale,f_auto/trapezoidal_kiylsh"
     alt="">
     <figcaption>
         A <b>trapezoidal function</b> where \( x \) denotes the current position of a competitor, \( a \) denotes where the cluster/pack membership starts, \( b \) denotes the start of full membership, \( c \) denotes the end of full membership and \( d \) denotes where cluster/pack membership ends.  The mathematical formulas for calculating the degrees of membership below:
