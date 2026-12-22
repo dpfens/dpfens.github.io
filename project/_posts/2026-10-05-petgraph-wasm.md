@@ -468,6 +468,101 @@ Plenty of problems that seem complex become much simpler once you model them as 
 
 When some pairings are better than others, such as a higher-paying ad or a better-matched reviewer, the structure stays the same and you swap `maxFlow` for `minCostFlow`, putting the preference on each edge as a cost. Because it runs in under a few milliseconds on the client, you can build an editor where someone changes a quota or an eligibility rule and sees fill rates and conflicts update immediately instead of waiting on a batch job, then send the solved logic to the server when it's time to commit.
 
+{% include components/heading.html heading='Building Your Own: Earth Mover\'s Distance' level=4 %}
+
+The built-in algorithms can also be the engine for ones the library doesn't yet include. [Earth mover's distance](https://en.wikipedia.org/wiki/Earth_mover%27s_distance) (EMD) measures how different two distributions are by finding the cheapest way to reshape one into the other. It get's the name earth movers distance from it's analogy: considering a distribution as piles of dirt and the other as holes, and the cost of reshaping is the amount of dirt times the distance it travels. It's useful for comparing histograms, color palettes, demand across locations, or normalized splits between two performances in a racing competition.
+
+In one dimension, EMD is a short running sum. But in `n` dimensions, computing it exactly draws on a fair amount of optimal transport theory. With `petgraph-wasm`, EMD can be framed as a min-cost flow problem, which `minCostFlow` already solves. The source feeds each bin of `a`, each bin of `b` drains into the sink, and every bin of `a` connects to every bin of `b` at the cost of moving one unit between them.
+
+There is no `earthMoversDistance` method in `petgraph-wasm`, but EMD is a min-cost flow problem, which `petgraph-wasm` does have. You only have to describe the network, which is ~25 lines of setup:
+
+{% highlight typescript linenos %}{% raw %}import { Digraph } from 'petgraph-wasm';
+
+/**
+ * Computes the earth mover's distance between two discrete distributions
+ * by solving a minimum-cost flow problem.
+ *
+ * The result is the total transport cost divided by the amount of mass moved.
+ * If the totals of `a` and `b` differ, only the smaller total is moved and the
+ * leftover mass is not penalized (partial EMD).
+ *
+ * The distance is a true metric only if both inputs have the same total and
+ * `cost` comes from a metric on the bins.
+ *
+ * @param a - Mass at each source bin. Values must be finite and non-negative.
+ * @param b - Mass at each destination bin. Values must be finite and non-negative.
+ * @param cost - Returns the cost of moving one unit of mass from `a[i]` to
+ *   `b[j]`. Values should be finite and non-negative.
+ * @returns The average cost per unit of mass moved, or `0` if no mass can be
+ *   moved (for example, when either input is empty or all zeros).
+ *
+ * @remarks
+ * Builds a graph with `n + m + 2` nodes and `n * m + n + m` edges, where
+ * `n = a.length` and `m = b.length`, so memory and run time grow quickly with
+ * input size. Very small masses (around `1e-9` or less) may be treated as zero.
+ *
+ * Inputs are not validated.
+ *
+ * @example
+ * ```ts
+ * const cost = (i: number, j: number) => Math.abs(i - j);
+ * emd([1, 0], [0, 1], cost); // 1
+ * emd([0.5, 0.5], [0.5, 0.5], cost); // 0
+ * ```
+ */
+function emd(a: number[], b: number[], cost: (i: number, j: number) => number): number {
+  const n = a.length, m = b.length;
+  const S = n + m, T = n + m + 1;
+  const edgeCount = n + m + n * m;
+  const froms = new Uint32Array(edgeCount), tos = new Uint32Array(edgeCount);
+  const caps = new Float64Array(edgeCount), costs = new Float64Array(edgeCount);
+  let k = 0;
+  const add = (from: number, to: number, cap: number, c: number) => {
+    froms[k] = from; tos[k] = to; caps[k] = cap; costs[k] = c; k++;
+  };
+
+  a.forEach((mass, i) => add(S, i, mass, 0));
+  b.forEach((mass, j) => add(n + j, T, mass, 0));
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m; j++)
+      add(i, n + j, Math.min(a[i], b[j]), cost(i, j));
+
+  using g = new Digraph();
+  g.addNodes(n + m + 2);
+  g.addEdges(froms, tos, caps);
+
+  using r = g.minCostFlow(S, T, undefined, costs);
+  return r.flow > 0 ? r.cost / r.flow : 0;
+}
+{% endraw %}{% endhighlight %}
+
+Because `cost` is a function, the same code works for bins on a line, points on a map, or colors in a palette:
+
+{% highlight typescript %}{% raw %}
+const distanceFn = (i: number, j: number) => Math.abs(i - j);
+emd([0.5, 0.3, 0.2], [0.2, 0.3, 0.5], distanceFn);   // ≈ 0.6
+{% endraw %}{% endhighlight %}
+
+The wrapper below accepts weighted points of any dimension, uses Euclidean distance, and compares the dominant colors of two images in RGB space:
+
+{% highlight typescript linenos %}{% raw %}
+type Distribution = { points: number[][]; weights: number[] };
+
+function emdNd(p: Distribution, q: Distribution): number {
+  return emd(p.weights, q.weights, (i, j) =>
+    Math.hypot(...p.points[i].map((x, d) => x - q.points[j][d])));
+}
+
+// Dominant colors of two images in RGB, weighted by share of pixels
+const sunset = { points: [[250, 120, 50], [120, 40, 90], [30, 20, 60]], weights: [0.5, 0.3, 0.2] };
+const beach = { points: [[240, 210, 160], [60, 160, 200]], weights: [0.4, 0.6] };
+console.log(emdNd(sunset, beach));                 // ≈ 173.6
+{% endraw %}{% endhighlight %}
+
+The same approach works for latitude and longitude pairs (with a great-circle distance), feature vectors, or embeddings (with cosine distance).  You just have to swap out the cost function.
+
+Most importantly, the optimization work entirely in WASM, providing additional speed benefits. Earlier I noted that algorithms written in TypeScript can be slow when they make thousands of small calls into WASM, but here the optimization itself runs in a single `minCostFlow` call entirely in WASM. The main limitation is the number of points, since the network has `n * m` edges.
+
 {% include components/heading.html heading='Scheduling With a Proof of Optimality' level=4 %}
 
 Scheduling problems such as exam timetables, meeting slots, and frequency assignment reduce to graph coloring. Each item is a node, an edge means two items conflict (they share a student, a person, or a resource), and a color is a time slot. A valid coloring puts conflicting items in different slots, and the number of colors is the number of slots you need. Finding the fewest possible slots is NP-hard, so `dsaturColoring()` uses a fast heuristic that is usually good but not guaranteed to be minimal.
