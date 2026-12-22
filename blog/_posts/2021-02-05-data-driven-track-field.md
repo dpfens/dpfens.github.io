@@ -124,28 +124,13 @@ Before we go on, we need to be able to make better use of what we already have: 
         if distance in self.entities[entity]:
             return self.entities[entity][distance]
 
-        distances = list(self.entities[entity])
-        distances.sort()
-        closest_distance = min(self.entities[entity], key=lambda x: abs(x - distance), default=0)
-
-        distance_difference = closest_distance - distance
-        closest_distance_index = distances.index(closest_distance)
-        if closest_distance_index:
-            closest_previous_distance = distances[closest_distance_index - 1]
-            split_distance = closest_distance - closest_previous_distance
-            split_duration = self.entities[entity][closest_distance] - self.entities[entity][closest_previous_distance]
-        else:
-            split_distance = closest_distance
-            split_duration = self.entities[entity][closest_distance]
-        split_speed = split_distance / split_duration
-
-        added_duration = abs(distance_difference / split_speed)
-        closest_duration = self.entities[entity][closest_distance]
-        if distance_difference < 0:
-            output = closest_duration + added_duration
-        else:
-            output = closest_duration - added_duration
-        return output
+        # Use the splits on either side of the requested distance.  Beyond the
+        # last split, carry on at the speed of the last segment.
+        splits = [(0.0, 0.0)] + sorted(self.entities[entity].items())
+        end = next((i for i, split in enumerate(splits) if split[0] >= distance), len(splits) - 1)
+        (start_distance, start_duration), (end_distance, end_duration) = splits[end - 1], splits[end]
+        split_speed = (end_distance - start_distance) / (end_duration - start_duration)
+        return start_duration + (distance - start_distance) / split_speed
 
     def entity(self, duration, position):
         """
@@ -213,32 +198,13 @@ Before we go on, we need to be able to make better use of what we already have: 
         if entity not in self.entities:
             raise ValueError('Entity %r not in race' % (entity, ))
 
-        distances = list(self.entities[entity])
-        distances.sort()
-        closest_previous_distance = max([previous_distance for previous_distance in self.entities[entity] if self.entities[entity][previous_distance] < duration], default=0)
-        closest_next_distance = min([previous_distance for previous_distance in self.entities[entity] if self.entities[entity][previous_distance] >= duration], default=None)
-        if closest_next_distance:
-            closest_distance = min([closest_previous_distance, closest_next_distance], key=lambda x: abs(self.entities[entity][x] - duration))
-        else:
-            closest_distance = closest_previous_distance
-        closest_duration = self.entities[entity][closest_distance]
-
-        duration_difference = closest_duration - duration
-        closest_distance_index = distances.index(closest_distance)
-        if closest_distance_index:
-            closest_previous_distance = distances[closest_distance_index - 1]
-            split_distance = closest_distance - closest_previous_distance
-            split_duration = self.entities[entity][closest_distance] - self.entities[entity][closest_previous_distance]
-        else:
-            split_distance = closest_distance
-            split_duration = self.entities[entity][closest_distance]
-        split_speed = split_distance / split_duration
-        added_distance = abs(split_speed * duration_difference)
-        if duration_difference < 0:
-            output = closest_distance + added_distance
-        else:
-            output = closest_distance - added_distance
-        return min(output, self.race_distance)
+        # Use the splits on either side of the requested duration.  Beyond the
+        # last split, carry on at the speed of the last segment.
+        splits = [(0.0, 0.0)] + sorted(self.entities[entity].items())
+        end = next((i for i, split in enumerate(splits) if split[1] >= duration), len(splits) - 1)
+        (start_distance, start_duration), (end_distance, end_duration) = splits[end - 1], splits[end]
+        split_speed = (end_distance - start_distance) / (end_duration - start_duration)
+        return min(start_distance + split_speed * (duration - start_duration), self.race_distance)
 
 
 if __name__ == '__main__':
@@ -318,6 +284,108 @@ We could go about creating our own custom metrics for distance running, which wo
 
 The metrics quantify a specific aspect of a competitor's performance, and describe their behavior throughout the race in terms of time and position.  For example, If a competitor has an opening position of 1, and a net position change of 0, and a total position change of 0, then the competitor was the leader of the entire race.  If the competitor had a high (worse) opening position and an above-zero early/middle/closing position improvement then the competitor had a bad start but made up for it throughout the race.  Competitors can be evaluated in terms of tactical behavior using these metrics, and further quantify the nature of racing.
 
+<div id="race-replay" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { parseSplits, formatTime } = NormWidgets;
+  const field = [
+    ['Ana', '3:02, 3:08, 3:12, 3:10, 2:55'],
+    ['Bea', '3:10, 3:09, 3:05, 3:03, 3:02'],
+    ['Cat', '2:58, 3:05, 3:15, 3:20, 3:12'],
+    ['Dee', '3:12, 3:11, 3:08, 3:00, 2:52'],
+  ];
+  const root = d3.select('#race-replay');
+  root.append('div').attr('class', 'q').text('Who did the passing? A 5K replay from 1K splits');
+  const inputs = field.map(([name, value]) => {
+    const line = root.append('div').attr('class', 'row').append('div').attr('class', 'fields');
+    line.append('span').text(name);
+    return line.append('input').attr('type', 'text').property('value', value)
+      .attr('aria-label', `${name} 1K splits`).on('input', () => load());
+  });
+  const controls = root.append('div').attr('class', 'row').append('div').attr('class', 'fields');
+  const play = controls.append('button').attr('type', 'button').text('Play');
+  const slider = controls.append('input').attr('type', 'range').attr('min', 0).attr('step', 1)
+    .attr('aria-label', 'Race clock').on('input', () => { stop(); draw(); });
+  const clock = controls.append('span');
+  const track = root.append('svg').attr('viewBox', '0 0 600 100').attr('fill', 'currentColor')
+    .style('width', '100%').style('max-width', '600px').style('display', 'block').style('font-size', '13px');
+  const table = root.append('table').style('width', '100%').style('margin', '0.4rem 0 0');
+  const note = root.append('p').attr('class', 'verdict').attr('aria-live', 'polite');
+  let runners = [], timer = null;
+  // Kilometres covered at time t, at even pace between splits.
+  const distanceAt = (times, t) => {
+    const k = times.findIndex((x) => x >= t);
+    if (k === -1) return times.length - 1;
+    return k === 0 ? 0 : k - 1 + (t - times[k - 1]) / (times[k] - times[k - 1]);
+  };
+  const stop = () => { if (timer) timer.stop(); timer = null; play.text('Play'); };
+  const draw = () => {
+    const t = +slider.property('value');
+    clock.text(formatTime(t));
+    const x = d3.scaleLinear([0, runners[0].times.length - 1], [45, 585]);
+    track.selectAll('*').remove();
+    d3.range(runners[0].times.length).forEach((km) => {
+      track.append('line').attr('x1', x(km)).attr('x2', x(km)).attr('y1', 0).attr('y2', 84)
+        .attr('stroke', 'currentColor').attr('opacity', 0.2);
+      track.append('text').attr('x', x(km)).attr('y', 98).attr('text-anchor', 'middle').text(`${km}K`);
+    });
+    runners.forEach((r, i) => {
+      const y = 12 + i * 20;
+      track.append('text').attr('x', 0).attr('y', y + 4).text(r.name);
+      track.append('circle').attr('cx', x(distanceAt(r.times, t))).attr('cy', y).attr('r', 7).attr('fill', d3.schemeTableau10[i]);
+    });
+  };
+  const load = () => {
+    stop();
+    const splits = inputs.map((input) => parseSplits(input.property('value')));
+    const valid = splits.every((s) => s && s.length === splits[0].length);
+    table.style('display', valid ? null : 'none');
+    note.text(valid ? 'Positions are compared at each 1K split.' : 'Give every runner the same number of splits (at least two), such as 3:05.');
+    if (!valid) return;
+    runners = splits.map((s, i) => ({ name: field[i][0], times: [0, ...d3.cumsum(s)] }));
+    // Position of each runner at each split: 1 + the number who got there sooner.
+    const places = runners.map((r) => r.times.map((time, k) => 1 + runners.filter((o) => o.times[k] < time - 0.001).length));
+    const rows = runners.map((r, i) => {
+      let passes = 0, passed = 0;
+      for (let k = 2; k < r.times.length; k++) {
+        runners.forEach((o) => {
+          const was = o.times[k - 1] - r.times[k - 1], is = o.times[k] - r.times[k];
+          if (was < 0 && is > 0) passes++;
+          if (was > 0 && is < 0) passed++;
+        });
+      }
+      return [r.name, places[i][1], passes, passed, places[i].slice(1).filter((p) => p === 1).length,
+        places[i][r.times.length - 1], formatTime(r.times[r.times.length - 1])];
+    });
+    table.selectAll('*').remove();
+    const head = ['Runner', 'At 1K', 'Passes', 'Passed', 'Splits led', 'Finish', 'Time'];
+    [head, ...rows].forEach((cells, n) => {
+      const tr = table.append('tr');
+      cells.forEach((c) => tr.append(n ? 'td' : 'th').style('text-align', 'left').text(c));
+    });
+    const end = Math.ceil(d3.max(runners, (r) => r.times[r.times.length - 1]));
+    slider.attr('max', end).property('value', Math.round(end / 2));
+    draw();
+  };
+  play.on('click', () => {
+    if (timer) return stop();
+    if (!inputs.every((input) => parseSplits(input.property('value')))) return;
+    const end = +slider.attr('max');
+    const from = +slider.property('value') >= end ? 0 : +slider.property('value');
+    play.text('Pause');
+    // A whole race plays in about 15 seconds.
+    timer = d3.timer((elapsed) => {
+      const t = Math.min(end, from + (elapsed * end) / 15000);
+      slider.property('value', t);
+      draw();
+      if (t >= end) stop();
+    });
+  });
+  load();
+});
+</script>
+
 #### Race
 
 For coaches, race-level metrics provide invaluable insights that can significantly enhance their training strategies and race preparations. These metrics offer a comprehensive view of how their athletes perform under various conditions and against different levels of competition. By analyzing data such as negative split ratios, pacing consistency, and performance variation across different course segments, coaches can identify areas for improvement in their athletes' race strategies and physical preparation. Moreover, metrics that account for course difficulty and weather conditions allow coaches to set more accurate performance goals and better evaluate their athletes' progress over time, leading to more effective and personalized training programs.
@@ -359,17 +427,213 @@ For example, normalizing data could help you understand if your pacing strategy 
 Min-max scaling is perhaps the most straightforward normalization technique. It scales all values to a fixed range, typically between 0 and 1. This method is intuitive because it preserves the relative differences between data points.
 For instance, if you're comparing split times across different races, min-max scaling would transform the slowest split to 0 and the fastest to 1, with all others falling in between. This allows you to easily see which portions of each race were relatively faster or slower, regardless of the absolute pace.  However, it's important to note that this method is sensitive to outliers and may not account for the overall distribution of split times unless explicitly done so.
 
+<style>
+  .nw { margin: 1rem 0; padding: 0.6rem 0.8rem; border: 1px solid rgba(127, 127, 127, 0.4); border-radius: 6px; font-size: 0.9rem; }
+  .nw .q { font-weight: 600; }
+  .nw .row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; margin-top: 0.3rem; }
+  .nw .fields { flex: 1 1 15rem; display: flex; align-items: center; gap: 0.4rem; min-width: 0; }
+  .nw input, .nw select { font: inherit; padding: 0 0.25rem; min-width: 0; }
+  .nw input { flex: 1; width: 4rem; }
+  .nw svg { flex: 0 1 260px; width: 260px; max-width: 100%; height: auto; font-size: 11px; }
+  .nw .verdict { margin: 0.4rem 0 0; }
+</style>
+
+<div id="norm-minmax" class="nw"></div>
+
+<script>
+// Shared by the normalization widgets in this post.  Requires D3 v7.
+window.NormWidgets = (() => {
+  // "45.2", "7:45" or "1:59:30" to seconds; NaN if it isn't a positive time.
+  const parseTime = (text) => {
+    if (!/^(\d+:){0,2}\d+(\.\d+)?$/.test(text.trim())) return NaN;
+    const seconds = text.trim().split(':').reduce((total, part) => total * 60 + Number(part), 0);
+    return seconds > 0 ? seconds : NaN;
+  };
+  // Comma separated splits; null unless there are at least two valid times.
+  const parseSplits = (text) => {
+    const seconds = text.split(',').map(parseTime);
+    return seconds.length < 2 || seconds.some(Number.isNaN) ? null : seconds;
+  };
+  const formatTime = (seconds) => {
+    const whole = Math.round(seconds * 10) / 10;
+    const h = Math.floor(whole / 3600), m = Math.floor((whole % 3600) / 60);
+    const s = +(whole % 60).toFixed(1);
+    const ss = (s < 10 ? '0' : '') + s;
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  };
+  const stats = (s) => {
+    const mean = d3.mean(s);
+    return { mean, sd: Math.sqrt(d3.mean(s, (t) => (t - mean) ** 2)), range: d3.max(s) - d3.min(s) };
+  };
+  // Small vertical bars, one per split.  Both rows share a scale.
+  const bars = (svg, values, [low, high], format) => {
+    const y = d3.scaleLinear([low, high === low ? low + 1 : high], [44, 14]);
+    const x = d3.scaleBand(d3.range(values.length), [0, 260]).padding(0.15);
+    svg.attr('viewBox', '0 0 260 58');
+    svg.append('line').attr('x2', 260).attr('y1', y(0)).attr('y2', y(0)).attr('stroke', 'currentColor').attr('opacity', 0.4);
+    values.forEach((v, i) => {
+      svg.append('rect').attr('x', x(i)).attr('width', x.bandwidth())
+        .attr('y', Math.min(y(v), y(0))).attr('height', Math.max(1.5, Math.abs(y(v) - y(0))))
+        .attr('fill', d3.schemeTableau10[v < 0 ? 1 : 0])
+        .append('title').text(`split ${i + 1}: ${format(v)}`);
+      if (values.length <= 6) {
+        svg.append('text').attr('x', x(i) + x.bandwidth() / 2).attr('text-anchor', 'middle').attr('fill', 'currentColor')
+          .attr('y', v < 0 ? y(v) + 11 : y(v) - 3).text(format(v));
+      }
+    });
+  };
+  // Two editable rows and a plain-language answer.  compute(rows) gets each row's
+  // field texts and returns { draw: (svg, rowIndex), verdict } or null.
+  const compare = (selector, { question, rows, compute }) => {
+    const root = d3.select(selector);
+    const head = root.append('div').attr('class', 'q');
+    head.append('span').text(question + ' ');
+    const lines = rows.map((row) => {
+      const line = root.append('div').attr('class', 'row');
+      const fields = line.append('div').attr('class', 'fields');
+      fields.append('span').text(row.name);
+      const inputs = row.fields.map((field) => {
+        if (field.before) fields.append('span').text(field.before);
+        return fields.append('input').attr('type', 'text').property('value', field.value)
+          .attr('aria-label', `${row.name} ${field.label}`).on('input', () => update());
+      });
+      return { inputs, svg: line.append('svg').attr('fill', 'currentColor') };
+    });
+    const verdict = root.append('p').attr('class', 'verdict').attr('aria-live', 'polite');
+    function update() {
+      const result = compute(lines.map((l) => l.inputs.map((i) => i.property('value'))));
+      lines.forEach((l, i) => {
+        l.svg.selectAll('*').remove();
+        if (result && result.draw) result.draw(l.svg, i);
+      });
+      verdict.text(result ? result.verdict : 'Check the times: use a format like 7:45, and at least two splits per row.');
+    }
+    update();
+    const setValues = (values) => {
+      lines.forEach((l, i) => l.inputs.forEach((input, j) => input.property('value', values[i][j])));
+      update();
+    };
+    return { head, setValues };
+  };
+  // compare() for two lists of splits.
+  const splits = (selector, { question, initial, transform, domain, format, verdict }) => compare(selector, {
+    question,
+    rows: initial.map(([name, value]) => ({ name, fields: [{ value, label: 'splits, comma separated' }] })),
+    compute: (texts) => {
+      const races = texts.map(([text]) => parseSplits(text));
+      if (races.includes(null)) return null;
+      const values = races.map(transform);
+      const shared = domain || d3.extent([0, ...values.flat()]);
+      return { draw: (svg, i) => bars(svg, values[i], shared, format), verdict: verdict(races, values) };
+    },
+  });
+  return { parseTime, parseSplits, formatTime, stats, compare, splits };
+})();
+document.addEventListener('DOMContentLoaded', () => {
+  const { formatTime, stats } = NormWidgets;
+  // 1 = fastest split, 0 = slowest.  All-equal splits have no shape, so score 0.
+  const score = (s) => s.map((t) => (stats(s).range ? (d3.max(s) - t) / stats(s).range : 0));
+  NormWidgets.splits('#norm-minmax', {
+    question: 'Do a faster and a slower runner pace the same way?',
+    initial: [['A', '6:00, 6:09, 6:12, 6:03'], ['B', '9:00, 9:30, 9:40, 9:10']],
+    transform: score,
+    domain: [0, 1],
+    format: (v) => v.toFixed(2),
+    verdict: ([a, b], [x, y]) => {
+      const same = x.length === y.length && x.every((v, i) => Math.abs(v - y[i]) < 0.05);
+      const paces = `A averages ${formatTime(stats(a).mean)} per split and B ${formatTime(stats(b).mean)}`;
+      return same
+        ? `Yes. ${paces}, but with speed taken out their patterns match exactly. The raw times don't make that obvious.`
+        : `Not quite. ${paces}; with speed taken out, the bars show where their patterns differ.`;
+    },
+  });
+});
+</script>
+
 ###### Age/Gender Normalization
 
 Age/Gender/Regional Normalization involves adjusting raw running times based on established age-graded tables or world records for specific age groups and genders. These tables are typically derived from statistical analyses of top performances across various distances and demographics. For instance, a female runner's marathon time might be normalized against the women's world record, while a male runner's time would be normalized against the men's world record, allowing for a fair comparison of their relative achievements.
 
 The mathematics behind normalization can vary, but a common approach is to calculate a percentage of the age/gender-group world record or to use a performance coefficient. This results in a score that represents how close a runner's performance is to the theoretical best for their age and gender. For example, a normalized score of 80% would indicate that the runner's performance is 80% as good as the world's best for their age and gender in that particular event. This approach not only facilitates fairer comparisons but also provides individual runners with a consistent metric to track their own progress over time, regardless of the natural effects of aging on raw performance.
 
+<div id="norm-record" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { parseTime, formatTime, compare } = NormWidgets;
+  // Outdoor world records [men, women], checked December 2026.  The women's marathon is the mixed-race mark.
+  const events = {
+    '5000m': { records: ['12:35.36', '13:58.06'], times: ['16:00', '17:00'] },
+    '1500m': { records: ['3:26.00', '3:48.68'], times: ['4:15', '4:30'] },
+    '10,000m': { records: ['26:11.00', '28:54.14'], times: ['33:00', '35:00'] },
+    'Marathon': { records: ['1:59:30', '2:09:56'], times: ['2:35:00', '2:45:00'] },
+  };
+  const names = ['Man', 'Woman'];
+  const values = (event) => names.map((_, i) => [events[event].times[i], events[event].records[i]]);
+  const widget = compare('#norm-record', {
+    question: 'Who ran the better race?',
+    rows: names.map((name, i) => ({ name, fields: [
+      { value: events['5000m'].times[i], label: 'time' },
+      { value: events['5000m'].records[i], label: 'record', before: 'record' },
+    ] })),
+    compute: (texts) => {
+      const rows = texts.map(([time, record]) => ({ time: parseTime(time), record: parseTime(record) }));
+      if (rows.some((r) => Number.isNaN(r.time) || Number.isNaN(r.record))) return null;
+      const score = rows.map((r) => (r.record / r.time) * 100);
+      const best = score[0] > score[1] ? 0 : 1;
+      const gap = rows[1 - best].time - rows[best].time;
+      const winner = names[best].toLowerCase();
+      const clock = gap > 0 ? `The ${winner} was ${formatTime(gap)} faster and also ran the stronger race`
+        : gap < 0 ? `The ${names[1 - best].toLowerCase()} was ${formatTime(-gap)} faster, but the ${winner} ran the stronger race`
+        : `Same time on the clock, but the ${winner} ran the stronger race`;
+      return {
+        verdict: Math.abs(score[0] - score[1]) < 0.05 ? 'An even match: both reached the same share of their record.'
+          : `${clock}: ${score[best].toFixed(1)}% of the record against ${score[1 - best].toFixed(1)}%.`,
+        draw: (svg, i) => {
+          const x = d3.scaleLinear([0, Math.max(100, ...score)], [0, 215]);
+          svg.attr('viewBox', '0 0 260 18');
+          svg.append('rect').attr('width', x(100)).attr('height', 18).attr('fill', 'currentColor').attr('opacity', 0.12);
+          svg.append('rect').attr('width', x(score[i])).attr('height', 18).attr('fill', d3.schemeTableau10[0]);
+          svg.append('text').attr('x', 220).attr('y', 13).text(`${score[i].toFixed(1)}%`);
+        },
+      };
+    },
+  });
+  const select = widget.head.append('select').attr('aria-label', 'Event')
+    .on('change', function () { widget.setValues(values(this.value)); });
+  select.selectAll('option').data(Object.keys(events)).join('option').text((d) => d);
+});
+</script>
+
 ###### Relative
 
 Relative normalization is a particularly useful technique in this context. This method involves dividing each split time by the overall race time, resulting in a percentage or decimal representation of how much time was spent on each section of the race relative to the total. For instance, if a runner completes a 10K race in 40 minutes with 5K splits of 19:30 and 20:30, the normalized splits would be 0.4875 and 0.5125, respectively.  This method is particularly powerful for comparing pacing strategies across different race distances or between athletes.
 
-This relative normalization allows us to identify patterns in pacing strategies across different runners, races, or even an individual's performance over time. We can easily see if a runner tends to start strong and fade (resulting in lower normalized values for earlier splits) or if they employ a negative split strategy (with higher normalized values for later splits). This information can be invaluable for coaches and athletes looking to optimize race strategies.
+This relative normalization allows us to identify patterns in pacing strategies across different runners, races, or even an individual's performance over time. When the splits cover equal distances, we can easily see if a runner tends to start strong and fade (resulting in lower normalized values for earlier splits) or if they employ a negative split strategy (with lower normalized values for later splits). This information can be invaluable for coaches and athletes looking to optimize race strategies.
+
+<div id="norm-relative" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { formatTime, stats, splits } = NormWidgets;
+  splits('#norm-relative', {
+    question: 'Who paced more evenly, over different distances?',
+    initial: [['10K halves', '19:30, 20:30'], ['Marathon halves', '1:29:00, 1:31:00']],
+    // Each split's share of the finish time, minus an even share.
+    transform: (s) => s.map((t) => t / d3.sum(s) - 1 / s.length),
+    format: (v) => (v > 0 ? '+' : '') + (v * 100).toFixed(2) + '%',
+    verdict: (races) => {
+      const [a, b] = races.map((s) => ({ gap: stats(s).range, share: (stats(s).range / d3.sum(s)) * 100 }));
+      const gaps = `The raw gaps between fastest and slowest split are ${formatTime(a.gap)} and ${formatTime(b.gap)}. `;
+      if (Math.abs(a.share - b.share) < 0.05) return gaps + 'As shares of finish time, the two were equally even.';
+      const first = a.share < b.share;
+      const names = ['first', 'second'];
+      return gaps + `As shares of finish time they are ${a.share.toFixed(1)}% and ${b.share.toFixed(1)}%, so the ` +
+        `${names[first ? 0 : 1]} row was paced more evenly. That comparison works across any distance.`;
+    },
+  });
+});
+</script>
 
 ###### Distance from Average Pace
 
@@ -377,11 +641,54 @@ For those focused on pacing strategy, normalizing splits based on their distance
 
 For example, if your average pace in a marathon was 8:00/mile, and you ran the first mile in 7:45, it would be normalized to -0.25, indicating you ran 15 seconds faster than your average pace.
 
+<div id="norm-average" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { stats, splits } = NormWidgets;
+  splits('#norm-average', {
+    question: 'Where did each runner lose time?',
+    initial: [['A', '7:45, 7:55, 8:00, 8:05, 8:15'], ['B', '7:55, 8:20, 7:55, 7:55, 7:55']],
+    // Seconds above (+) or below (-) the runner's own average split.
+    transform: (s) => s.map((t) => t - stats(s).mean),
+    format: (v) => (v > 0 ? '+' : '') + Math.round(v) + 's',
+    verdict: (races, values) => {
+      const worst = values.map((v) => `split ${d3.maxIndex(v) + 1} (+${Math.round(d3.max(v))}s)`);
+      const [a, b] = races.map((s) => stats(s).sd.toFixed(1));
+      return `Each runner is measured against their own average, so the problem spot stands out: ${worst[0]} for A, ` +
+        `${worst[1]} for B.` + (a === b ? ` Both have a standard deviation of ${a}s, yet the bars show two different races to coach.` : '');
+    },
+  });
+});
+</script>
+
 ###### Z-Score Normalization
 
 Z-score normalization takes this concept further by expressing each split as a number of standard deviations from the mean. This method is particularly useful when comparing splits across different races or runners, as it accounts for both the average pace and the variability of pace within each race. Z-scores allow us to identify which splits were truly exceptional relative to the runner's overall performance, rather than just fast or slow in absolute terms.
 
 In the context of running splits, a z-score of 0 would represent the average split time, with positive scores indicating slower splits and negative scores faster ones. Z-score normalization is especially valuable when you want to understand how extreme a particular split is relative to the overall distribution of splits in a race or across multiple races.
+
+<div id="norm-zscore" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { formatTime, stats, splits } = NormWidgets;
+  splits('#norm-zscore', {
+    question: 'Is that last split unusual for this runner?',
+    initial: [['Steady', '8:00, 8:01, 7:59, 8:00, 8:15'], ['Erratic', '7:40, 8:20, 7:45, 8:00, 8:15']],
+    // Standard deviations from the runner's own average.
+    transform: (s) => s.map((t) => (stats(s).sd ? (t - stats(s).mean) / stats(s).sd : 0)),
+    format: (v) => (v > 0 ? '+' : '') + v.toFixed(1),
+    verdict: (races, values) => {
+      const [a, b] = races.map((s, i) => ({ time: formatTime(s[s.length - 1]), z: values[i][s.length - 1] }));
+      const describe = ({ z }) => `${z > 0 ? '+' : ''}${z.toFixed(1)}, ${Math.abs(z) >= 1.5 ? 'unusual for them' : 'normal variation'}`;
+      const lead = a.time === b.time ? `The same ${a.time} last split means different things. ` : '';
+      return `${lead}First row: ${describe(a)}. Second row: ${describe(b)}. ` +
+        'A z-score flags splits worth asking about, judged by how much that runner usually varies.';
+    },
+  });
+});
+</script>
 
 ##### Similarity
 
@@ -393,11 +700,11 @@ As runners, we often discuss race strategies in qualitative terms - negative spl
 
 The Earth Mover's Distance (EMD), originally developed for image processing, provides a way to measure the dissimilarity between two probability distributions. In the context of running, we can use it to compare different racing strategies by treating each runner's pace distribution over the course of a race as a probability distribution. This approach allows us to go beyond simple concepts like "negative" or "positive" splits and capture the nuances of how a runner distributes their effort throughout an entire race.
 
-Consider a marathon where we break down a runner's pace into 26 discrete measurements, one for each mile. To transform this into a probability distribution, we normalize these paces so they sum to 1 - essentially creating a distribution that shows what "proportion" of the runner's effort was spent at each mile marker.
+Consider a marathon where we break down a runner's race into segments, such as one for each mile (plus the final 0.2 miles). To transform this into a probability distribution, we divide the time spent in each segment by the finish time, so the values sum to 1. The result shows what proportion of the race was spent on each part of the course, independent of how fast the runner is overall.
 
-Let's look at two hypothetical runners in the Chicago Marathon. Runner A maintains a steady 8:00 minute/mile pace for the first 20 miles, then gradually slows to 8:30 for the final 6.2 miles - a classic "positive split" strategy. Runner B starts at 8:30 minute/mile pace and progressively speeds up, running the final 6.2 miles at 7:30 pace - a "negative split" approach. When we normalize these paces into distributions, we can see Runner A's distribution weighted heavily toward the faster paces in the early miles, while Runner B's distribution shows more density in the faster paces during the later miles.
+Let's look at two hypothetical runners in the Chicago Marathon. Runner A maintains a steady 8:00 minute/mile pace for the first 20 miles, then slows to 8:30 for the final 6.2 miles - a classic "positive split" strategy. Runner B starts at 8:30 minute/mile pace for the first 20 miles, then speeds up to 7:30 pace for the final 6.2 miles - a "negative split" approach. When we turn these into distributions, Runner A's distribution is weighted towards the later miles, where more time was spent per mile, while Runner B's is weighted towards the earlier miles.
 
-The EMD then quantifies how much "work" would be needed to transform Runner A's pace distribution into Runner B's. In this case, it would show a relatively large value, reflecting the substantial difference between their pacing strategies. This becomes particularly interesting when we consider that both runners might finish with the same overall time, despite taking markedly different approaches to distribute their effort throughout the race.
+The EMD then quantifies how much "work" would be needed to transform Runner A's distribution into Runner B's, where work is the share of time moved multiplied by the distance along the course that it is moved. In this case, it would show a relatively large value, reflecting the substantial difference between their pacing strategies. This becomes particularly interesting when we consider that both runners might finish with the same overall time, despite taking markedly different approaches to distribute their effort throughout the race.
 
 This quantitative approach allows us to move beyond simply labeling these as "positive" versus "negative" splits, and instead precisely measure the magnitude of difference between these contrasting strategies.
 
@@ -409,6 +716,67 @@ From a research perspective, the EMD could be used to study large datasets of ra
 
 It's important to note that while the EMD provides a powerful tool for quantifying and comparing race strategies, it doesn't inherently tell us which strategy is better. A large EMD between two runners' strategies doesn't necessarily mean one runner performed better than the other - it simply means their approaches were very different. The value of the EMD lies in its ability to objectively quantify these differences, providing a foundation for further analysis and decision-making.
 
+<div id="emd-strategy" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { parseSplits } = NormWidgets;
+  const root = d3.select('#emd-strategy');
+  root.append('div').attr('class', 'q').text('Both ran negative splits. Did they run the same race?');
+  const colors = [d3.schemeTableau10[0], d3.schemeTableau10[1]];
+  const inputs = [['Gradual', '10:15, 10:05, 9:55, 9:45'], ['Late surge', '10:10, 10:10, 10:10, 9:30']].map(([name, value], i) => {
+    const line = root.append('div').attr('class', 'row').append('div').attr('class', 'fields');
+    line.append('span').attr('aria-hidden', 'true').style('width', '0.8em').style('height', '0.8em')
+      .style('flex', 'none').style('border-radius', '50%').style('background', colors[i]);
+    line.append('span').text(name).style('min-width', '5.5em');
+    return line.append('input').attr('type', 'text').property('value', value)
+      .attr('aria-label', `${name} splits, comma separated`).on('input', () => draw());
+  });
+  const svg = root.append('svg').attr('fill', 'currentColor')
+    .style('display', 'block').style('width', '100%').style('font-size', '12px');
+  const verdict = root.append('p').attr('class', 'verdict').attr('aria-live', 'polite');
+  // Running total of (share of finish time - even share) after each split.
+  const curve = (s) => [0, ...d3.cumsum(s, (v) => v / d3.sum(s) - 1 / s.length)];
+  // For equal segments along a line, EMD is the area between the two running totals.
+  const emd = (a, b) => d3.sum(a, (v, i) => Math.abs(v - b[i])) / (a.length - 1);
+  const percent = (v) => (v * 100).toFixed(2) + '%';
+  function draw() {
+    svg.selectAll('*').remove();
+    const races = inputs.map((input) => parseSplits(input.property('value')));
+    if (races.includes(null) || races[0].length !== races[1].length) {
+      svg.attr('height', 0);
+      verdict.text('Give both runners the same number of splits (at least two), such as 10:15.');
+      return;
+    }
+    const curves = races.map(curve);
+    const even = curves[0].map(() => 0);
+    const W = root.node().clientWidth - 26, H = 240, m = { top: 26, right: 20, bottom: 34, left: 44 };
+    svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    const x = d3.scaleLinear([0, even.length - 1], [m.left, W - m.right]);
+    const y = d3.scaleLinear(d3.extent([0, ...curves.flat()]), [H - m.bottom, m.top]).nice();
+    svg.append('path').attr('fill', 'currentColor').attr('opacity', 0.15)
+      .attr('d', d3.area((v, k) => x(k), (v) => y(v), (v, k) => y(curves[1][k]))(curves[0]));
+    svg.append('g').attr('transform', `translate(${m.left},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickFormat((v) => +(v * 100).toFixed(2) + '%'));
+    svg.append('g').attr('transform', `translate(0,${H - m.bottom})`)
+      .call(d3.axisBottom(x.copy().domain([0, 100])).ticks(5).tickFormat((v) => v + '%'));
+    svg.append('line').attr('x1', m.left).attr('x2', W - m.right).attr('y1', y(0)).attr('y2', y(0))
+      .attr('stroke', 'currentColor').attr('stroke-dasharray', '4 3');
+    svg.append('text').attr('x', 0).attr('y', 12).text('↑ behind even pace, % of finish time (0% = even)');
+    svg.append('text').attr('x', (m.left + W) / 2).attr('y', H - 2).attr('text-anchor', 'middle').text('race distance covered');
+    curves.forEach((c, i) => {
+      svg.append('path').attr('d', d3.line((v, k) => x(k), (v) => y(v))(c))
+        .attr('fill', 'none').attr('stroke', colors[i]).attr('stroke-width', 3);
+      svg.append('g').selectAll('circle').data(c).join('circle')
+        .attr('cx', (v, k) => x(k)).attr('cy', (v) => y(v)).attr('r', 3.5).attr('fill', colors[i]);
+    });
+    verdict.text(`Shaded area = Earth Mover's Distance: ${percent(emd(...curves))}. ` +
+      `Each runner's distance from even pacing: ${percent(emd(curves[0], even))} and ${percent(emd(curves[1], even))}.`);
+  }
+  new ResizeObserver(draw).observe(root.node());
+});
+</script>
+
 ###### Quality
 One particularly effective approach involves dividing a given performance by a relevant record - be it local, regional, national, or world record at the time the race took place. This method allows us to contextualize a performance within its specific temporal and geographical framework. For instance, a 10.00-second 100-meter dash in 1990 would be evaluated differently than the same time achieved in 2024, as the world record and overall competitive landscape have evolved.
 
@@ -416,9 +784,9 @@ By expressing performances as a percentage of the corresponding record, we creat
 
 Let's examine how this works with real performances. Consider three remarkable achievements from different eras: Paavo Nurmi's 14:28.2 5000m from 1924, Emil Zatopek's 13:57.2 from 1954, and Joshua Cheptegei's 12:35.36 from 2020. At first glance, Nurmi's time might appear modest by today's standards. However, when we normalize these performances against the world records of their respective eras (14:28.2 versus 14:28.2 in 1924, 13:57.2 versus 13:51.2 in 1954, and 12:35.36 versus 12:35.36 in 2020), we see that Nurmi's run was 100% of the world record, Zatopek's was 99.3%, and Cheptegei's was 100%. This normalization reveals that all three performances were extraordinarily close in relative quality, despite spanning nearly a century and differing by almost two minutes in absolute terms.
 
-This becomes even more powerful when comparing across events. Take Eliud Kipchoge's 2:01:09 marathon from 2022 (approximately 99.8% of the existing record) and Armand Duplantis's 6.23m pole vault from 2023 (100% as the current record). Despite these performances occurring in radically different disciplines - one endurance-based and one technical - our normalization method allows us to appreciate that both performances represent similar levels of excellence relative to their events.
+This becomes even more powerful when comparing across events. Take Eliud Kipchoge's 2:01:09 marathon from 2022 and Armand Duplantis's 6.23m pole vault from 2023. Each was the world record when it was set, so each scores 100% against the record of its time. Against later records, Kipchoge's run is approximately 98.6% (Sabastian Sawe's 1:59:30, April 2026) and Duplantis's vault is approximately 98.7% (his own 6.31m, March 2026). Despite these performances occurring in radically different disciplines - one endurance-based and one technical - our normalization method allows us to appreciate that both performances represent similar levels of excellence relative to their events. For times, the percentage is the record divided by the performance; for distances and heights, it is the performance divided by the record.
 
-This approach has several advantages. First, it automatically accounts for the inherent differences in absolute times across distances. A 10:00 3000m and a 15:00 5000m might seem hard to compare directly, but if we know they're both 90% of their respective world records, we can immediately grasp their similar levels of excellence. Second, by using records relevant to the time period when a race took place, we can make fairer historical comparisons, acknowledging that a 4:05 mile in 1950 is a very different achievement than the same time today.
+This approach has several advantages. First, it automatically accounts for the inherent differences in absolute times across distances. An 8:06 3000m and a 13:59 5000m might seem hard to compare directly, but if we know they're both about 90% of their respective men's world records (7:17.55 and 12:35.36), we can immediately grasp their similar levels of excellence. Second, by using records relevant to the time period when a race took place, we can make fairer historical comparisons, acknowledging that a 4:05 mile in 1950 is a very different achievement than the same time today.
 
 To further refine our analysis, these normalized values can be used to create a similarity metric based on the contextual quality of the performances. For example, if Athlete A's performance is 0.96 of the relevant record, and Athlete B's is 0.94, the difference metric would be 0.02, translating to a 0.98 similarity metric. This number succinctly expresses how close or far apart these two performances are in terms of their relative quality.
 
@@ -472,7 +840,7 @@ $$ p_{avg} = { \displaystyle\sum_{i=1}^\text{laps} {p_i \over |\text{laps}|}  } 
 
 In the case where the segments are not of the same length, the following formula can be used
 
-$$ p_{avg} = { \displaystyle\sum_{i=1}^\text{segments} {p_is_i \over |\text{segments}|}  } $$
+$$ p_{avg} = { \displaystyle\sum_{i=1}^\text{segments} {p_is_i} \over \displaystyle\sum_{i=1}^\text{segments} {s_i}  } $$
 
 where $$ s_i $$ is the length of the segment.  This formula can be used in any race for any competitor as a method for assessing what position the competitor spent the majority of the race in relative to the other competitors.  This ensures that position changes that occur at the end of a race have minimal influence over the output position.  If a competitor's average position is lower than another, it indicates that the competitor spent the majority of the race behind the other.  If the difference between two average positions is small, then the two competitors were relatively near to each other position-wise for the majority of the race, if large, they were relatively far from each other position-wise.
 
@@ -1028,6 +1396,143 @@ There are a couple common what-if scenarios:
 3. If I sustained a given pace from a given distance onward, how many places would I have gained in the results if all else stayed the same?
 
 
+<div id="what-if" class="nw"></div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const { parseTime, formatTime } = NormWidgets;
+  const root = d3.select('#what-if');
+  root.append('div').attr('class', 'q').text('What would it have taken to move up?');
+  const verdict = root.append('p').attr('class', 'verdict').attr('aria-live', 'polite');
+  const svg = root.append('svg').attr('fill', 'currentColor')
+    .style('display', 'block').style('width', '100%').style('font-size', '12px').style('user-select', 'none');
+  // Typing stays available for exact times.
+  const details = root.append('details');
+  details.append('summary').text('Type exact times');
+  const field = (label, value) => {
+    const line = details.append('div').attr('class', 'row').append('div').attr('class', 'fields');
+    line.append('span').text(label);
+    return line.append('input').attr('type', 'text').property('value', value).attr('aria-label', label)
+      .on('input', () => read());
+  };
+  const othersField = field('Other finishers', '15:02, 15:05, 15:11, 15:14, 15:30');
+  const mineField = field('Your time', '15:18');
+  const lengthField = field('Race (m)', '5000');
+  // start: share of the race run before the change.  pace: new seconds per km.
+  let others, mine, metres, start = 0.6, pace = 180, times, paces;
+  const ordinal = (n) => n + ([, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
+  const place = (time) => 1 + others.filter((o) => o < time).length;
+  const kmLeft = (s) => (metres * (1 - s)) / 1000;
+  const newTime = () => mine * start + pace * kmLeft(start);
+  const clamp = (v, [a, b]) => Math.max(Math.min(a, b), Math.min(Math.max(a, b), v));
+  const layer = () => svg.append('g');
+  const bands = layer(), axes = layer(), strip = layer(), handles = layer();
+  const projected = strip.append('path').attr('d', 'M0,-9 L7,-21 L-7,-21 Z').attr('fill', d3.schemeTableau10[1]);
+  const knob = handles.append('circle').attr('r', 11).attr('fill', d3.schemeTableau10[1])
+    .attr('stroke', '#fff').attr('stroke-width', 2);
+  const makeDraggable = (selection, drag, key) => selection.attr('tabindex', 0).style('cursor', 'grab')
+    .style('touch-action', 'none').call(d3.drag().on('drag', drag)).on('keydown', key);
+  let x, y, tx, W;
+  makeDraggable(knob, (event) => move(x.invert(event.x), y.invert(event.y)), (event) => {
+    const step = { ArrowLeft: [-0.01, 0], ArrowRight: [0.01, 0], ArrowUp: [0, -0.5], ArrowDown: [0, 0.5] }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    move(start + step[0], pace + step[1]);
+  }).attr('aria-label', 'Pace change. Left and right move where it starts, up and down change the pace.');
+  function move(s, p) {
+    start = clamp(s, x.domain());
+    pace = clamp(p, y.domain());
+    draw();
+  }
+  // Index 0 is you, the rest are the other finishers.
+  const setTime = (i, value) => {
+    const v = Math.round(clamp(value, tx.domain()));
+    if (i === 0) mine = v; else others[i - 1] = v;
+    mineField.property('value', formatTime(mine));
+    othersField.property('value', others.map(formatTime).join(', '));
+    draw();
+  };
+  function read() {
+    const o = othersField.property('value').split(',').map(parseTime);
+    const m = parseTime(mineField.property('value')), d = Number(lengthField.property('value'));
+    if ([...o, m].some(Number.isNaN) || !(d > 0)) {
+      verdict.text('Check the values: times look like 15:18, and the race length is in metres.');
+      return;
+    }
+    [others, mine, metres] = [o, m, d];
+    const all = [mine, ...others];
+    const pad = Math.max(4, (d3.max(all) - d3.min(all)) * 0.15);
+    times = [d3.min(all) - pad, d3.max(all) + pad];
+    const changes = o.map((other) => (other - mine * 0.6) / kmLeft(0.6));
+    const margin = Math.max(3, (d3.max(changes) - d3.min(changes)) * 0.25);
+    paces = [d3.min(changes) - margin, d3.max(changes) + margin];
+    pace = clamp(pace, paces);
+    draw();
+  }
+  function draw() {
+    if (!times) return;
+    W = root.node().clientWidth - 26;
+    const H = 330, left = 40, right = W - 12, top = 112, bottom = H - 34;
+    svg.attr('viewBox', `0 0 ${W} ${H}`).attr('height', H);
+    x = d3.scaleLinear([0, 0.95], [left, right]);
+    y = d3.scaleLinear(paces, [top, bottom]);
+    tx = d3.scaleLinear(times, [left, right]);
+    // Finish line strip: drag any dot to change a time.
+    strip.attr('transform', 'translate(0,44)');
+    strip.selectAll('.axis').data([0]).join('g').attr('class', 'axis')
+      .call(d3.axisBottom(tx).ticks(Math.max(3, W / 90)).tickFormat(formatTime));
+    strip.selectAll('.title').data([0]).join('text').attr('class', 'title').attr('y', -30)
+      .text('Finish times (drag the dots). Blue is you, ▼ is your what-if.');
+    strip.selectAll('circle').data([mine, ...others]).join((enter) => enter.append('circle').each(function (d, i) {
+      makeDraggable(d3.select(this).datum(i), (event) => setTime(i, tx.invert(event.x)), (event) => {
+        const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        setTime(i, (i ? others[i - 1] : mine) + step);
+      });
+    }).datum((d, i) => (i ? others[i - 1] : mine)))
+      .attr('r', (d, i) => (i ? 7 : 9)).attr('cx', (d, i) => tx(i ? others[i - 1] : mine))
+      .attr('fill', (d, i) => (i ? '#888' : d3.schemeTableau10[0]))
+      .attr('aria-label', (d, i) => `${i ? 'Finisher ' + i : 'You'}: ${formatTime(i ? others[i - 1] : mine)}`);
+    projected.attr('transform', `translate(${tx(clamp(newTime(), times))},0)`).raise();
+    // Bands: every (start, pace) pair that earns the same place.
+    const sorted = [...others].sort(d3.ascending);
+    const starts = d3.range(0, 96).map((i) => i / 100);
+    const limit = (time, s) => clamp((time - mine * s) / kmLeft(s), paces);
+    const areas = d3.range(sorted.length + 1).map((i) => ({
+      place: i + 1,
+      fast: (s) => (i === 0 ? paces[0] : limit(sorted[i - 1], s)),
+      slow: (s) => (i === sorted.length ? paces[1] : limit(sorted[i], s)),
+    }));
+    bands.selectAll('path').data(areas).join('path')
+      .attr('fill', d3.schemeTableau10[0]).attr('stroke', '#fff').attr('stroke-width', 1)
+      .attr('opacity', (a) => (a.place === place(newTime()) ? 0.85 : 0.1 + 0.4 * (1 - (a.place - 1) / areas.length)))
+      .attr('d', (a) => d3.area((s) => x(s), (s) => y(a.fast(s)), (s) => y(a.slow(s)))(starts));
+    // Label each band where it is widest.
+    const height = (a, s) => y(a.slow(s)) - y(a.fast(s));
+    const widest = areas.map((a) => d3.greatest(d3.range(2, 19).map((i) => i / 20), (s) => height(a, s)));
+    bands.selectAll('text').data(areas).join('text').attr('text-anchor', 'middle')
+      .attr('x', (a, i) => x(widest[i]))
+      .attr('y', (a, i) => (y(a.fast(widest[i])) + y(a.slow(widest[i]))) / 2 + 4)
+      .text((a, i) => (height(a, widest[i]) > 11 ? ordinal(a.place) : ''));
+    axes.selectAll('.px').data([0]).join('g').attr('class', 'px').attr('transform', `translate(0,${bottom})`)
+      .call(d3.axisBottom(x).ticks(Math.max(3, W / 90)).tickFormat((s) => Math.round(s * metres) + 'm'));
+    axes.selectAll('.py').data([0]).join('g').attr('class', 'py').attr('transform', `translate(${left},0)`)
+      .call(d3.axisLeft(y).ticks(5).tickFormat(formatTime));
+    axes.selectAll('.title').data(['↑ faster pace per km', 'where you change pace →']).join('text').attr('class', 'title')
+      .attr('x', (d, i) => (i ? right : 0)).attr('y', (d, i) => (i ? H - 2 : top - 10))
+      .attr('text-anchor', (d, i) => (i ? 'end' : 'start')).text((d) => d);
+    knob.attr('cx', x(start)).attr('cy', y(pace));
+    const now = place(mine), then = place(newTime()), gained = now - then;
+    verdict.text(`Run ${formatTime(pace)} per km from ${Math.round(start * metres)}m: ${formatTime(newTime())}, ` +
+      `${ordinal(then)} instead of ${ordinal(now)}` +
+      (gained ? ` (${Math.abs(gained)} ${Math.abs(gained) === 1 ? 'place' : 'places'} ${gained > 0 ? 'gained' : 'lost'}).` : '.'));
+  }
+  read();
+  new ResizeObserver(draw).observe(root.node());
+});
+</script>
+
 We can do all of these calculations of these calculationwithout using any advanced math:
 {% highlight python %}{% raw %}def calc_speed(time, distance):
     """
@@ -1204,7 +1709,7 @@ Moving on to the last question last question:  <q>If I sustained a given pace fr
             * Energy conservation needs
 
     Example:
-        >>> max_speed = 5.0  # m/s
+        >>> max_speed = 6.0  # m/s
         >>> competitor_speeds = [4.8, 4.9, 5.1]  # m/s
         >>> competitor_distances = [10, 20, 30]  # meters ahead
         >>> competitor_distances_remaining = [100, 100, 100]  # meters to finish

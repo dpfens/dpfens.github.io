@@ -533,8 +533,7 @@ function emd(a: number[], b: number[], cost: (i: number, j: number) => number): 
 
   using r = g.minCostFlow(S, T, undefined, costs);
   return r.flow > 0 ? r.cost / r.flow : 0;
-}
-{% endraw %}{% endhighlight %}
+}{% endraw %}{% endhighlight %}
 
 Because `cost` is a function, the same code works for bins on a line, points on a map, or colors in a palette:
 
