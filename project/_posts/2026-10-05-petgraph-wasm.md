@@ -284,9 +284,9 @@ New units can go through the same edit guard as any other change, covered in the
 
 {% include components/heading.html heading='Guarding Every Edit, and Saying How to Fix It' level=4 %}
 
-In an editor where users draw dependencies, you have to answer "can this edge be added?" on every attempt, sometimes on every pointer move while a connector is being dragged. Adding an edge from `source` to `target` creates a cycle exactly when `target` can already reach `source`, so a single reachability query settles it without touching the graph.
+In an editor where users draw dependencies, you have to check if an edge can be validly added on every attempt, sometimes on every pointer move while a connector is being dragged. Adding an edge from `source` to `target` creates a cycle exactly when `target` can already reach `source`, so a single reachability query settles it without touching the graph.
 
-When the answer is no, don't just say no. Once the user lets go of the connector, run the edit on a copy and ask which edges would break the cycle. The clone costs more than the reachability check, so save it for the drop rather than every pointer move.
+Once the user lets go of the connector, run the edit on a copy and check which edges would break the cycle. The clone costs more than the reachability check, so save it for the drop rather than every pointer move.
 
 `tryAddDependency` treats an existing edge as a success, rejects self-loops and cycle-closing edges, and otherwise adds the edge. It assumes the graph is acyclic to begin with, which is the invariant the guard maintains.
 
@@ -378,11 +378,11 @@ Permission systems get the same benefit. "Has access" becomes "has access becaus
 
 {% include components/heading.html heading='Structure, Capacity, and Scheduling' level=3 %}
 
-The ripple recipes ask what a single change touches. These ask something about the graph as a whole: how it divides, what holds it together, where it is constrained, and in what order work can happen. In `petgraph-wasm` they are fast enough to rerun on every edit.
+The ripple recipes checks what a single change touches. These are more holistic, checking how it divides, what holds it together, where it is constrained, and in what order work can happen. In `petgraph-wasm` they are fast enough to rerun on every edit.
 
 {% include components/heading.html heading='Analyzing Each Component on Its Own' level=4 %}
 
-A graph is often several unrelated graphs in one.  The dependencies of separate teams, and unconnected clusters in a social network which have no edges to other node in the graph. If you run a normalized centrality on the whole graph, the normalized scores are scaled by the size of the whole graph, so a clear hub in a five-node cluster looks unimportant next to a hub in a five-hundred-node cluster. To rank nodes fairly, we can split the graph by component and score each piece separately.
+A graph is often several unrelated graphs in one. For example, the dependencies of separate teams, and unconnected clusters in a social network which have no edges to other node in the graph. If you run a normalized centrality on the whole graph, the normalized scores are scaled by the size of the whole graph, so a clear hub in a five-node cluster looks unimportant next to a hub in a five-hundred-node cluster. To rank nodes fairly, we can split the graph by component and score each piece separately.
 
 `connectedComponents()` returns one label per node. For each distinct label, clone the graph, drop every node with a different label using `retainNodes`, and run the analysis on what is left. Because this is a `StableDigraph`, removing nodes does not renumber the survivors, so the node ids in each result still refer to your original graph. The cost is one `clone` per component, which is fine for a handful of clusters but may be worth rethinking if you have thousands of tiny ones.
 
@@ -407,7 +407,7 @@ g.free();
 
 {% include components/heading.html heading='A Draggable Bottleneck' level=4 %}
 
-[Max flow](https://en.wikipedia.org/wiki/Maximum_flow_problem) answers "how much can get from here to there?" for anything with capacities: pipes, bandwidth, the throughput of a pipeline, people moving through a venue. Edge weights are the capacities, and `maxFlow(source, sink)` returns the total flow, the flow on every edge, and the min cut, which is the set of nodes on the source's side of the narrowest cross-section of the network.
+[Max flow](https://en.wikipedia.org/wiki/Maximum_flow_problem) determined how much of something can flow between it's producer(s) and consumer(s) for anything with capacities: pipes, bandwidth, the throughput of a pipeline, people moving through a venue, etc. Edge weights are the capacities, and `maxFlow(source, sink)` returns the total flow, the flow on every edge, and the min cut, which is the set of nodes on the source's side of the narrowest cross-section of the network.
 
 Edges whose flow equals their capacity are saturated. The saturated edges that cross from the source side to the other side make up the min cut, and those are the ones limiting the whole network from having a higher capacity (also called a bottleneck). Widening a saturated edge that does not cross the cut changes nothing. Hook this up to a capacity slider or to draggable source and sink handles, recompute on each move, and shade the two sides while coloring the saturated edges.
 
