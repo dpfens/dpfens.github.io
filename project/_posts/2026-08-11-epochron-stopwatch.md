@@ -1,6 +1,6 @@
 ---
 layout: post
-title: "Epochron Multi-Stopwatch"
+title: "Building Epochron Multi-Stopwatch"
 description: Most stopwatches assume one runner and one clock. Epochron is built for coaches and timers tracking multiple people at once.  It supports group stopwatches for relays, heats, or ranked comparisons, and get live split predictions mid-race instead of doing the math yourself. It runs entirely in the browser, works offline (built for track meets with no signal), and keeps all data on your device. No account required.
 keywords: track and field, timing, stopwatch, groups, racing
 tags: typescript angular running math
@@ -10,7 +10,7 @@ introduction: Most stopwatches assume one runner and one clock. Epochron is buil
 
 A recurring theme for personal projects is stuff that's distance running / track & field projects due to my past as a runner.  When combined with my preference for grassroots projects, I tend to try to find gaps in what can be done technically and what is already being done.  In the distance running world, that gap seems to be wide, (for reasons I will leave to other posts).
 
-This project  was originally self-dogfooding.  I went to a track meet to watch my old college team compete.  I tried to track splits during races on my phone, but had trouble focusing on the race while also keeping splits, particularly when multiple competitors were involved. This seemed like a tractable problem, so I built a first version of a multi-stopwatch over the course of a couple weeks during the evening.  It wasn't perfect, but it made managing multiple stopwatches much easier than the other apps available at the time.
+This project was originally self-dogfooding.  I went to a track meet to watch my old college team compete.  I tried to track splits during races on my phone, but had trouble focusing on the race while also keeping splits, particularly when multiple competitors were involved. This seemed like a tractable problem, so I built a first version of a multi-stopwatch over the course of a couple weeks during the evening.  It wasn't perfect, but it made managing multiple stopwatches much easier than the other apps available at the time.
 
 I kept idly coming up with feature my ideal stopwatch would have, but I realized I had made some fundamental mistakes in my haste to get a working version that would fundamentally prevent me from implementing them.  I eventually decided to start over to build a better version to resolve those issues so I could add more meaningful features.
 
@@ -20,7 +20,7 @@ Epochron runs as many stopwatches as you need, at once, in a browser.  Each one 
 
 It installs as a <abbr title="Progressive Web App">PWA</abbr>, so it can live on a phone's home screen and keeps working without a signal, which matters because cell service at many cross country/track meets is reliably terrible.  Everything stays on the device: so no data leaves the browser.  That's partly a privacy stance and partly a practical one, since a tool that needs a server is a tool that fails in the field.
 
-It's built in Angular v22 and TypeScript, free, and the source is [on GitHub](https://github.com/dpfens/stopwatch).  It can be [used](https://stopwatch.dougfenstermacher.com/) without sign-ups or downloads.
+It's built in Angular v22 and TypeScript, free, and the source is [on GitHub](https://github.com/dpfens/stopwatch).  It can be [used](https://dougfenstermacher.com/stopwatch) without sign-ups or downloads.
 
 ![The main stopwatch view, running several timers at once](/assets/img/epochron-group.png){: .w-100}
 
@@ -187,4 +187,4 @@ As with timing predictions, these implementations are domain-agnostic and are ai
 
 {% include components/heading.html heading='Try It' level=3 %}
 
-Epochron is live at [stopwatch.dougfenstermacher.com](https://stopwatch.dougfenstermacher.com/) and the source is at [github.com/dpfens/stopwatch](https://github.com/dpfens/stopwatch), under the Unlicense.  It's at v0.2.0 and still moving; if you time things for a living or a hobby and something here does not fit how you actually work, I want to hear about it.
+Epochron is live at [dougfenstermacher.com/stopwatch](https://dougfenstermacher.com/stopwatch) and the source is at [github.com/dpfens/stopwatch](https://github.com/dpfens/stopwatch), under the Unlicense.  It's at v0.2.0 and still moving; if you time things for a living or a hobby and something here does not fit how you actually work, I want to hear about it.
