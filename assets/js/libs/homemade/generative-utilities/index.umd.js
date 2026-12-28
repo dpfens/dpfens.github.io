@@ -4871,7 +4871,7 @@
         }
     }
 
-    var index$x = /*#__PURE__*/Object.freeze({
+    var index$y = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinarySplitStrategy: BinarySplitStrategy,
         FibonacciSplitStrategy: FibonacciSplitStrategy,
@@ -5593,7 +5593,7 @@
         };
     }
 
-    var index$w = /*#__PURE__*/Object.freeze({
+    var index$x = /*#__PURE__*/Object.freeze({
         __proto__: null,
         buildGridEdges: buildGridEdges,
         remapLabelsDense: remapLabelsDense,
@@ -5601,22 +5601,22 @@
         segmentGrid: segmentGrid
     });
 
-    var index$v = /*#__PURE__*/Object.freeze({
+    var index$w = /*#__PURE__*/Object.freeze({
         __proto__: null,
         IndexedUnionFind: IndexedUnionFind,
         KeyedUnionFind: KeyedUnionFind,
         SpatialHash: SpatialHash,
         conversion: conversion,
-        felzenszwalbHuttenlocher: index$w,
+        felzenszwalbHuttenlocher: index$x,
         mapping: mapping,
-        trees: index$x
+        trees: index$y
     });
 
-    var index$u = /*#__PURE__*/Object.freeze({
+    var index$v = /*#__PURE__*/Object.freeze({
         __proto__: null,
         color: color$1,
         types: vector,
-        utils: index$v
+        utils: index$w
     });
 
     /**
@@ -6482,7 +6482,7 @@
         XMeans: XMeans
     });
 
-    var index$t = /*#__PURE__*/Object.freeze({
+    var index$u = /*#__PURE__*/Object.freeze({
         __proto__: null,
         clustering: clustering
     });
@@ -6845,8 +6845,8 @@
     const LAMBDA_MIN = 380;
     const LAMBDA_MAX = 780;
     const LAMBDA_STEP = 10;
-    const SAMPLES = (LAMBDA_MAX - LAMBDA_MIN) / LAMBDA_STEP + 1; // 41
-    const WAVELENGTHS = Array.from({ length: SAMPLES }, (_, i) => LAMBDA_MIN + i * LAMBDA_STEP);
+    const SAMPLES$1 = (LAMBDA_MAX - LAMBDA_MIN) / LAMBDA_STEP + 1; // 41
+    const WAVELENGTHS = Array.from({ length: SAMPLES$1 }, (_, i) => LAMBDA_MIN + i * LAMBDA_STEP);
     /** CIE D65 relative spectral power, 380-780 nm in 10 nm steps. */
     const D65 = [
         49.9755, 54.6482, 82.7549, 91.486, 93.4318, 86.6823, 104.865, 117.008, 117.812, 114.861,
@@ -6883,8 +6883,8 @@
      * errors of the analytic observer fit.
      */
     const WEIGHTS = (() => {
-        const rows = [0, 1, 2].map(() => new Float64Array(SAMPLES));
-        for (let i = 0; i < SAMPLES; i++) {
+        const rows = [0, 1, 2].map(() => new Float64Array(SAMPLES$1));
+        for (let i = 0; i < SAMPLES$1; i++) {
             const [x, y, z] = cieXyz(WAVELENGTHS[i]);
             const power = D65[i];
             for (let c = 0; c < 3; c++) {
@@ -6896,7 +6896,7 @@
             let sum = 0;
             for (const v of row)
                 sum += v;
-            for (let i = 0; i < SAMPLES; i++)
+            for (let i = 0; i < SAMPLES$1; i++)
                 row[i] /= sum;
         }
         return rows;
@@ -6906,7 +6906,7 @@
         for (let c = 0; c < 3; c++) {
             const row = WEIGHTS[c];
             let s = 0;
-            for (let i = 0; i < SAMPLES; i++)
+            for (let i = 0; i < SAMPLES$1; i++)
                 s += row[i] * reflectance[i];
             out[c] = s;
         }
@@ -6923,33 +6923,20 @@
     const CHANNEL_MARGIN = 1e-3;
     const CONTINUATION_STEPS = 8;
     const MAX_LM_ITERATIONS = 40;
+    /**
+     * Fits a spectrum from scratch on every call (about 150 µs). Wrap it in a
+     * `CachingReflectanceModel` to remember spectra; the mixers do that by default.
+     */
     class SigmoidReflectanceModel {
         wavelengths = WAVELENGTHS;
-        cache = new Map();
-        cacheSize;
-        constructor(options = {}) {
-            this.cacheSize = options.cacheSize ?? 4096;
-        }
-        toReflectance({ r, g, b }) {
-            const key = `${r},${g},${b}`;
-            const hit = this.cache.get(key);
-            if (hit)
-                return hit.slice();
-            const lin = rgbToLinearRgb({ r, g, b });
+        toReflectance(color) {
+            const lin = rgbToLinearRgb(color);
             const target = [
                 clampMargin(lin.r),
                 clampMargin(lin.g),
                 clampMargin(lin.b),
             ];
-            const spectrum = spectrumOf(fitCoefficients(target));
-            if (this.cacheSize > 0) {
-                if (this.cache.size >= this.cacheSize) {
-                    // Maps iterate in insertion order: drop the oldest entry.
-                    this.cache.delete(this.cache.keys().next().value);
-                }
-                this.cache.set(key, spectrum.slice());
-            }
-            return spectrum;
+            return spectrumOf(fitCoefficients(target));
         }
         toLinearRgb(reflectance) {
             const [r, g, b] = integrate(reflectance);
@@ -6960,8 +6947,8 @@
         return v < CHANNEL_MARGIN ? CHANNEL_MARGIN : v > 1 - CHANNEL_MARGIN ? 1 - CHANNEL_MARGIN : v;
     }
     function spectrumOf(c) {
-        const out = new Float64Array(SAMPLES);
-        for (let i = 0; i < SAMPLES; i++) {
+        const out = new Float64Array(SAMPLES$1);
+        for (let i = 0; i < SAMPLES$1; i++) {
             const u = U[i];
             out[i] = sigmoid((c[0] * u + c[1]) * u + c[2]);
         }
@@ -7040,7 +7027,7 @@
             [0, 0, 0],
             [0, 0, 0],
         ];
-        for (let i = 0; i < SAMPLES; i++) {
+        for (let i = 0; i < SAMPLES$1; i++) {
             const u = U[i];
             const slope = sigmoidSlope((c[0] * u + c[1]) * u + c[2]);
             const basis = [u * u, u, 1];
@@ -7066,6 +7053,57 @@
         ];
     }
 
+    const DEFAULT_REFLECTANCE_CACHE_SIZE = 4096;
+    class CachingReflectanceModel {
+        inner;
+        cache = new Map();
+        cacheSize;
+        constructor(inner, options = {}) {
+            this.inner = inner;
+            const size = options.cacheSize ?? DEFAULT_REFLECTANCE_CACHE_SIZE;
+            if (!Number.isInteger(size) || size < 0) {
+                throw new RangeError(`cacheSize must be a non-negative integer (got ${size})`);
+            }
+            this.cacheSize = size;
+        }
+        get wavelengths() {
+            return this.inner.wavelengths;
+        }
+        /** Number of spectra currently remembered. */
+        get size() {
+            return this.cache.size;
+        }
+        toReflectance(color) {
+            if (this.cacheSize === 0)
+                return this.inner.toReflectance(color);
+            const key = `${color.r},${color.g},${color.b}`;
+            const hit = this.cache.get(key);
+            if (hit) {
+                // Re-insert so Map order tracks recency: the first key is the stalest.
+                this.cache.delete(key);
+                this.cache.set(key, hit);
+                return hit.slice();
+            }
+            const spectrum = this.inner.toReflectance(color);
+            if (this.cache.size >= this.cacheSize) {
+                this.cache.delete(this.cache.keys().next().value);
+            }
+            this.cache.set(key, spectrum.slice());
+            return spectrum;
+        }
+        toLinearRgb(reflectance) {
+            return this.inner.toLinearRgb(reflectance);
+        }
+        /** Forget every remembered spectrum. */
+        clear() {
+            this.cache.clear();
+        }
+    }
+    /** What the spectral mixers use when no `model` is given. */
+    function defaultReflectanceModel() {
+        return new CachingReflectanceModel(new SigmoidReflectanceModel());
+    }
+
     /** Keeps K/S finite for a perfect absorber (R = 0). */
     const MIN_REFLECTANCE = 1e-4;
     /**
@@ -7088,7 +7126,7 @@
         scattering;
         constructor(options = {}) {
             super();
-            this.model = options.model ?? new SigmoidReflectanceModel();
+            this.model = options.model ?? defaultReflectanceModel();
             this.scattering = options.scattering ?? (() => 1);
         }
         /**
@@ -7130,7 +7168,7 @@
         model;
         constructor(options = {}) {
             super();
-            this.model = options.model ?? new SigmoidReflectanceModel();
+            this.model = options.model ?? defaultReflectanceModel();
         }
         /** φ: RGB -> log transmittance per wavelength. */
         encode(color) {
@@ -7511,9 +7549,10 @@
         }
     }
 
-    var index$s = /*#__PURE__*/Object.freeze({
+    var index$t = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AbstractColorMixer: AbstractColorMixer,
+        CachingReflectanceModel: CachingReflectanceModel,
         DEFAULT_DAB_SPREAD: DEFAULT_DAB_SPREAD,
         FeatureSpaceMixer: FeatureSpaceMixer,
         GammaMixer: GammaMixer,
@@ -8744,7 +8783,7 @@
         regionMeanColors: regionMeanColors
     });
 
-    var index$r = /*#__PURE__*/Object.freeze({
+    var index$s = /*#__PURE__*/Object.freeze({
         __proto__: null,
         balance: balance$1,
         dabLayout: dabLayout,
@@ -8753,9 +8792,9 @@
         weight: weight
     });
 
-    var index$q = /*#__PURE__*/Object.freeze({
+    var index$r = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        color: index$r
+        color: index$s
     });
 
     /**
@@ -9025,16 +9064,16 @@
         }
     }
 
-    var index$p = /*#__PURE__*/Object.freeze({
+    var index$q = /*#__PURE__*/Object.freeze({
         __proto__: null,
         HaltonSampler: HaltonSampler,
         RobertsSampler: RobertsSampler,
         SobolSampler: SobolSampler
     });
 
-    var index$o = /*#__PURE__*/Object.freeze({
+    var index$p = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        lowDiscrepancy: index$p
+        lowDiscrepancy: index$q
     });
 
     /** Construct a module. Params default to empty for non-parametric use. */
@@ -9869,7 +9908,7 @@
         };
     }
 
-    var index$n = /*#__PURE__*/Object.freeze({
+    var index$o = /*#__PURE__*/Object.freeze({
         __proto__: null,
         Turtle2D: Turtle2D,
         Turtle3D: Turtle3D,
@@ -10669,7 +10708,7 @@
      *   parser/        — classic L-system text syntax
      */
 
-    var index$m = /*#__PURE__*/Object.freeze({
+    var index$n = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ALWAYS: ALWAYS,
         And: And,
@@ -10707,7 +10746,7 @@
         rule: rule,
         tmpl: tmpl,
         traceRewrite: traceRewrite,
-        turtle: index$n,
+        turtle: index$o,
         wordToString: wordToString
     });
 
@@ -11710,7 +11749,7 @@
         }
     }
 
-    var index$l = /*#__PURE__*/Object.freeze({
+    var index$m = /*#__PURE__*/Object.freeze({
         __proto__: null,
         CatmullRomInterpolator: CatmullRomInterpolator,
         CubicBezierInterpolator: CubicBezierInterpolator,
@@ -11885,7 +11924,7 @@
         }
     }
 
-    var index$k = /*#__PURE__*/Object.freeze({
+    var index$l = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BilinearInterpolator: BilinearInterpolator,
         LinearInterpolator: LinearInterpolator,
@@ -12013,7 +12052,7 @@
         }
     }
 
-    var index$j = /*#__PURE__*/Object.freeze({
+    var index$k = /*#__PURE__*/Object.freeze({
         __proto__: null,
         PerlinInterpolator: PerlinInterpolator
     });
@@ -12783,7 +12822,7 @@
     const result = interpolator.interpolate(points, 0.5);
     */
 
-    var index$i = /*#__PURE__*/Object.freeze({
+    var index$j = /*#__PURE__*/Object.freeze({
         __proto__: null,
         ASpline: ASpline,
         BSpline: BSpline,
@@ -12795,12 +12834,12 @@
         UniformBSplineInterpolator: UniformBSplineInterpolator
     });
 
-    var index$h = /*#__PURE__*/Object.freeze({
+    var index$i = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        cubic: index$l,
-        linear: index$k,
-        miscellaneous: index$j,
-        spline: index$i
+        cubic: index$m,
+        linear: index$l,
+        miscellaneous: index$k,
+        spline: index$j
     });
 
     /**
@@ -17359,7 +17398,7 @@
         }
     }
 
-    var index$g = /*#__PURE__*/Object.freeze({
+    var index$h = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BetaBinomialDistribution: BetaBinomialDistribution$1,
         BetaDistribution: BetaDistribution,
@@ -17840,10 +17879,10 @@
         OrdinalDistribution: OrdinalDistribution
     });
 
-    var index$f = /*#__PURE__*/Object.freeze({
+    var index$g = /*#__PURE__*/Object.freeze({
         __proto__: null,
         categorical: categorical,
-        continuous: index$g,
+        continuous: index$h,
         ordinal: ordinal
     });
 
@@ -18268,7 +18307,7 @@
         }
     }
 
-    var index$e = /*#__PURE__*/Object.freeze({
+    var index$f = /*#__PURE__*/Object.freeze({
         __proto__: null,
         LCGRandom: LCGRandom,
         MersenneTwister: MersenneTwister,
@@ -18278,10 +18317,10 @@
         XORShiftRandom: XORShiftRandom
     });
 
-    var index$d = /*#__PURE__*/Object.freeze({
+    var index$e = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        distribution: index$f,
-        generator: index$e
+        distribution: index$g,
+        generator: index$f
     });
 
     /**
@@ -18748,12 +18787,12 @@
         tanimotoCoefficient: tanimotoCoefficient
     });
 
-    var index$c = /*#__PURE__*/Object.freeze({
+    var index$d = /*#__PURE__*/Object.freeze({
         __proto__: null,
         algorithms: algorithms,
-        interpolation: index$h,
+        interpolation: index$i,
         metricSpace: metricSpace,
-        random: index$d,
+        random: index$e,
         similarity: similarity
     });
 
@@ -20642,7 +20681,7 @@
         }
     }
 
-    var index$b = /*#__PURE__*/Object.freeze({
+    var index$c = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BitangentNoise3D: BitangentNoise3D,
         BitangentNoise4D: BitangentNoise4D,
@@ -21525,7 +21564,7 @@
         }
     }
 
-    var index$a = /*#__PURE__*/Object.freeze({
+    var index$b = /*#__PURE__*/Object.freeze({
         __proto__: null,
         BinPacker: BinPacker,
         CirclePacker: CirclePacker,
@@ -21847,17 +21886,17 @@
         }
     }
 
-    var index$9 = /*#__PURE__*/Object.freeze({
+    var index$a = /*#__PURE__*/Object.freeze({
         __proto__: null,
         PoissonDiskSampler: PoissonDiskSampler,
         assignMeanBalanced: assignMeanBalanced
     });
 
-    var index$8 = /*#__PURE__*/Object.freeze({
+    var index$9 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        noise: index$b,
-        packing: index$a,
-        sampling: index$9
+        noise: index$c,
+        packing: index$b,
+        sampling: index$a
     });
 
     class AbstractTilingAlgorithm {
@@ -21934,8 +21973,8 @@
      * by pairing each triangle with its mirror partner along the shared hypotenuse,
      * which always reconstitutes a unit square.
      */
-    const Vec2$3 = Vector.forDimension(2);
-    const v2$1 = (x, y) => new Vec2$3([x, y]);
+    const Vec2$7 = Vector.forDimension(2);
+    const v2$1 = (x, y) => new Vec2$7([x, y]);
     const SQRT2 = Math.sqrt(2);
     const DELTA = 1 + SQRT2; // silver ratio (linear inflation factor)
     const INV_DELTA = 1 / DELTA; // = √2 - 1
@@ -23530,7 +23569,7 @@
         }
     }
 
-    const Vec2$2 = Vector.forDimension(2);
+    const Vec2$6 = Vector.forDimension(2);
     /**
      * General 2D affine transform. Immutable.
      *
@@ -23589,7 +23628,7 @@
             if (m instanceof AffineTransform2D)
                 return m;
             const probe = (x, y) => {
-                const v = m.transform(new Vec2$2([x, y]));
+                const v = m.transform(new Vec2$6([x, y]));
                 return [v.get(0), v.get(1)];
             };
             const [tx, ty] = probe(0, 0);
@@ -23677,7 +23716,7 @@
             return points.map((p) => this.apply(p));
         }
         transform(vector) {
-            return new Vec2$2(this.apply([vector.get(0), vector.get(1)]));
+            return new Vec2$6(this.apply([vector.get(0), vector.get(1)]));
         }
         /** Largest distance between `this.apply(src[i])` and `dst[i]`. */
         maxResidual(src, dst) {
@@ -23960,7 +23999,7 @@
         toPoint: toPoint
     });
 
-    const Vec2$1 = Vector.forDimension(2);
+    const Vec2$5 = Vector.forDimension(2);
     /**
      * A prototile placed in the world by an affine frame.
      *
@@ -23995,7 +24034,7 @@
         }
         /** World-space vertices, in the prototile's canonical order (so clockwise only if the canonical order is). */
         get vertices() {
-            return (this._vertices ??= this.points().map((p) => new Vec2$1(p)));
+            return (this._vertices ??= this.points().map((p) => new Vec2$5(p)));
         }
         /**
          * Prototile metadata, plus depth, path, id and mirrored. Built on first
@@ -24425,7 +24464,7 @@
         }
     }
 
-    const Vec2 = Vector.forDimension(2);
+    const Vec2$4 = Vector.forDimension(2);
     /**
      * Runs any SubstitutionSystem as a TilingAlgorithm.
      *
@@ -24752,7 +24791,7 @@
                 tiles,
                 tileList: this.tileList,
                 countsByType,
-                boundary: convexHull(allPoints).map((p) => new Vec2(p)),
+                boundary: convexHull(allPoints).map((p) => new Vec2$4(p)),
                 generation,
                 metadata: {
                     ...this.state.metadata,
@@ -25063,6 +25102,17 @@
     const lineTo$1 = (to) => ({ kind: 'L', to });
     const cubicTo$1 = (c1, c2, to) => ({ kind: 'C', c1, c2, to });
     const closePath$1 = () => ({ kind: 'Z' });
+    /** Full SVG-style elliptical arc. `xAxisRotation` is in radians. */
+    function arcTo$1(to, rx, ry, xAxisRotation, largeArc, sweep) {
+        if (!Number.isFinite(rx) || !Number.isFinite(ry) || !Number.isFinite(xAxisRotation)) {
+            throw new Error('Arc radii and rotation must be finite numbers');
+        }
+        return { kind: 'A', rx, ry, xAxisRotation, largeArc, sweep, to };
+    }
+    /** Circular arc of the given radius. */
+    function circularArcTo$1(to, radius, sweep, largeArc = false) {
+        return arcTo$1(to, radius, radius, 0, largeArc, sweep);
+    }
     /** `M p0 L p1 L p2 ...` (plus `Z` if `closed`). Empty input gives an empty path. */
     function segmentsFromPoints$1(points, closed = false) {
         if (points.length === 0)
@@ -25215,6 +25265,118 @@
         }
         return out;
     }
+    // ---------------------------------------------------------------------------
+    // Flatten (bridge to the points-only interfaces)
+    // ---------------------------------------------------------------------------
+    function flattenCubic$1(from, c, tolerance, out) {
+        const x0 = from.get(0), y0 = from.get(1);
+        const x1 = c.c1.get(0), y1 = c.c1.get(1);
+        const x2 = c.c2.get(0), y2 = c.c2.get(1);
+        const x3 = c.to.get(0), y3 = c.to.get(1);
+        // Wang's formula: n segments keep the deviation below `tolerance`.
+        const m = Math.max(Math.hypot(x0 - 2 * x1 + x2, y0 - 2 * y1 + y2), Math.hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3));
+        const n = Math.max(1, Math.ceil(Math.sqrt((0.75 * m) / tolerance)));
+        for (let i = 1; i < n; i++) {
+            const t = i / n;
+            const mt = 1 - t;
+            const w0 = mt * mt * mt, w1 = 3 * mt * mt * t, w2 = 3 * mt * t * t, w3 = t * t * t;
+            out.push(vec2$5(w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3, w0 * y0 + w1 * y1 + w2 * y2 + w3 * y3));
+        }
+        out.push(c.to);
+    }
+    /**
+     * Flattens a path into polylines so it can feed the points-based interfaces
+     * (`IPointReducer`, `ICurveFitter`, `IPathCommandGenerator`).
+     *
+     * @param tolerance - Maximum distance between a curve and its polyline.
+     *   Arcs are approximated by cubics first (see `arcToCubics`).
+     */
+    function flattenSegments$1(segments, tolerance = 0.01) {
+        if (!(tolerance > 0))
+            throw new RangeError('tolerance must be positive');
+        const out = [];
+        let poly;
+        let start;
+        let cur;
+        // Drawing after `Z` (or after `M`) lazily opens a subpath at the current point.
+        const ensure = () => {
+            if (poly)
+                return poly;
+            if (!cur)
+                throw new Error('Path must start with a moveTo (M) segment');
+            poly = { points: [cur], closed: false };
+            out.push(poly);
+            return poly;
+        };
+        for (const seg of segments) {
+            switch (seg.kind) {
+                case 'M':
+                    start = cur = seg.to;
+                    poly = undefined;
+                    break;
+                case 'L':
+                    ensure().points.push(seg.to);
+                    cur = seg.to;
+                    break;
+                case 'C': {
+                    const p = ensure();
+                    flattenCubic$1(cur, seg, tolerance, p.points);
+                    cur = seg.to;
+                    break;
+                }
+                case 'A': {
+                    const p = ensure();
+                    let from = cur;
+                    for (const c of arcToCubics$1(from, seg)) {
+                        flattenCubic$1(from, c, tolerance, p.points);
+                        from = c.to;
+                    }
+                    cur = seg.to;
+                    break;
+                }
+                case 'Z':
+                    if (poly) {
+                        poly.closed = true;
+                        const pts = poly.points;
+                        if (pts.length > 1 && pts[0].equals(pts[pts.length - 1]))
+                            pts.pop();
+                    }
+                    poly = undefined;
+                    cur = start;
+                    break;
+            }
+        }
+        return out;
+    }
+    /**
+     * Reverses an open subpath. `start` is where it begins and `segments` are the
+     * drawing segments after the `M` (`L`, `C` and `A` only). Returns a path that
+     * starts with a `moveTo` at the old end and finishes at `start`, tracing the
+     * same curve backwards: cubic control points swap, arc sweep flips.
+     * @throws on `M` or `Z` inside `segments`
+     */
+    function reverseSubpath$1(start, segments) {
+        const starts = [];
+        let cur = start;
+        for (const s of segments) {
+            if (s.kind === 'M' || s.kind === 'Z')
+                throw new Error(`reverseSubpath takes only L, C and A segments, got ${s.kind}`);
+            starts.push(cur);
+            cur = s.to;
+        }
+        const out = [moveTo$1(cur)];
+        for (let i = segments.length - 1; i >= 0; i--) {
+            const s = segments[i];
+            const to = starts[i];
+            if (s.kind === 'L')
+                out.push(lineTo$1(to));
+            else if (s.kind === 'C')
+                out.push(cubicTo$1(s.c2, s.c1, to));
+            else
+                out.push({ ...s, sweep: !s.sweep, to });
+        }
+        return out;
+    }
 
     /**
      * Fixed window mapping: sends `viewport.bounds` onto `[0, width] x [0, height]`.
@@ -25236,9 +25398,8 @@
     }
 
     // Import Vector class from the provided module
-    const Vector2D = Vector.forDimension(2);
-    const getX = (p) => p.get(0);
-    const getY = (p) => p.get(1);
+    const getX$1 = (p) => p.get(0);
+    const getY$1 = (p) => p.get(1);
     // Error types
     class PathGenerationError extends Error {
         component;
@@ -25335,12 +25496,12 @@
             if (this.config.validationRules) {
                 return this.config.validationRules.every(rule => rule.validate(points));
             }
-            // Default validation - check if points are valid Vector2D instances
-            return points.every(point => point instanceof Vector2D &&
-                !isNaN(getX(point)) &&
-                !isNaN(getY(point)) &&
-                isFinite(getX(point)) &&
-                isFinite(getY(point)));
+            return points.every(point => point instanceof Vector &&
+                point.dimension === 2 &&
+                !isNaN(getX$1(point)) &&
+                !isNaN(getY$1(point)) &&
+                isFinite(getX$1(point)) &&
+                isFinite(getY$1(point)));
         }
         setConfig(config) {
             this.config = { ...this.config, ...config };
@@ -25358,6 +25519,34 @@
         }
         return out;
     }
+    // Factory for creating common validation rules
+    class PathValidationRules {
+        static VIEWPORT_BOUNDS = (viewport) => ({
+            validate: (points) => points.every(p => getX$1(p) >= getX$1(viewport.bounds.min) &&
+                getX$1(p) <= getX$1(viewport.bounds.max) &&
+                getY$1(p) >= getY$1(viewport.bounds.min) &&
+                getY$1(p) <= getY$1(viewport.bounds.max)),
+            getMessage: () => 'Points must be within viewport bounds'
+        });
+        static MIN_POINTS = (minPoints) => ({
+            validate: (points) => points.length >= minPoints,
+            getMessage: () => `At least ${minPoints} points required`
+        });
+        static MAX_DISTANCE = (maxDistance) => ({
+            validate: (points) => {
+                for (let i = 1; i < points.length; i++) {
+                    const distance = points[i].subtract(points[i - 1]).length();
+                    if (distance > maxDistance) {
+                        return false;
+                    }
+                }
+                return true;
+            },
+            getMessage: () => `Points must not be further than ${maxDistance} units apart`
+        });
+    }
+    /** @deprecated Renamed `PathGenerator`; the pipeline itself is not SVG-specific. */
+    const SVGPathGenerator = PathGenerator;
 
     /**
      * Writes `PathSegment`s as an SVG path `d` string.
@@ -25455,9 +25644,49 @@
     function polygonShape(points, style = {}) {
         return { segments: segmentsFromPoints$1(points, true), ...style };
     }
+    /**
+     * Writes one `SvgText` as markup. Letters are positioned, turned and scaled by the
+     * view but never mirrored or distorted: `flipY` leaves them upright, and a
+     * non-uniform view scales them by its geometric mean.
+     *
+     * @param text - The text and its style.
+     * @param view - World to output mapping.
+     * @param precision - Decimal places in coordinates and font size.
+     * @param defaultFill - Fill used if the text has none.
+     * @returns A `<text>` element, or a `<g>` of them if any run is rotated.
+     */
+    function renderText(text, view, precision, defaultFill) {
+        const Vec2 = Vector.forDimension(2);
+        /** Formats a number, avoiding "-0". */
+        const num = (n) => String(Number(n.toFixed(precision)) || 0); // no "-0"
+        const origin = view.transform(new Vec2([0, 0]));
+        const ex = view.transform(new Vec2([1, 0])).subtract(origin);
+        const ey = view.transform(new Vec2([0, 1])).subtract(origin);
+        const scale = Math.sqrt(Math.abs(ex.get(0) * ey.get(1) - ex.get(1) * ey.get(0)));
+        const runs = text.runs
+            .filter(run => run.text.trim() !== '')
+            .map(run => {
+            const p = view.transform(run.position);
+            const direction = ex.scale(Math.cos(run.rotation ?? 0)).add(ey.scale(Math.sin(run.rotation ?? 0)));
+            const degrees = (Math.atan2(direction.get(1), direction.get(0)) * 180) / Math.PI;
+            const size = (run.scale ?? 1) === 1 ? '' : ` font-size="${num(text.fontSize * scale * run.scale)}"`;
+            return { text: esc(run.text), x: num(p.get(0)), y: num(p.get(1)), angle: num(degrees), size };
+        });
+        const attributes = ` font-family="${esc(text.fontFamily)}" font-size="${num(text.fontSize * scale)}"` +
+            (text.fontWeight !== undefined ? ` font-weight="${esc(String(text.fontWeight))}"` : '') +
+            (text.fontStyle !== undefined ? ` font-style="${esc(text.fontStyle)}"` : '') +
+            (text.anchor && text.anchor !== 'start' ? ` text-anchor="${text.anchor}"` : '') +
+            ` fill="${esc(text.fill ?? defaultFill)}" stroke="${esc(text.stroke ?? 'none')}"` +
+            (text.strokeWidth !== undefined ? ` stroke-width="${text.strokeWidth}"` : '');
+        if (runs.every(run => run.angle === '0')) {
+            return `<text${attributes}>${runs.map(run => `<tspan x="${run.x}" y="${run.y}"${run.size}>${run.text}</tspan>`).join('')}</text>`;
+        }
+        const each = runs.map(run => `<text transform="translate(${run.x} ${run.y}) rotate(${run.angle})"${run.size}>${run.text}</text>`);
+        return `<g${attributes}>${each.join('')}</g>`;
+    }
     const esc = (s) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
     /**
-     * Renders shapes into a standalone <svg> document. All geometry goes through
+     * Renders shapes and text into a standalone <svg> document. All paths go through
      * `PathGenerator`, so view mapping, number formatting and command syntax live in one place.
      * Knows nothing about what the shapes represent.
      */
@@ -25465,9 +25694,10 @@
         const Vec2 = Vector.forDimension(2);
         const bounds = options.view ?? { min: new Vec2([0, 0]), max: new Vec2([options.width, options.height]) };
         const viewport = { width: options.width, height: options.height, bounds };
+        const view = viewportTransform(viewport, options.flipY ?? false);
         const renderer = new PathGenerator({
             viewport,
-            viewTransform: viewportTransform(viewport, options.flipY ?? false),
+            viewTransform: view,
             commandGenerator: options.commandGenerator ?? new SvgSegmentCommandGenerator$1({ precision: options.precision ?? 2 }),
         });
         const stroke = options.stroke ?? '#1d1d1d';
@@ -25479,6 +25709,10 @@
             parts.push(`<rect width="100%" height="100%" fill="${esc(options.background)}"/>`);
         parts.push(`<g stroke="${esc(stroke)}" stroke-width="${strokeWidth}" stroke-linejoin="round">`);
         for (const s of shapes) {
+            if ('runs' in s) {
+                parts.push(renderText(s, view, options.precision ?? 2, stroke));
+                continue;
+            }
             const own = (s.stroke !== undefined ? ` stroke="${esc(s.stroke)}"` : '') +
                 (s.strokeWidth !== undefined ? ` stroke-width="${s.strokeWidth}"` : '');
             parts.push(`<path d="${renderer.generateFromSegments(s.segments)}" fill="${esc(s.fill ?? 'none')}"${own}/>`);
@@ -25709,7 +25943,7 @@
     })();
     const catalog = { chair, sphinx, halfHex, pinwheel, penroseRhomb };
 
-    var index$7 = /*#__PURE__*/Object.freeze({
+    var index$8 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AffineTransform2D: AffineTransform2D,
         GenericSubstitutionRule: GenericSubstitutionRule,
@@ -26395,7 +26629,7 @@
     // ---------------------------------------------------------------------------
     // Cell geometry helpers
     // ---------------------------------------------------------------------------
-    function distance(a, b) {
+    function distance$1(a, b) {
         return Math.hypot(a.get(0) - b.get(0), a.get(1) - b.get(1));
     }
     function createCellContext(lattice, cell) {
@@ -26410,7 +26644,7 @@
             sides,
             polygon,
             center: lattice.center(cell),
-            size: distance(polygon[0], polygon[1]),
+            size: distance$1(polygon[0], polygon[1]),
             edgeMidpoint: (edge) => polygonEdgeMidpoint(polygon, edge),
             local: (u, v) => {
                 if (sides !== 4)
@@ -26440,10 +26674,10 @@
      */
     function edgePermutation(polygon, m) {
         const mids = polygon.map((_, e) => polygonEdgeMidpoint(polygon, e));
-        const tolerance = 1e-6 * Math.max(distance(polygon[0], polygon[1]), 1e-12);
+        const tolerance = 1e-6 * Math.max(distance$1(polygon[0], polygon[1]), 1e-12);
         return mids.map((mid) => {
             const image = m.transform(mid);
-            const j = mids.findIndex((q) => distance(image, q) <= tolerance);
+            const j = mids.findIndex((q) => distance$1(image, q) <= tolerance);
             if (j < 0)
                 throw new Error('Transform is not a symmetry of the cell');
             return j;
@@ -27497,7 +27731,7 @@
         return tracePaths(collectPaths(state), options);
     }
 
-    var index$6 = /*#__PURE__*/Object.freeze({
+    var index$7 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         Affine2D: Affine2D,
         EdgeLabelMatchingRule: EdgeLabelMatchingRule,
@@ -27537,7 +27771,7 @@
         truchetOverTiling: truchetOverTiling
     });
 
-    var index$5 = /*#__PURE__*/Object.freeze({
+    var index$6 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         AmmannBeenkerMatchingRule: AmmannBeenkerMatchingRule,
         AmmannBeenkerSubstitutionRule: AmmannBeenkerSubstitutionRule,
@@ -27552,8 +27786,8 @@
         WangConstraint: WangConstraint,
         WangTile: WangTile,
         WangTilingAlgorithm: WangTilingAlgorithm,
-        substitution: index$7,
-        truchet: index$6
+        substitution: index$8,
+        truchet: index$7
     });
 
     /**
@@ -27879,7 +28113,7 @@
         }
     }
 
-    var index$4 = /*#__PURE__*/Object.freeze({
+    var index$5 = /*#__PURE__*/Object.freeze({
         __proto__: null,
         HexagonalTiling: HexagonalTiling,
         RegularTilingAlgorithm: RegularTilingAlgorithm,
@@ -27887,15 +28121,3181 @@
         TriangularTiling: TriangularTiling
     });
 
+    var index$4 = /*#__PURE__*/Object.freeze({
+        __proto__: null,
+        regular: index$5
+    });
+
     var index$3 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        regular: index$4
+        tessellation: index$4,
+        tiling: index$6
     });
+
+    const Vector2D = Vector.forDimension(2);
+    const createPoint = (x, y) => new Vector2D([x, y]);
+    const getX = (p) => p.get(0);
+    const getY = (p) => p.get(1);
+    // Advanced normalizer that combines multiple strategies
+    class AdvancedDataNormalizer {
+        strategies;
+        constructor(strategies) {
+            this.strategies = strategies || [
+                new ViewportFitStrategy(),
+                new CartesianToSVGStrategy(),
+                new OutlierHandlingStrategy()
+            ];
+        }
+        normalize(points, viewport) {
+            return this.strategies.reduce((normalizedPoints, strategy) => strategy.normalize(normalizedPoints, viewport), points);
+        }
+        denormalize(points, viewport) {
+            return this.strategies.reduceRight((denormalizedPoints, strategy) => strategy.denormalize(denormalizedPoints, viewport), points);
+        }
+    }
+    // Strategy 1: Viewport Fitting
+    class ViewportFitStrategy {
+        normalize(points, viewport) {
+            if (points.length === 0)
+                return points;
+            // Find current data bounds
+            const bounds = this.calculateBounds(points);
+            // Calculate scale factors
+            const scaleX = viewport.width / (getX(bounds.max) - getX(bounds.min));
+            const scaleY = viewport.height / (getY(bounds.max) - getY(bounds.min));
+            // Use uniform scaling to maintain aspect ratio
+            const scale = Math.min(scaleX, scaleY);
+            return points.map(point => {
+                const normalized = point.subtract(bounds.min).scale(scale);
+                return createPoint(getX(normalized), getY(normalized));
+            });
+        }
+        denormalize(points, viewport) {
+            if (points.length === 0)
+                return points;
+            const scaleX = (getX(viewport.bounds.max) - getX(viewport.bounds.min)) / viewport.width;
+            const scaleY = (getY(viewport.bounds.max) - getY(viewport.bounds.min)) / viewport.height;
+            const scale = Math.max(scaleX, scaleY);
+            return points.map(point => point.scale(scale).add(viewport.bounds.min));
+        }
+        calculateBounds(points) {
+            return points.reduce((bounds, point) => ({
+                min: createPoint(Math.min(getX(bounds.min), getX(point)), Math.min(getY(bounds.min), getY(point))),
+                max: createPoint(Math.max(getX(bounds.max), getX(point)), Math.max(getY(bounds.max), getY(point)))
+            }), {
+                min: createPoint(Infinity, Infinity),
+                max: createPoint(-Infinity, -Infinity)
+            });
+        }
+    }
+    // Strategy 0: Fixed viewport window (does not look at the data, so it is safe per tile
+    // and leaves geometry untouched). Shares its math with `SVGPathGenerator.viewTransform`.
+    class ViewTransformStrategy {
+        flipY;
+        constructor(flipY = false) {
+            this.flipY = flipY;
+        }
+        normalize(points, viewport) {
+            const t = viewportTransform(viewport, this.flipY);
+            return points.map(p => t.transform(p));
+        }
+        denormalize(points, viewport) {
+            const t = viewportTransform(viewport, this.flipY).inverse();
+            return points.map(p => t.transform(p));
+        }
+    }
+    // Strategy 2: Cartesian to SVG Coordinate System
+    class CartesianToSVGStrategy {
+        normalize(points, viewport) {
+            return points.map(point => createPoint(getX(point), viewport.height - getY(point) // Flip Y coordinate
+            ));
+        }
+        denormalize(points, viewport) {
+            return points.map(point => createPoint(getX(point), viewport.height - getY(point) // Flip Y coordinate back
+            ));
+        }
+    }
+    // Strategy 3: Outlier Handling using IQR method
+    class OutlierHandlingStrategy {
+        IQR_MULTIPLIER = 1.5;
+        normalize(points, _viewport) {
+            const xValues = points.map(p => getX(p));
+            const yValues = points.map(p => getY(p));
+            const xStats = this.calculateQuartiles(xValues);
+            const yStats = this.calculateQuartiles(yValues);
+            const xIQR = xStats.q3 - xStats.q1;
+            const yIQR = yStats.q3 - yStats.q1;
+            const xLower = xStats.q1 - this.IQR_MULTIPLIER * xIQR;
+            const xUpper = xStats.q3 + this.IQR_MULTIPLIER * xIQR;
+            const yLower = yStats.q1 - this.IQR_MULTIPLIER * yIQR;
+            const yUpper = yStats.q3 + this.IQR_MULTIPLIER * yIQR;
+            return points.map(point => {
+                const x = this.clamp(getX(point), xLower, xUpper);
+                const y = this.clamp(getY(point), yLower, yUpper);
+                return createPoint(x, y);
+            });
+        }
+        denormalize(points, _viewport) {
+            // Outlier handling is one-way - no denormalization needed
+            return points;
+        }
+        calculateQuartiles(values) {
+            const sorted = [...values].sort((a, b) => a - b);
+            const q1Index = Math.floor(sorted.length * 0.25);
+            const q3Index = Math.floor(sorted.length * 0.75);
+            return {
+                q1: sorted[q1Index],
+                q3: sorted[q3Index]
+            };
+        }
+        clamp(value, min, max) {
+            return Math.min(Math.max(value, min), max);
+        }
+    }
+    // Helper function to create optimized normalizer configurations
+    class NormalizerFactory {
+        static createDefault() {
+            return new AdvancedDataNormalizer();
+        }
+        static createViewportOnly() {
+            return new AdvancedDataNormalizer([new ViewportFitStrategy()]);
+        }
+        static createWithoutOutlierHandling() {
+            return new AdvancedDataNormalizer([
+                new ViewportFitStrategy(),
+                new CartesianToSVGStrategy()
+            ]);
+        }
+        /** Fixed viewport mapping only: no data fitting, no outlier clamping. Use for tilings. */
+        static createViewTransform(flipY = false) {
+            return new AdvancedDataNormalizer([new ViewTransformStrategy(flipY)]);
+        }
+        static createCustom(strategies) {
+            return new AdvancedDataNormalizer(strategies);
+        }
+    }
+
+    class CurveFitter {
+        config;
+        static DEFAULT_SEGMENT_POINTS = 10;
+        static DEFAULT_TENSION = 0.5;
+        constructor(config) {
+            this.config = {
+                segmentPoints: CurveFitter.DEFAULT_SEGMENT_POINTS,
+                tension: CurveFitter.DEFAULT_TENSION,
+                ...config
+            };
+        }
+        fitCurve(points) {
+            if (points.length < 2) {
+                return points;
+            }
+            const result = [];
+            const minRequiredPoints = this.config.interpolator.minRequiredPoints;
+            const slidingWindow = [];
+            // Handle start of curve
+            for (let i = 0; i < Math.min(minRequiredPoints, points.length); i++) {
+                slidingWindow.push(points[i]);
+                if (i === 0) {
+                    result.push(points[i]);
+                }
+            }
+            // Pad start if needed
+            while (slidingWindow.length < minRequiredPoints && points.length > 0) {
+                slidingWindow.push(points[points.length - 1]);
+            }
+            // Generate interpolated points between each pair of input points
+            for (let i = 0; i <= points.length - minRequiredPoints; i++) {
+                // Update sliding window
+                if (i > 0) {
+                    slidingWindow.shift();
+                    slidingWindow.push(points[i + minRequiredPoints - 1]);
+                }
+                // Generate points for this segment
+                for (let j = 1; j <= this.config.segmentPoints; j++) {
+                    const t = (j / this.config.segmentPoints) * this.config.tension;
+                    const interpolated = this.config.interpolator.interpolate(slidingWindow, t);
+                    result.push(interpolated);
+                }
+            }
+            // Add final point
+            result.push(points[points.length - 1]);
+            return result;
+        }
+        getTension() {
+            return this.config.tension;
+        }
+        setTension(tension) {
+            if (tension < 0 || tension > 1) {
+                throw new Error('Tension must be between 0 and 1');
+            }
+            this.config.tension = tension;
+        }
+        getSegmentPoints() {
+            return this.config.segmentPoints;
+        }
+        setSegmentPoints(points) {
+            if (points < 1) {
+                throw new Error('Segment points must be greater than 0');
+            }
+            this.config.segmentPoints = points;
+        }
+        getInterpolator() {
+            return this.config.interpolator;
+        }
+        setInterpolator(interpolator) {
+            this.config.interpolator = interpolator;
+        }
+    }
+
+    /** Slack in width comparisons, so that rounding does not push a word off its line. */
+    const EPS = 1e-6;
+    /**
+     * Fills each line in turn. Uses as few rows as any strategy can.
+     *
+     * @param paragraph - The paragraph to break.
+     * @returns The number of words in each slot.
+     */
+    const greedyBreaks = ({ words, slot, fill }) => {
+        const counts = [];
+        for (let i = 0, from = 0; from < words.length && slot(i); i++) {
+            const count = fill(from, i);
+            counts.push(count);
+            from += count;
+        }
+        return counts;
+    };
+    /**
+     * Looks at the whole paragraph and makes its lines as even as it can, by minimising the
+     * sum of squared gaps at the line ends. It uses the same rows as `greedyBreaks`, so
+     * what fits does not change.
+     *
+     * @param paragraph - The paragraph to break.
+     * @returns The number of words in each slot.
+     */
+    const evenBreaks = (paragraph) => {
+        const { words, widths, space, slot } = paragraph;
+        const greedy = greedyBreaks(paragraph);
+        const total = greedy.reduce((sum, count) => sum + count, 0);
+        if (greedy.filter(count => count > 0).length < 2)
+            return greedy;
+        // The last row may have slots that greedy breaking had no need of.
+        const lastRow = slot(greedy.length - 1).row;
+        const rooms = [];
+        for (let i = 0, s = slot(0); s && s.row <= lastRow; s = slot(++i))
+            rooms.push(s.width);
+        // Overhanging words only happen in endless columns, where they have no better place.
+        let word = 0;
+        for (const [i, count] of greedy.entries()) {
+            if (count === 1 && widths[word] > rooms[i] + EPS)
+                return greedy;
+            word += count;
+        }
+        // Text that runs on into another region has no short last line.
+        const ends = total === words.length;
+        // Filling the slots from the back tells how many words must be placed before each one.
+        // Routes that lag behind can't finish, so dropping them keeps long paragraphs fast.
+        const needed = [];
+        for (let i = rooms.length - 1, first = total; i >= 0; i--) {
+            needed[i] = first;
+            for (let used = -space; first > 0; first--) {
+                used += space + widths[first - 1];
+                if (used > rooms[i] + EPS)
+                    break;
+            }
+        }
+        let best = undefined;
+        let routes = new Map([[0, { cost: 0, count: 0 }]]);
+        rooms.forEach((room, i) => {
+            const next = new Map();
+            /** Records a route to `index` if it beats the one known. */
+            const offer = (index, route) => {
+                if (index < needed[i])
+                    return;
+                const known = next.get(index);
+                if (!known || route.cost < known.cost)
+                    next.set(index, route);
+            };
+            for (const [from, before] of routes) {
+                let used = widths[from];
+                // As in greedy breaking, a slot is skipped only when the next word is too wide for it.
+                if (used > room + EPS)
+                    offer(from, { cost: before.cost, count: 0, before });
+                for (let to = from + 1; used <= room + EPS; to++) {
+                    const gap = Math.max(0, room - used) / room;
+                    if (to === total) {
+                        // The last line of a paragraph may be short, but preferably not tiny.
+                        const cost = before.cost + (ends ? Math.max(0, gap - 2 / 3) ** 2 : gap * gap);
+                        if (!best || cost < best.cost)
+                            best = { cost, count: to - from, before };
+                        break;
+                    }
+                    offer(to, { cost: before.cost + gap * gap, count: to - from, before });
+                    used += space + widths[to];
+                }
+            }
+            routes = next;
+        });
+        const counts = [];
+        for (let route = best; route?.before; route = route.before)
+            counts.push(route.count);
+        return counts.length > 0 ? counts.reverse() : greedy;
+    };
+
+    const Vec2$3 = Vector.forDimension(2);
+    /**
+     * Measures text with a parsed font. Needs no browser, and matches `outlineText`
+     * exactly.
+     *
+     * @param font - The parsed font.
+     * @returns A measurer for use with the layout functions.
+     *
+     * @example
+     * ```ts
+     * import opentype from 'opentype.js';
+     * const measurer = fontMeasurer(opentype.parse(arrayBuffer));
+     * ```
+     */
+    function fontMeasurer(font) {
+        // Outlines scale exactly, so one width does for every size. Fitting text asks for the
+        // same words over and over.
+        const widths = new Map();
+        return {
+            width: (text, fontSize) => {
+                let width = widths.get(text);
+                if (width === undefined) {
+                    if (widths.size >= 10000)
+                        widths.clear();
+                    widths.set(text, (width = font.getAdvanceWidth(text, font.unitsPerEm)));
+                }
+                return (width / font.unitsPerEm) * fontSize;
+            },
+            metrics: fontSize => ({
+                ascent: (font.ascender / font.unitsPerEm) * fontSize,
+                descent: (-font.descender / font.unitsPerEm) * fontSize,
+            }),
+        };
+    }
+    /**
+     * Converts font outline commands to path segments. Quadratic curves become exactly
+     * equivalent cubics. Every contour is closed, because letters are filled shapes and
+     * some parsers leave out the closing `Z` (opentype.js does for .otf fonts).
+     *
+     * @param commands - Absolute M, L, C, Q and Z commands.
+     * @returns The same path as segments, one closed subpath per contour.
+     * @throws Error on any other command, a missing coordinate, or a `Q` with no current point.
+     */
+    function segmentsFromCommands(commands) {
+        return placeCommands(commands, (x, y) => new Vec2$3([x, y]));
+    }
+    /**
+     * Converts outline commands as `segmentsFromCommands` does, moving them on the way.
+     *
+     * @param commands - Absolute M, L, C, Q and Z commands.
+     * @param place - Builds the point for a pair of coordinates. Must be affine.
+     * @returns The placed path.
+     */
+    function placeCommands(commands, place) {
+        /** Builds a point, rejecting missing coordinates. */
+        const pt = (x, y) => {
+            if (x === undefined || y === undefined)
+                throw new Error('Outline command is missing a coordinate');
+            return place(x, y);
+        };
+        const out = [];
+        let current;
+        let start;
+        /** Closes the contour being drawn, if it is still open. */
+        const close = () => {
+            const last = out[out.length - 1];
+            if (last && last.kind !== 'M' && last.kind !== 'Z')
+                out.push(closePath$1());
+        };
+        for (const c of commands) {
+            switch (c.type) {
+                case 'M':
+                    close();
+                    current = start = pt(c.x, c.y);
+                    out.push(moveTo$1(current));
+                    break;
+                case 'L':
+                    current = pt(c.x, c.y);
+                    out.push(lineTo$1(current));
+                    break;
+                case 'C':
+                    current = pt(c.x, c.y);
+                    out.push(cubicTo$1(pt(c.x1, c.y1), pt(c.x2, c.y2), current));
+                    break;
+                case 'Q': {
+                    if (!current)
+                        throw new Error('Path must start with a moveTo (M) segment');
+                    const to = pt(c.x, c.y);
+                    const control = pt(c.x1, c.y1);
+                    const cx = control.get(0), cy = control.get(1);
+                    /** The point two thirds of the way from `p` to the control point. */
+                    const toward = (p) => new Vec2$3([(p.get(0) + 2 * cx) / 3, (p.get(1) + 2 * cy) / 3]);
+                    out.push(cubicTo$1(toward(current), toward(to), to));
+                    current = to;
+                    break;
+                }
+                case 'Z':
+                    current = start;
+                    close();
+                    break;
+                default:
+                    throw new Error(`Unsupported outline command: ${c.type}`);
+            }
+        }
+        close();
+        return out;
+    }
+    /**
+     * Turns placed text into plain geometry, to use wherever segments go: `renderSvg`
+     * shapes, `transformSegments`, `segmentsRegion`, tiles. The output needs no
+     * installed font, but is no longer selectable text.
+     *
+     * @param input - The text and its size. A `TextBlock` or `PathText` can be passed as is.
+     * @param font - Font to draw with. Measure with the same one; see `fontMeasurer`.
+     * @param options - `flipY`: set when y points up, as for `SvgDocumentOptions.flipY`.
+     *   Default false.
+     * @returns All the letters as one path. Fill it with the nonzero rule, the SVG default.
+     *   Empty if there is nothing to draw, which `renderSvg` rejects as a shape.
+     *
+     * @example
+     * ```ts
+     * const segments = outlineText(block, font);
+     * renderSvg([{ segments, fill: '#111', stroke: 'none' }], options);
+     * ```
+     */
+    function outlineText(input, font, options = {}) {
+        const { fontSize, anchor = 'start' } = input;
+        const down = options.flipY ? -1 : 1;
+        return input.runs.flatMap(run => {
+            const size = fontSize * (run.scale ?? 1);
+            const width = anchor === 'start' ? 0 : font.getAdvanceWidth(run.text, size);
+            const x = anchor === 'middle' ? -width / 2 : -width;
+            const cos = Math.cos(run.rotation ?? 0);
+            const sin = Math.sin(run.rotation ?? 0);
+            const dx = run.position.get(0), dy = run.position.get(1);
+            return placeCommands(font.getPath(run.text, x, 0, size).commands, (px, py) => new Vec2$3([dx + cos * px - sin * down * py, dy + sin * px + cos * down * py]));
+        });
+    }
+    /**
+     * Bounding box of the drawn geometry. Control points do not count, only the curve.
+     *
+     * @param segments - The path to measure.
+     * @returns The box, or `undefined` if the path draws nothing.
+     */
+    function segmentBounds(segments) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        const include = (x, y) => {
+            if (x < minX)
+                minX = x;
+            if (x > maxX)
+                maxX = x;
+            if (y < minY)
+                minY = y;
+            if (y > maxY)
+                maxY = y;
+        };
+        let current;
+        let start;
+        /** Includes a cubic from the current point: its end, and wherever it turns back. */
+        const cubic = (c1, c2, to) => {
+            const x0 = current.get(0), y0 = current.get(1), x3 = to.get(0), y3 = to.get(1);
+            const x1 = c1.get(0), y1 = c1.get(1), x2 = c2.get(0), y2 = c2.get(1);
+            include(x3, y3);
+            // A curve stays within its control points, so usually there is nothing more to do.
+            if (x1 < minX || x1 > maxX || x2 < minX || x2 > maxX) {
+                for (const t of turningPoints(x0, x1, x2, x3))
+                    include(cubicAt(x0, x1, x2, x3, t), y3);
+            }
+            if (y1 < minY || y1 > maxY || y2 < minY || y2 > maxY) {
+                for (const t of turningPoints(y0, y1, y2, y3))
+                    include(x3, cubicAt(y0, y1, y2, y3, t));
+            }
+        };
+        for (const seg of segments) {
+            if (seg.kind === 'M') {
+                current = start = seg.to;
+                continue;
+            }
+            if (seg.kind === 'Z') {
+                current = start;
+                continue;
+            }
+            if (!current)
+                throw new Error('Path must start with a moveTo (M) segment');
+            // The start of a subpath counts only once something is drawn from it.
+            include(current.get(0), current.get(1));
+            if (seg.kind === 'L')
+                include(seg.to.get(0), seg.to.get(1));
+            else if (seg.kind === 'C')
+                cubic(seg.c1, seg.c2, seg.to);
+            else {
+                for (const c of arcToCubics$1(current, seg)) {
+                    cubic(c.c1, c.c2, c.to);
+                    current = c.to;
+                }
+            }
+            current = seg.to;
+        }
+        return maxX === -Infinity ? undefined : { min: new Vec2$3([minX, minY]), max: new Vec2$3([maxX, maxY]) };
+    }
+    /**
+     * One coordinate of a cubic Bézier.
+     *
+     * @param a - Start.
+     * @param b - First control value.
+     * @param c - Second control value.
+     * @param d - End.
+     * @param t - Where on the curve, from 0 to 1.
+     * @returns The coordinate.
+     */
+    function cubicAt(a, b, c, d, t) {
+        const s = 1 - t;
+        return s * s * s * a + 3 * s * s * t * b + 3 * s * t * t * c + t * t * t * d;
+    }
+    /**
+     * Finds where one coordinate of a cubic Bézier stops rising or falling.
+     *
+     * @param a - Start.
+     * @param b - First control value.
+     * @param c - Second control value.
+     * @param d - End.
+     * @returns The values of t strictly between 0 and 1.
+     */
+    function turningPoints(a, b, c, d) {
+        // The derivative is proportional to p t² + q t + r.
+        const p = d - a + 3 * (b - c);
+        const q = 2 * (a - 2 * b + c);
+        const r = b - a;
+        const root = Math.sqrt(q * q - 4 * p * r);
+        if (Number.isNaN(root))
+            return [];
+        // This form of the quadratic formula stays accurate when p is tiny.
+        const k = -(q + (q < 0 ? -root : root)) / 2;
+        return [k / p, r / k].filter(t => t > 0 && t < 1);
+    }
+    /**
+     * Scales geometry to fill a box, and centres it there. Combined with `outlineText`,
+     * this fits the visible ink of a word, where text layout would fit its line box.
+     *
+     * @param segments - The path to scale.
+     * @param box - The box to fill.
+     * @param options - `stretch`: distort the path so that it touches all four sides.
+     *   Default false, which keeps its proportions.
+     * @returns The transformed path. A path that draws nothing is returned unscaled.
+     */
+    function fitSegments(segments, box, options = {}) {
+        const from = segmentBounds(segments);
+        if (!from)
+            return [...segments];
+        /** Scale that makes the path fill the box along one axis; infinite if it is flat there. */
+        const scale = (axis) => {
+            const size = from.max.get(axis) - from.min.get(axis);
+            return size > 0 ? (box.max.get(axis) - box.min.get(axis)) / size : Infinity;
+        };
+        let sx = scale(0);
+        let sy = scale(1);
+        if (!options.stretch)
+            sx = sy = Math.min(sx, sy);
+        if (!Number.isFinite(sx))
+            sx = 1; // flat in this direction: nothing to scale
+        if (!Number.isFinite(sy))
+            sy = 1;
+        /** Translation that centres the path in the box along one axis, once scaled by `s`. */
+        const shift = (axis, s) => (box.min.get(axis) + box.max.get(axis)) / 2 - (s * (from.min.get(axis) + from.max.get(axis))) / 2;
+        return transformSegments$1(segments, Affine2D$1.fromElements(sx, 0, 0, sy, shift(0, sx), shift(1, sy)));
+    }
+
+    /*
+     * Shared geometry for the typography module. Internal: not exported from index.ts.
+     */
+    const Vec2$2 = Vector.forDimension(2);
+    /**
+     * A tolerance suited to a path's size, for flattening or approximating it.
+     *
+     * @param segments - The path.
+     * @returns A distance too small to see when the whole path is in view.
+     */
+    function relativeTolerance(segments) {
+        const box = segmentBounds(segments);
+        if (!box)
+            return 1;
+        const size = box.max.subtract(box.min);
+        return Math.max(size.get(0), size.get(1)) / 10000 || 1;
+    }
+    /**
+     * Flattens a path like `flattenSegments`, but to plain numbers: x and y in turn, one
+     * array per subpath. Much faster where there are many points.
+     *
+     * @param segments - The path.
+     * @param tolerance - Largest distance between a curve and its polyline.
+     * @returns The points of each subpath that draws something. The first point is not
+     *   repeated at the end.
+     */
+    function flattenToNumbers(segments, tolerance) {
+        const out = [];
+        let points = [];
+        let x = 0, y = 0;
+        /** Adds a cubic from (x, y), in equal steps of t. */
+        const cubic = (c1, c2, to) => {
+            const x1 = c1.get(0), y1 = c1.get(1), x2 = c2.get(0), y2 = c2.get(1), x3 = to.get(0), y3 = to.get(1);
+            // The second derivative bounds how far a curve strays from a chord.
+            const bend = Math.max(Math.hypot(x - 2 * x1 + x2, y - 2 * y1 + y2), Math.hypot(x1 - 2 * x2 + x3, y1 - 2 * y2 + y3));
+            const steps = Math.min(10000, Math.ceil(Math.sqrt((0.75 * bend) / tolerance)));
+            for (let i = 1; i < steps; i++) {
+                const t = i / steps, s = 1 - t;
+                const a = s * s * s, b = 3 * s * s * t, c = 3 * s * t * t, d = t * t * t;
+                points.push(a * x + b * x1 + c * x2 + d * x3, a * y + b * y1 + c * y2 + d * y3);
+            }
+            points.push(x3, y3);
+            x = x3;
+            y = y3;
+        };
+        /** Keeps the finished subpath, if it draws anything. */
+        const finish = () => {
+            const n = points.length;
+            if (n > 4 && points[0] === points[n - 2] && points[1] === points[n - 1])
+                points.length = n - 2;
+            if (points.length > 2)
+                out.push(points);
+        };
+        for (const seg of segments) {
+            switch (seg.kind) {
+                case 'M':
+                    finish();
+                    x = seg.to.get(0);
+                    y = seg.to.get(1);
+                    points = [x, y];
+                    break;
+                case 'L':
+                    x = seg.to.get(0);
+                    y = seg.to.get(1);
+                    points.push(x, y);
+                    break;
+                case 'C':
+                    cubic(seg.c1, seg.c2, seg.to);
+                    break;
+                case 'A':
+                    for (const c of arcToCubics$1(new Vec2$2([x, y]), seg))
+                        cubic(c.c1, c.c2, c.to);
+                    break;
+                case 'Z':
+                    // Drawing may go on from here without another M.
+                    finish();
+                    x = points[0];
+                    y = points[1];
+                    points = [x, y];
+                    break;
+            }
+        }
+        finish();
+        return out;
+    }
+    /**
+     * Lists the edges of a path's fill. Open subpaths are closed implicitly.
+     *
+     * @param segments - The path.
+     * @param tolerance - Curve flattening tolerance.
+     * @returns The edges, in drawing order.
+     */
+    function fillEdges(segments, tolerance) {
+        const edges = [];
+        for (const points of flattenToNumbers(segments, tolerance)) {
+            for (let i = 0; i < points.length; i += 2) {
+                const j = i + 2 < points.length ? i + 2 : 0;
+                edges.push([points[i], points[i + 1], points[j], points[j + 1]]);
+            }
+        }
+        return edges;
+    }
+    /**
+     * Builds a point-in-fill test, by ray casting. Edges are indexed by y, so that each
+     * test looks only at edges near the point's height.
+     *
+     * @param edges - Edges of the fill; see `fillEdges`.
+     * @param fillRule - How overlapping subpaths combine.
+     * @returns A function telling whether (x, y) is inside.
+     */
+    function insideTest(edges, fillRule) {
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const [, y0, , y1] of edges) {
+            minY = Math.min(minY, y0, y1);
+            maxY = Math.max(maxY, y0, y1);
+        }
+        const rowCount = Math.min(1024, Math.max(1, Math.ceil(edges.length / 4)));
+        const perUnit = maxY > minY ? rowCount / (maxY - minY) : 0;
+        /** Index row covering height `y`. */
+        const rowOf = (y) => Math.min(rowCount - 1, Math.floor((y - minY) * perUnit));
+        const rows = Array.from({ length: rowCount }, () => []);
+        for (const edge of edges) {
+            const last = rowOf(Math.max(edge[1], edge[3]));
+            for (let r = rowOf(Math.min(edge[1], edge[3])); r <= last; r++)
+                rows[r].push(edge);
+        }
+        return (x, y) => {
+            if (!(y >= minY && y <= maxY))
+                return false;
+            let winding = 0;
+            let crossings = 0;
+            for (const [x0, y0, x1, y1] of rows[rowOf(y)]) {
+                if (y0 <= y === y1 <= y)
+                    continue;
+                if (x0 + ((y - y0) / (y1 - y0)) * (x1 - x0) > x) {
+                    winding += y1 > y0 ? 1 : -1;
+                    crossings++;
+                }
+            }
+            return fillRule === 'evenodd' ? crossings % 2 === 1 : winding !== 0;
+        };
+    }
+    /**
+     * Parameterises a polyline by distance travelled.
+     *
+     * @param poly - Polyline to measure.
+     * @returns Its length, and a lookup by distance.
+     */
+    function arcLengthPath(poly) {
+        const points = poly.closed ? [...poly.points, poly.points[0]] : poly.points;
+        const pieces = [];
+        let total = 0;
+        for (let i = 1; i < points.length; i++) {
+            const from = points[i - 1];
+            const delta = points[i].subtract(from);
+            const length = delta.length();
+            if (length === 0)
+                continue;
+            pieces.push({ from, tangent: delta.scale(1 / length), start: total });
+            total += length;
+        }
+        return {
+            length: total,
+            at(distance) {
+                if (distance < 0 || distance > total)
+                    return undefined;
+                let lo = 0;
+                let hi = pieces.length - 1;
+                while (lo < hi) {
+                    const mid = (lo + hi + 1) >> 1;
+                    if (pieces[mid].start <= distance)
+                        lo = mid;
+                    else
+                        hi = mid - 1;
+                }
+                const piece = pieces[lo];
+                return piece && { point: piece.from.add(piece.tangent.scale(distance - piece.start)), tangent: piece.tangent };
+            },
+        };
+    }
+
+    /**
+     * Finds the largest value in a range that satisfies a condition, by bisection.
+     * Assumes that if a value fits, so do all smaller ones; where that is only roughly
+     * true, the result still fits but may not be the largest.
+     *
+     * @param fits - Tests a value. It may have side effects, such as setting a font size;
+     *   the last value tested is not always the one returned.
+     * @param min - Lower end of the range.
+     * @param max - Upper end of the range.
+     * @param precision - Stop within this distance of the optimum. Default 0.1.
+     * @returns The value found, or `min` with `fits: false` if nothing fits.
+     * @throws RangeError if `min` is greater than `max`, or `precision` is not positive.
+     */
+    function largestFitting(fits, min, max, precision = 0.1) {
+        if (!(min <= max))
+            throw new RangeError(`min (${min}) must be <= max (${max})`);
+        if (!(precision > 0))
+            throw new RangeError('precision must be positive');
+        if (fits(max))
+            return { value: max, fits: true };
+        if (!fits(min))
+            return { value: min, fits: false };
+        let lo = min;
+        let hi = max;
+        while (hi - lo > precision) {
+            const mid = (lo + hi) / 2;
+            if (mid <= lo || mid >= hi)
+                break; // out of floating-point resolution
+            if (fits(mid))
+                lo = mid;
+            else
+                hi = mid;
+        }
+        return { value: lo, fits: true };
+    }
+    // ---------------------------------------------------------------------------
+    // Regions
+    // ---------------------------------------------------------------------------
+    /**
+     * A rectangular text region.
+     *
+     * @param box - The rectangle. For a column of unlimited length, make its far edge
+     *   infinite: max y of `Infinity`, or min y of `-Infinity` if y points up.
+     * @returns The region.
+     */
+    function rectRegion(box) {
+        const span = [box.min.get(0), box.max.get(0)];
+        return { minY: box.min.get(1), maxY: box.max.get(1), spans: () => [span] };
+    }
+    /**
+     * A circular or elliptical text region.
+     *
+     * @param center - Centre of the ellipse.
+     * @param rx - Horizontal radius.
+     * @param ry - Vertical radius. Default: `rx`, a circle.
+     * @returns The region.
+     */
+    function ellipseRegion(center, rx, ry = rx) {
+        const cx = center.get(0), cy = center.get(1);
+        return {
+            minY: cy - ry,
+            maxY: cy + ry,
+            spans(y0, y1) {
+                const d = Math.max(Math.abs(y0 - cy), Math.abs(y1 - cy)) / ry;
+                if (d >= 1)
+                    return [];
+                const half = rx * Math.sqrt(1 - d * d);
+                return [[cx - half, cx + half]];
+            },
+        };
+    }
+    /**
+     * The filled interior of any path as a text region: concave, with holes, or in
+     * several pieces. A line that crosses a gap continues on the other side of it.
+     * Open subpaths are closed implicitly, as an SVG fill does.
+     *
+     * @param segments - Outline of the region.
+     * @param options - Padding, fill rule and flattening tolerance.
+     * @returns The region. It is a snapshot: later changes to `segments` have no effect.
+     *   A path that draws nothing gives a region in which nothing fits.
+     *
+     * @example
+     * ```ts
+     * const block = fitTextBlock(text, segmentsRegion(tile, { padding: 4 }), measurer);
+     * ```
+     */
+    function segmentsRegion(segments, options = {}) {
+        const { padding = 0, fillRule = 'nonzero' } = options;
+        const bounds = segmentBounds(segments);
+        if (!bounds)
+            return { minY: 0, maxY: 0, spans: () => [] };
+        const size = Math.max(bounds.max.get(0) - bounds.min.get(0), bounds.max.get(1) - bounds.min.get(1));
+        const tolerance = options.tolerance ?? (size / 2000 || 1);
+        const edges = fillEdges(segments, tolerance);
+        const inside = insideTest(edges, fillRule);
+        return {
+            minY: bounds.min.get(1) + padding,
+            maxY: bounds.max.get(1) - padding,
+            spans(top, bottom) {
+                const y0 = top - padding;
+                const y1 = bottom + padding;
+                // Every edge blocks the x-range it covers within the band. Whatever is
+                // left between blocked ranges is wholly inside or wholly outside.
+                const blocked = [];
+                for (const [ax, ay, bx, by] of edges) {
+                    if (Math.max(ay, by) <= y0 + EPS || Math.min(ay, by) >= y1 - EPS)
+                        continue;
+                    /** The x at which this edge crosses `y`, clamped to its endpoints. */
+                    const at = (y) => {
+                        const t = by === ay ? 0 : Math.min(1, Math.max(0, (y - ay) / (by - ay)));
+                        return ax + t * (bx - ax);
+                    };
+                    const p = ay === by ? ax : at(y0);
+                    const q = ay === by ? bx : at(y1);
+                    blocked.push([Math.min(p, q), Math.max(p, q)]);
+                }
+                blocked.sort((a, b) => a[0] - b[0]);
+                const out = [];
+                let reach = -Infinity;
+                for (const [lo, hi] of blocked) {
+                    if (lo - padding > reach + padding + EPS && inside((reach + lo) / 2, (y0 + y1) / 2)) {
+                        out.push([reach + padding, lo - padding]);
+                    }
+                    reach = Math.max(reach, hi);
+                }
+                return out;
+            },
+        };
+    }
+    /**
+     * Breaks text into lines inside a region, at a fixed font size. Lines are filled
+     * greedily unless `breaks` says otherwise; `\n` forces a break and other whitespace collapses. Words are never
+     * split: in a region of unlimited height, one wider than the column overhangs it.
+     *
+     * @param text - The text to set.
+     * @param region - Where it may go.
+     * @param measurer - Source of text widths. Use the font that will be rendered.
+     * @param options - Font size, line height and alignment.
+     * @returns The positioned lines. Check `fits`: text that does not fit is left out.
+     * @throws RangeError if `fontSize` or `lineHeight` is not positive, or `breaks` gives an
+     *   impossible result.
+     */
+    function layoutText(text, region, measurer, options) {
+        return threadText(text, [region], measurer, options).blocks[0];
+    }
+    /**
+     * Runs one text through several regions in turn, at a fixed font size: each takes up
+     * where the last left off. Words stay in order, so a region too narrow for the next
+     * word is left empty. Blank lines at the top of a continuing region are dropped.
+     *
+     * @param text - The text to set; see `layoutText` for how it is broken.
+     * @param regions - Where it may go, in reading order.
+     * @param measurer - Source of text widths. Use the font that will be rendered.
+     * @param options - Font size, line height and alignment, the same for every region.
+     * @returns A block of lines for each region. Check `fits`: text beyond the last region
+     *   is left out.
+     * @throws RangeError if `fontSize` or `lineHeight` is not positive, or `breaks` gives an
+     *   impossible result.
+     *
+     * @example
+     * ```ts
+     * const regions = tiles.map(tile => segmentsRegion(tile, { padding: 4 }));
+     * const { blocks } = threadText(story, regions, measurer, { fontSize: 12 });
+     * renderSvg(blocks.map(block => ({ ...block, fontFamily: 'Inter' })), options);
+     * ```
+     */
+    function threadText(text, regions, measurer, options) {
+        const { fontSize, lineHeight = 1.2, align = 'start', valign = 'top', breaks = greedyBreaks, flipY = false } = options;
+        const leading = fontSize * lineHeight;
+        if (!(leading > 0))
+            throw new RangeError('fontSize and lineHeight must be positive');
+        const cache = new Map();
+        /** Width of a word, measured once however often it occurs. */
+        const width = (word) => {
+            let w = cache.get(word);
+            if (w === undefined)
+                cache.set(word, (w = measurer.width(word, fontSize)));
+            return w;
+        };
+        // Centre ascent + descent in the line box, as CSS does.
+        const { ascent, descent } = measurer.metrics(fontSize);
+        const baseline = (leading - ascent - descent) / 2 + ascent;
+        const Vec2 = Vector.forDimension(2);
+        const tokens = tokenize(text);
+        let next = 0;
+        let overhang = false;
+        const blocks = regions.map((region) => {
+            while (next > 0 && tokens[next] === '\n')
+                next++;
+            // Lay out with y down; mirror the region going in and the lines coming out.
+            const r = flipY
+                ? { minY: -region.maxY, maxY: -region.minY, spans: (a, b) => region.spans(-b, -a) }
+                : region;
+            const flow = breakLines(tokens, next, r, leading, valign, breaks, width);
+            next = flow.next;
+            overhang ||= flow.overhang;
+            const runs = flow.lines.map((line) => {
+                const x = { start: line.x0, middle: (line.x0 + line.x1) / 2, end: line.x1 }[align];
+                const y = line.top + baseline;
+                return { text: line.text, position: new Vec2([x, flipY ? -y : y]) };
+            });
+            return { runs, fontSize, anchor: align, fits: next >= tokens.length && !overhang };
+        });
+        return { blocks, fits: next >= tokens.length && !overhang };
+    }
+    /**
+     * Splits text into words and forced breaks.
+     *
+     * @param text - The text. Leading and trailing whitespace is ignored.
+     * @returns Words in order, with `'\n'` standing for each line break.
+     */
+    function tokenize(text) {
+        return text
+            .trim()
+            .split('\n')
+            .flatMap((para, i) => [...(i > 0 ? ['\n'] : []), ...para.split(/\s+/).filter(Boolean)]);
+    }
+    /**
+     * Breaks text into lines in one region, with y pointing down.
+     *
+     * @param tokens - The whole text; see `tokenize`.
+     * @param from - Index of the first token to place.
+     * @param region - Where lines may go.
+     * @param leading - Height of a line box.
+     * @param valign - Vertical position of the block. Ignored if the region has no bottom.
+     * @param breaks - Strategy that breaks each paragraph.
+     * @param width - Width of a word.
+     * @returns The lines placed, and where the next region should take over.
+     */
+    function breakLines(tokens, from, region, leading, valign, breaks, width) {
+        const space = width(' ');
+        const endless = region.maxY === Infinity;
+        /** Fills lines from `top` until the text or the space above `bottom` runs out. */
+        const flow = (top, bottom, breaker) => {
+            const lines = [];
+            let overhang = false;
+            let i = from;
+            for (let y = top; i < tokens.length;) {
+                const newline = tokens.indexOf('\n', i);
+                const words = tokens.slice(i, newline < 0 ? tokens.length : newline);
+                const widths = words.map(width);
+                // Slots are found as they are asked for, because an endless column has no last one.
+                const slots = [];
+                let rowTop = y;
+                let row = 0;
+                const slot = (index) => {
+                    while (slots.length <= index && rowTop + leading <= bottom + EPS) {
+                        const spans = region.spans(rowTop, rowTop + leading);
+                        if (endless && spans.length === 0)
+                            break; // there may never be another
+                        for (const [x0, x1] of spans)
+                            slots.push({ width: x1 - x0, row, x0, x1, top: rowTop });
+                        rowTop += leading;
+                        row++;
+                    }
+                    return slots[index];
+                };
+                const fill = (first, index) => {
+                    const room = slot(index);
+                    if (!room)
+                        return 0;
+                    let count = 0;
+                    for (let used = 0; first + count < words.length; count++) {
+                        used = used + (count > 0 ? space : 0) + widths[first + count];
+                        if (used > room.width + EPS)
+                            break;
+                    }
+                    // Moving down can't help in an endless column, so let the word overhang.
+                    const startsRow = index === 0 || slots[index - 1].row !== room.row;
+                    return count === 0 && endless && startsRow && first < words.length ? 1 : count;
+                };
+                if (words.length === 0) {
+                    // A blank line takes up a row.
+                    const room = slot(0);
+                    if (!room)
+                        break;
+                    y = room.top + leading;
+                    i++;
+                    continue;
+                }
+                let placed = 0;
+                breaker({ words, widths, space, slot, fill }).forEach((count, index) => {
+                    if (count === 0)
+                        return;
+                    const room = slot(index);
+                    if (!(Number.isInteger(count) && count > 0 && placed + count <= words.length && room)) {
+                        throw new RangeError(`breaks put ${count} words in slot ${index}, which is not possible`);
+                    }
+                    let used = 0;
+                    for (let k = 0; k < count; k++)
+                        used = used + (k > 0 ? space : 0) + widths[placed + k];
+                    if (used > room.width + EPS)
+                        overhang = true;
+                    lines.push({ text: words.slice(placed, placed + count).join(' '), x0: room.x0, x1: room.x1, top: room.top });
+                    placed += count;
+                    y = room.top + leading;
+                });
+                i += placed;
+                if (placed < words.length)
+                    break;
+                if (newline >= 0)
+                    i++;
+            }
+            return { lines, next: i, overhang };
+        };
+        if (valign === 'top' || endless)
+            return flow(region.minY, region.maxY, breaks);
+        // Try blocks of 1, 2, 3... lines, each already in its final position. This
+        // matters when the available width depends on y, as in a circle.
+        const height = region.maxY - region.minY;
+        let aligned;
+        for (let n = 1; n * leading <= height + EPS; n++) {
+            const free = height - n * leading;
+            const top = region.minY + (valign === 'middle' ? free / 2 : free);
+            aligned = flow(top, top + n * leading, greedyBreaks);
+            // Greedy breaking needs the fewest rows, so where it fails there is no need to ask.
+            const last = (n + 1) * leading > height + EPS;
+            if (breaks !== greedyBreaks && (last || aligned.next >= tokens.length)) {
+                aligned = flow(top, top + n * leading, breaks);
+            }
+            if (aligned.next >= tokens.length)
+                return aligned;
+        }
+        // More text than room: keep the fullest aligned block unless starting at the top holds more.
+        const packed = flow(region.minY, region.maxY, breaks);
+        return aligned && aligned.next >= packed.next ? aligned : packed;
+    }
+    /**
+     * Sets text at the largest font size at which all of it fits the region.
+     *
+     * @param text - The text to set; see `layoutText` for how it is broken.
+     * @param region - Where it may go. Its height must be finite.
+     * @param measurer - Source of text widths. Use the font that will be rendered.
+     * @param options - Alignment, line height, and limits on the font size.
+     * @returns The positioned lines and the font size chosen. `fits` is false only if the
+     *   text overflows even at the minimum size.
+     * @throws RangeError if the region's height is infinite.
+     *
+     * @example
+     * ```ts
+     * const block = fitTextBlock('Hello', ellipseRegion(center, 90), measurer, {
+     *     align: 'middle',
+     *     valign: 'middle',
+     * });
+     * renderSvg([{ ...block, fontFamily: 'Inter' }], options);
+     * ```
+     */
+    function fitTextBlock(text, region, measurer, options = {}) {
+        return fitThreadedText(text, [region], measurer, options).blocks[0];
+    }
+    /**
+     * Runs one text through several regions at the largest single font size at which all
+     * of it fits.
+     *
+     * @param text - The text to set; see `layoutText` for how it is broken.
+     * @param regions - Where it may go, in reading order. Their heights must be finite.
+     * @param measurer - Source of text widths. Use the font that will be rendered.
+     * @param options - Alignment, line height, and limits on the font size.
+     * @returns A block of lines for each region; see `threadText`. The last regions may be
+     *   left empty or part full.
+     * @throws RangeError if there are no regions, or the height of one is infinite.
+     */
+    function fitThreadedText(text, regions, measurer, options = {}) {
+        const height = Math.max(...regions.map(region => region.maxY - region.minY));
+        if (!Number.isFinite(height))
+            throw new RangeError('Fitting text needs at least one region, all of finite height');
+        const max = options.max ?? height / (options.lineHeight ?? 1.2);
+        const min = options.min ?? max / 1000;
+        /** Lays the text out at one candidate size. */
+        const at = (fontSize) => threadText(text, regions, measurer, { ...options, fontSize });
+        /** Whether everything fits. Greedy breaking is quick, and where it fails no strategy can succeed. */
+        const fits = (fontSize) => {
+            const greedy = threadText(text, regions, measurer, { ...options, fontSize, breaks: greedyBreaks });
+            return greedy.fits && (!options.breaks || options.breaks === greedyBreaks || at(fontSize).fits);
+        };
+        return at(largestFitting(fits, min, max, options.precision ?? max / 2000).value);
+    }
+
+    /** Made on first use, and kept, because making one is slow. */
+    let segmenter;
+    /**
+     * Splits text into user-perceived characters, keeping emoji and accents whole.
+     *
+     * @param text - Text to split.
+     * @returns The graphemes in order. Joining them gives back `text`.
+     */
+    function graphemes(text) {
+        segmenter ??= new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+        return Array.from(segmenter.segment(text), s => s.segment);
+    }
+    /**
+     * Finds where each grapheme starts and how wide it is. Read off the widths of
+     * successive prefixes, so that kerning is kept.
+     *
+     * @param text - A single line of text.
+     * @param measurer - Source of text widths.
+     * @param fontSize - Font size to measure at.
+     * @returns One entry per grapheme; `x` is relative to the start of the text.
+     */
+    function advances(text, measurer, fontSize) {
+        let prefix = '';
+        let x = 0;
+        return graphemes(text).map(char => {
+            prefix += char;
+            const end = measurer.width(prefix, fontSize);
+            const glyph = { char, x, advance: end - x };
+            x = end;
+            return glyph;
+        });
+    }
+    /**
+     * Places a single line of text one character at a time. Map over the result to
+     * displace, rotate, drop or recolour characters individually.
+     *
+     * @param text - The text. Line breaks have no special meaning.
+     * @param origin - Start of the baseline.
+     * @param measurer - Source of text widths.
+     * @param fontSize - Font size in world units.
+     * @returns One glyph per grapheme, spaces included.
+     *
+     * @example
+     * ```ts
+     * const runs = layoutGlyphs('waves', origin, measurer, 32).map(g => ({
+     *     ...g,
+     *     position: g.position.add(new Vec2([0, 10 * Math.sin(g.t * 6)])),
+     * }));
+     * renderSvg([{ runs, fontSize: 32, fontFamily: 'Inter' }], options);
+     * ```
+     */
+    function layoutGlyphs(text, origin, measurer, fontSize) {
+        const Vec2 = Vector.forDimension(2);
+        const glyphs = advances(text, measurer, fontSize);
+        const total = measurer.width(text, fontSize) || 1;
+        return glyphs.map(({ char, x, advance }, index) => ({
+            text: char,
+            position: origin.add(new Vec2([x, 0])),
+            rotation: 0,
+            index,
+            count: glyphs.length,
+            advance,
+            t: (x + advance / 2) / total,
+        }));
+    }
+    /**
+     * Makes a line of text uneasy: letters of uneven size, crowded together, slightly
+     * off the baseline and out of true. Size, shift and rotation are random; crowding is
+     * even, since random spacing would open gaps as often as it closes them.
+     *
+     * Always takes three numbers per glyph from `rng`, whatever the options. So with the
+     * same seed, changing `amount` strengthens or weakens one pattern instead of making
+     * a new one.
+     *
+     * The result is a different length from the original, and may no longer fit a region
+     * or box that the text was fitted to.
+     *
+     * @param glyphs - A straight, horizontal line, as from `layoutGlyphs`. Not for
+     *   `glyphsAlongPath`: closing up the letters would move them off the path.
+     * @param fontSize - The font size the glyphs were laid out at.
+     * @param rng - Source of randomness. It is advanced, not reset: call `setSeed` before
+     *   each call that should repeat a pattern.
+     * @param options - Overall strength, and the strength of each effect.
+     * @returns The glyphs, with `scale` set and `advance` updated to match. `index`, `count`
+     *   and `t` still describe the original text.
+     * @throws RangeError if `amount` is negative, or `crowding` times `amount` is 1 or more, for any glyph.
+     *
+     * @example
+     * ```ts
+     * rng.setSeed(7);
+     * const runs = jitterGlyphs(layoutGlyphs('breathe', origin, measurer, 48), 48, rng, { amount: 0.6 });
+     * renderSvg([{ runs, fontSize: 48, fontFamily: 'Inter' }], options);
+     * ```
+     */
+    function jitterGlyphs(glyphs, fontSize, rng, options = {}) {
+        const { amount = 1, size = 0.35, crowding = 0.2, shift = 0.04, rotation = 0.05 } = options;
+        const Vec2 = Vector.forDimension(2);
+        let drift = 0;
+        return glyphs.map(glyph => {
+            const strength = typeof amount === 'function' ? amount(glyph) : amount;
+            if (!(strength >= 0))
+                throw new RangeError('amount must not be negative');
+            const squeeze = crowding * strength;
+            if (!(squeeze < 1))
+                throw new RangeError('crowding times amount must be less than 1');
+            /** A random number between plus and minus `limit`, scaled by the strength. */
+            const vary = (limit) => (rng.random() * 2 - 1) * limit * strength;
+            const scale = Math.exp(vary(size));
+            const dy = vary(shift * fontSize);
+            const turn = vary(rotation);
+            const advance = glyph.advance * scale;
+            // Turn about the middle of the letter's baseline, not its left end.
+            const dx = (advance / 2) * (1 - Math.cos(turn));
+            const lift = (advance / 2) * Math.sin(turn);
+            const position = glyph.position.add(new Vec2([drift + dx, dy - lift]));
+            drift += advance * (1 - squeeze) - glyph.advance;
+            return { ...glyph, position, advance, scale, rotation: (glyph.rotation ?? 0) + turn };
+        });
+    }
+    /**
+     * Sets text along the first subpath of `segments`. As with SVG `textPath`, each
+     * character is centred on, and tangent to, the path. Text sits on the left of the
+     * direction of travel on screen; use `reverseSubpath` to swap sides.
+     *
+     * @param text - A single line of text.
+     * @param segments - Path to follow. Only its first subpath is used.
+     * @param measurer - Source of text widths.
+     * @param options - How to fit the text to the path; see `PathTextOptions`.
+     * @returns The placed characters and the font size used.
+     * @throws RangeError if `fit` is `'size'` and `offset` is at or past the end of the path.
+     * @throws Error if the path draws nothing.
+     *
+     * @example
+     * ```ts
+     * const label = glyphsAlongPath('round the bend', curve, measurer, { fit: 'size' });
+     * renderSvg([{ segments: curve }, { ...label, fontFamily: 'Inter' }], options);
+     * ```
+     */
+    function glyphsAlongPath(text, segments, measurer, options) {
+        const { offset = 0 } = options;
+        const poly = flattenSegments$1(segments)[0];
+        if (!poly)
+            throw new Error('Text needs a path with at least one drawn segment');
+        const path = arcLengthPath(poly);
+        const room = path.length - offset;
+        let fontSize;
+        if (options.fit === 'size') {
+            if (!(room > 0))
+                throw new RangeError('offset leaves no path to set text on');
+            // Widths are close to proportional to size, so bracket generously around the estimate.
+            const guess = room / (measurer.width(text, 100) / 100 || 1);
+            fontSize = largestFitting(s => measurer.width(text, s) <= room, guess / 4, guess * 4, guess / 10000).value;
+        }
+        else {
+            fontSize = options.fontSize;
+        }
+        const glyphs = advances(text, measurer, fontSize);
+        const natural = measurer.width(text, fontSize);
+        const spacing = options.fit === 'spacing' && glyphs.length > 0 ? (room - natural) / glyphs.length : 0;
+        const total = natural + spacing * glyphs.length || 1;
+        const runs = [];
+        glyphs.forEach(({ char, x, advance }, index) => {
+            const mid = x + spacing * index + (advance + spacing) / 2;
+            const at = path.at(offset + mid);
+            if (!at)
+                return;
+            runs.push({
+                text: char,
+                position: at.point.subtract(at.tangent.scale(advance / 2)),
+                rotation: Math.atan2(at.tangent.get(1), at.tangent.get(0)),
+                index,
+                count: glyphs.length,
+                advance,
+                t: mid / total,
+            });
+        });
+        return { runs, fontSize, anchor: 'start', fits: runs.length === glyphs.length && spacing >= 0 };
+    }
+
+    const Vec2$1 = Vector.forDimension(2);
+    /** Where curves are compared. Uneven, so that a regular ripple can't hide between samples. */
+    const SAMPLES = [0.11, 0.29, 0.5, 0.73, 0.88];
+    /** Step for estimating derivatives, as a fraction of the piece. */
+    const STEP = 1e-3;
+    /**
+     * Bends a path through any point-to-point function: noise, an envelope, a lens.
+     * Segments are subdivided only as far as needed, so the result is smooth rather
+     * than faceted, and lines that stay straight remain lines. Arcs become cubics.
+     * For affine maps `transformSegments` is exact and faster.
+     *
+     * Close any subpath you intend to fill: the edge that a fill adds to an open one is
+     * not part of the path, so it stays straight.
+     *
+     * @param segments - The path to bend. Works on any path, not only text.
+     * @param warp - Maps each point to its new position. It should be continuous, and
+     *   must give the same answer whenever it is given the same point.
+     * @param options - Accuracy settings.
+     * @returns The warped path, with the same subpaths.
+     * @throws RangeError if `tolerance` is not positive.
+     * @throws Error if `warp` returns a non-finite point, or the path does not start with `M`.
+     *
+     * @example
+     * ```ts
+     * const wavy = warpSegments(outlineText(block, font), p =>
+     *     p.add(new Vec2([0, 8 * Math.sin(p.get(0) / 20)])),
+     * );
+     * ```
+     */
+    function warpSegments(segments, warp, options = {}) {
+        const { maxDepth = 8 } = options;
+        const tolerance = options.tolerance ?? relativeTolerance(segments);
+        if (!(tolerance > 0))
+            throw new RangeError('tolerance must be positive');
+        /** `warp`, checked. */
+        const map = (p) => {
+            const q = warp(p);
+            if (!Number.isFinite(q.get(0)) || !Number.isFinite(q.get(1))) {
+                throw new Error(`warp returned a non-finite point for (${p.get(0)}, ${p.get(1)})`);
+            }
+            return q;
+        };
+        const out = [];
+        let current;
+        let start;
+        /** Emits the image of one line or cubic from the current point. */
+        const draw = (curve, straight, to) => {
+            fitCurve(t => map(curve(t)), map(to), straight, tolerance, maxDepth, out);
+            current = to;
+        };
+        for (const seg of segments) {
+            if (seg.kind === 'M') {
+                current = start = seg.to;
+                out.push(moveTo$1(map(seg.to)));
+                continue;
+            }
+            if (!current || !start)
+                throw new Error('Path must start with a moveTo (M) segment');
+            switch (seg.kind) {
+                case 'L':
+                    draw(lineCurve(current, seg.to), true, seg.to);
+                    break;
+                case 'C':
+                    draw(cubicCurve(current, seg.c1, seg.c2, seg.to), false, seg.to);
+                    break;
+                case 'A':
+                    for (const c of arcToCubics$1(current, seg))
+                        draw(cubicCurve(current, c.c1, c.c2, c.to), false, c.to);
+                    break;
+                case 'Z':
+                    // The closing edge is a line like any other, so it has to bend too.
+                    if (!current.equals(start)) {
+                        const before = out.length;
+                        draw(lineCurve(current, start), true, start);
+                        // If it stayed straight, `Z` draws it.
+                        if (out.length === before + 1 && out[before].kind === 'L')
+                            out.pop();
+                    }
+                    out.push(closePath$1());
+                    current = start;
+                    break;
+            }
+        }
+        return out;
+    }
+    /**
+     * A straight line as a curve.
+     *
+     * @param a - Start.
+     * @param b - End.
+     * @returns The curve.
+     */
+    function lineCurve(a, b) {
+        const x = a.get(0), y = a.get(1);
+        const dx = b.get(0) - x, dy = b.get(1) - y;
+        return t => new Vec2$1([x + dx * t, y + dy * t]);
+    }
+    /**
+     * A cubic Bézier as a curve.
+     *
+     * @param a - Start.
+     * @param c1 - First control point.
+     * @param c2 - Second control point.
+     * @param b - End.
+     * @returns The curve.
+     */
+    function cubicCurve(a, c1, c2, b) {
+        const x0 = a.get(0), y0 = a.get(1), x1 = c1.get(0), y1 = c1.get(1);
+        const x2 = c2.get(0), y2 = c2.get(1), x3 = b.get(0), y3 = b.get(1);
+        return t => {
+            const s = 1 - t;
+            const k0 = s * s * s, k1 = 3 * s * s * t, k2 = 3 * s * t * t, k3 = t * t * t;
+            return new Vec2$1([k0 * x0 + k1 * x1 + k2 * x2 + k3 * x3, k0 * y0 + k1 * y1 + k2 * y2 + k3 * y3]);
+        };
+    }
+    /** The distance between two points. */
+    const distance = (a, b) => Math.hypot(a.get(0) - b.get(0), a.get(1) - b.get(1));
+    /**
+     * Approximates a curve by cubics that match its ends and end tangents, halving it
+     * until each piece is within tolerance.
+     *
+     * @param curve - The curve to approximate.
+     * @param end - Its exact end point, so that pieces and subpaths join without gaps.
+     * @param straight - Whether to try a plain line first.
+     * @param tolerance - Largest deviation allowed.
+     * @param depth - How many more times the curve may be halved.
+     * @param out - Receives the segments.
+     */
+    function fitCurve(curve, end, straight, tolerance, depth, out) {
+        const start = curve(0);
+        const samples = SAMPLES.map(curve);
+        if (straight) {
+            const cx = end.get(0) - start.get(0), cy = end.get(1) - start.get(1);
+            const length = Math.hypot(cx, cy);
+            const flat = samples.every(p => {
+                const dx = p.get(0) - start.get(0), dy = p.get(1) - start.get(1);
+                if (length === 0)
+                    return Math.hypot(dx, dy) <= tolerance;
+                const along = (dx * cx + dy * cy) / length;
+                const across = (dx * cy - dy * cx) / length;
+                return Math.abs(across) <= tolerance && along >= -tolerance && along <= length + tolerance;
+            });
+            if (flat) {
+                out.push(lineTo$1(end));
+                return;
+            }
+        }
+        /** A control point a third of the way along the tangent at `p`; `dir` is 1 at the start, -1 at the end. */
+        const control = (p, near, far, dir) => {
+            /** Derivative with respect to t at `p`, by one-sided differences. */
+            const slope = (axis) => (dir * (4 * near.get(axis) - 3 * p.get(axis) - far.get(axis))) / (2 * STEP);
+            return new Vec2$1([p.get(0) + (dir * slope(0)) / 3, p.get(1) + (dir * slope(1)) / 3]);
+        };
+        const c1 = control(start, curve(STEP), curve(2 * STEP), 1);
+        const c2 = control(end, curve(1 - STEP), curve(1 - 2 * STEP), -1);
+        const fitted = cubicCurve(start, c1, c2, end);
+        if (depth <= 0 || SAMPLES.every((t, i) => distance(fitted(t), samples[i]) <= tolerance)) {
+            // At the depth limit the slope may be meaningless, as across a jump: draw a line.
+            out.push(depth <= 0 ? lineTo$1(end) : cubicTo$1(c1, c2, end));
+            return;
+        }
+        fitCurve(t => curve(t / 2), curve(0.5), straight, tolerance, depth - 1, out);
+        fitCurve(t => curve((1 + t) / 2), end, straight, tolerance, depth - 1, out);
+    }
+
+    /**
+     * Scatters points inside a path, such as the letters from `outlineText`, by keeping
+     * those a sampler puts there. The pattern is the sampler's own: random, Poisson-disk,
+     * low-discrepancy, a grid. Useful for stippling, particles and Voronoi sites.
+     *
+     * @param segments - The path to fill.
+     * @param sampler - Source of candidates, in the same coordinates as the path. It should
+     *   cover the path's bounding box (see `segmentBounds`) and little more, since
+     *   everything outside the path is thrown away. It is advanced, not reset.
+     * @param options - How many points, and how far to keep from the outline.
+     * @returns The points, in the order sampled. Fewer than `count` if the sampler runs out
+     *   or `maxAttempts` is reached.
+     *
+     * @example
+     * ```ts
+     * const word = outlineText(block, font);
+     * const sites = glyphPoints(word, sampler, { count: 500, padding: 2 });
+     * ```
+     */
+    function glyphPoints(segments, sampler, options) {
+        const { count, padding = 0, fillRule = 'nonzero', maxAttempts = count * 1000 } = options;
+        const edges = fillEdges(segments, relativeTolerance(segments));
+        const out = [];
+        if (edges.length === 0)
+            return out;
+        const inside = insideTest(edges, fillRule);
+        const isClear = clearanceTest(edges, padding);
+        for (let tries = 0; out.length < count && tries < maxAttempts; tries++) {
+            const p = sampler.next();
+            if (p === null)
+                break;
+            const x = p.get(0), y = p.get(1);
+            if (inside(x, y) && (padding <= 0 || isClear(x, y)))
+                out.push(p);
+        }
+        return out;
+    }
+    /**
+     * Places evenly spaced points along a path's outline, for dotted lettering or for
+     * setting shapes along letters. The spacing is adjusted slightly on each subpath so
+     * that a whole number of steps fits.
+     *
+     * @param segments - The path to follow. Every subpath is used.
+     * @param spacing - Target distance between neighbours, measured along the outline.
+     * @returns The points, subpath by subpath. Open subpaths have one at each end; closed
+     *   ones do not repeat the first.
+     * @throws RangeError if `spacing` is not positive.
+     *
+     * @example
+     * ```ts
+     * const dots = outlinePoints(outlineText(block, font), 6);
+     * ```
+     */
+    function outlinePoints(segments, spacing) {
+        if (!(spacing > 0))
+            throw new RangeError('spacing must be positive');
+        const out = [];
+        flattenSegments$1(segments, relativeTolerance(segments)).forEach((poly, subpath) => {
+            const path = arcLengthPath(poly);
+            if (path.length === 0)
+                return;
+            const steps = Math.max(1, Math.round(path.length / spacing));
+            for (let i = 0; i < steps + (poly.closed ? 0 : 1); i++) {
+                const { point, tangent } = path.at(Math.min(path.length, (i / steps) * path.length));
+                out.push({ position: point, rotation: Math.atan2(tangent.get(1), tangent.get(0)), subpath });
+            }
+        });
+        return out;
+    }
+    /**
+     * Builds a test for being at least some distance from every edge. Edges are indexed by
+     * y, so that each test looks only at those near the point's height.
+     *
+     * @param edges - The edges.
+     * @param padding - The distance.
+     * @returns A function telling whether (x, y) is far enough away.
+     */
+    function clearanceTest(edges, padding) {
+        let minY = Infinity;
+        let maxY = -Infinity;
+        for (const [, y0, , y1] of edges) {
+            minY = Math.min(minY, y0, y1);
+            maxY = Math.max(maxY, y0, y1);
+        }
+        const height = Math.max(padding, (maxY - minY) / 512) || 1;
+        const rows = [];
+        for (const edge of edges) {
+            // Edges are filed under every row they come within reach of.
+            const last = Math.floor((Math.max(edge[1], edge[3]) + padding - minY) / height);
+            for (let r = Math.max(0, Math.floor((Math.min(edge[1], edge[3]) - padding - minY) / height)); r <= last; r++) {
+                (rows[r] ??= []).push(edge);
+            }
+        }
+        return (x, y) => (rows[Math.floor((y - minY) / height)] ?? []).every(edge => distanceToEdge(x, y, edge) >= padding);
+    }
+    /**
+     * Shortest distance from a point to an edge.
+     *
+     * @param x - The point's x.
+     * @param y - The point's y.
+     * @param edge - The edge.
+     * @returns The distance.
+     */
+    function distanceToEdge(x, y, edge) {
+        const [x0, y0, x1, y1] = edge;
+        const dx = x1 - x0, dy = y1 - y0;
+        const squared = dx * dx + dy * dy;
+        const t = squared === 0 ? 0 : Math.min(1, Math.max(0, ((x - x0) * dx + (y - y0) * dy) / squared));
+        return Math.hypot(x - x0 - t * dx, y - y0 - t * dy);
+    }
+
+    const Vec2 = Vector.forDimension(2);
+    /**
+     * The coordinates that the lines are laid out in. In turned coordinates u runs along the
+     * lines and v across them. A line is where w = v - bend is a multiple of `spacing`, so
+     * replacing v by w makes every line straight.
+     *
+     * @param options - Layout of the lines.
+     * @returns Conversions between the two.
+     * @throws RangeError if `spacing` is not positive.
+     */
+    function lineSpace(options) {
+        const { spacing, direction = 0, bend } = options;
+        if (!(spacing > 0))
+            throw new RangeError('spacing must be positive');
+        if (!Number.isFinite(direction))
+            throw new Error('direction must be finite');
+        const cos = Math.cos(direction), sin = Math.sin(direction);
+        const h = spacing / 100;
+        /** The point at (u, v). */
+        const at = (u, v) => new Vec2([u * cos - v * sin, u * sin + v * cos]);
+        /** `bend` at (u, v), checked. */
+        const push = (u, v) => {
+            if (!bend)
+                return 0;
+            const amount = bend(at(u, v));
+            if (!Number.isFinite(amount))
+                throw new Error('bend returned a non-finite distance');
+            return amount;
+        };
+        /** How fast `bend` changes across the lines. */
+        const slopeAcross = (u, v) => {
+            const slope = (push(u, v + h) - push(u, v - h)) / (2 * h);
+            if (slope >= 1)
+                throw new RangeError('bend varies too fast: lines would cross');
+            return slope;
+        };
+        /** The v at which w has a given value. A `guess` close to it saves work. */
+        const find = (u, w, guess) => {
+            if (!bend)
+                return w;
+            let v = guess ?? w + push(u, w);
+            for (let i = 0; i < 50; i++) {
+                // One slope does for a few steps, as they soon become tiny.
+                const slope = slopeAcross(u, v);
+                for (let k = 0; k < 4; k++) {
+                    const step = (v - push(u, v) - w) / (1 - slope);
+                    v -= step;
+                    if (Math.abs(step) < spacing * 1e-4)
+                        return v;
+                }
+            }
+            return v;
+        };
+        /** How fast v changes along the line through (u, v). */
+        const slopeAlong = (u, v) => bend ? (push(u + h, v) - push(u - h, v)) / (2 * h) / (1 - slopeAcross(u, v)) : 0;
+        /** Flattens an outline into closed rings of corners. */
+        const rings = (segments, longest) => flattenToNumbers(segments, relativeTolerance(segments)).map(points => {
+            const ring = [];
+            for (let i = 0; i < points.length; i += 2) {
+                const j = i + 2 < points.length ? i + 2 : 0;
+                const x0 = points[i], y0 = points[i + 1];
+                const dx = points[j] - x0, dy = points[j + 1] - y0;
+                const length = Math.hypot(dx, dy);
+                const pieces = length > 0 ? Math.max(1, Math.ceil(length / longest)) : 0;
+                for (let k = 0; k < pieces; k++) {
+                    const x = x0 + (dx * k) / pieces, y = y0 + (dy * k) / pieces;
+                    const u = x * cos + y * sin, v = y * cos - x * sin;
+                    ring.push({ x, y, u, v, w: v - push(u, v) });
+                }
+            }
+            return ring;
+        });
+        return { at, find, slopeAlong, rings, bent: bend !== undefined };
+    }
+    /**
+     * Fills a path with lines, like an engraving. They are parallel, or swell and pinch
+     * with `bend`, but each one always runs unbroken from outline to outline, and carries
+     * on in step across gaps and into the next letter. For cross-hatching, call it twice
+     * and draw both results. For lines of varying thickness, see `shadeSegments`.
+     *
+     * Lines are placed from the origin, not from the path, so that shapes hatched
+     * separately line up.
+     *
+     * @param segments - The path to fill, such as the letters from `outlineText`.
+     * @param options - Spacing, direction and bending of the lines, and whether to join them.
+     * @returns The lines, as open subpaths of one path. Stroke them; do not fill. Empty if
+     *   no line crosses the path, which `renderSvg` rejects as a shape.
+     * @throws RangeError if `spacing` is not positive, or `bend` varies so fast that lines
+     *   would cross.
+     * @throws Error if `direction` or a result of `bend` is not finite.
+     *
+     * @example
+     * ```ts
+     * const word = outlineText(block, font);
+     * const lines = hatchSegments(word, { spacing: 4, bend: p => 30 * noise.evaluate(p.scale(1 / 300)) });
+     * renderSvg([{ segments: lines, stroke: '#111', strokeWidth: 1.5 }], options);
+     * ```
+     */
+    function hatchSegments(segments, options) {
+        const { spacing, fillRule = 'nonzero', minLength = 0, join = false } = options;
+        const space = lineSpace(options);
+        // Bending turns straight edges into curves, so they are taken in short steps.
+        const rings = space.rings(segments, space.bent ? spacing / 2 : Infinity);
+        const rows = new Map();
+        rings.forEach((ring, r) => ring.forEach((a, i) => {
+            const b = ring[(i + 1) % ring.length];
+            const last = Math.ceil(Math.max(a.w, b.w) / spacing);
+            for (let row = Math.floor(Math.min(a.w, b.w) / spacing); row <= last; row++) {
+                const w = row * spacing;
+                if (a.w <= w === b.w <= w)
+                    continue;
+                const t = (w - a.w) / (b.w - a.w);
+                const crossing = { u: a.u + t * (b.u - a.u), turn: b.w > a.w ? 1 : -1, ring: r, place: i + t };
+                const crossings = rows.get(row);
+                if (crossings)
+                    crossings.push(crossing);
+                else
+                    rows.set(row, [crossing]);
+            }
+        }));
+        /** Works out the shape of the line in one row between two crossings. */
+        const trace = (w, u0, u1) => {
+            if (!space.bent)
+                return [{ from: space.at(u0, w), to: space.at(u1, w) }];
+            // The slopes are known, so each piece can be a curve that continues the last.
+            const count = Math.max(1, Math.ceil((u1 - u0) / (2 * spacing)));
+            const reach = (u1 - u0) / count / 3;
+            let v; // each sample is a good guess for the next
+            const samples = Array.from({ length: count + 1 }, (_, i) => {
+                const u = u0 + ((u1 - u0) * i) / count;
+                v = space.find(u, w, v);
+                return { u, v, slope: space.slopeAlong(u, v), point: space.at(u, v) };
+            });
+            return samples.slice(1).map((b, i) => {
+                const a = samples[i];
+                return {
+                    from: a.point,
+                    to: b.point,
+                    curve: [space.at(a.u + reach, a.v + a.slope * reach), space.at(b.u - reach, b.v - b.slope * reach)],
+                };
+            });
+        };
+        const lines = [];
+        for (const [row, crossings] of Array.from(rows).sort((a, b) => a[0] - b[0])) {
+            crossings.sort((a, b) => a.u - b.u);
+            let winding = 0;
+            let start = crossings[0];
+            crossings.forEach((crossing, i) => {
+                const wasInside = fillRule === 'evenodd' ? i % 2 === 1 : winding !== 0;
+                winding += crossing.turn;
+                const isInside = fillRule === 'evenodd' ? i % 2 === 0 : winding !== 0;
+                if (!wasInside && isInside)
+                    start = crossing;
+                else if (wasInside && !isInside && crossing.u > start.u && crossing.u - start.u >= minLength) {
+                    lines.push({ start, end: crossing, pieces: trace(row * spacing, start.u, crossing.u) });
+                }
+            });
+        }
+        const strokes = join ? joinLines(lines, rings) : lines.map(line => line.pieces);
+        return strokes.flatMap(pieces => [
+            moveTo$1(pieces[0].from),
+            ...pieces.map(({ to, curve }) => (curve ? cubicTo$1(curve[0], curve[1], to) : lineTo$1(to))),
+        ]);
+    }
+    /**
+     * Joins hatch lines into as few strokes as possible without leaving the shape. The
+     * lines and the stretches of outline between their ends form a network; the pen draws a
+     * line, then takes the shortest way through the network to the nearest line not drawn.
+     *
+     * @param lines - The lines, row by row.
+     * @param rings - The outline that they end on.
+     * @returns One stroke per connected piece of the shape.
+     */
+    function joinLines(lines, rings) {
+        /** The same stretch, drawn the other way. */
+        const backwards = (pieces) => pieces.map(({ from, to, curve }) => (curve ? { from: to, to: from, curve: [curve[1], curve[0]] } : { from: to, to: from })).reverse();
+        // Line i starts at end 2i and finishes at end 2i + 1.
+        const links = [];
+        const byRing = rings.map(() => []);
+        lines.forEach((line, i) => {
+            const length = line.pieces.reduce((sum, p) => sum + p.to.subtract(p.from).length(), 0);
+            links.push([{ to: 2 * i + 1, length, pieces: () => line.pieces }]);
+            links.push([{ to: 2 * i, length, pieces: () => backwards(line.pieces) }]);
+            byRing[line.start.ring].push({ end: 2 * i, place: line.start.place, point: line.pieces[0].from });
+            byRing[line.end.ring].push({ end: 2 * i + 1, place: line.end.place, point: line.pieces[line.pieces.length - 1].to });
+        });
+        byRing.forEach((ends, r) => {
+            const ring = rings[r];
+            ends.sort((a, b) => a.place - b.place);
+            ends.forEach((a, i) => {
+                const b = ends[(i + 1) % ends.length];
+                if (a === b)
+                    return;
+                const points = [a.point];
+                const stop = i + 1 < ends.length ? b.place : b.place + ring.length;
+                for (let k = Math.floor(a.place) + 1; k < stop; k++) {
+                    const { x, y } = ring[k % ring.length];
+                    points.push(new Vec2([x, y]));
+                }
+                points.push(b.point);
+                const pieces = points.slice(1).map((to, k) => ({ from: points[k], to }));
+                const length = pieces.reduce((sum, p) => sum + p.to.subtract(p.from).length(), 0);
+                links[a.end].push({ to: b.end, length, pieces: () => pieces });
+                links[b.end].push({ to: a.end, length, pieces: () => backwards(pieces) });
+            });
+        });
+        const drawn = lines.map(() => false);
+        /** The shortest way from an end to an undrawn line, by Dijkstra's algorithm. */
+        const nearest = (from) => {
+            const reached = new Map([[from, { length: 0 }]]);
+            const open = new Set([from]);
+            while (open.size > 0) {
+                let end = -1;
+                for (const e of open)
+                    if (end < 0 || reached.get(e).length < reached.get(end).length)
+                        end = e;
+                open.delete(end);
+                const here = reached.get(end);
+                if (!drawn[end >> 1]) {
+                    const way = [];
+                    for (let step = here; step.via; step = reached.get(step.before))
+                        way.push(step.via);
+                    return { end, way: way.reverse() };
+                }
+                for (const via of links[end]) {
+                    const length = here.length + via.length;
+                    const known = reached.get(via.to);
+                    if (known && known.length <= length)
+                        continue;
+                    reached.set(via.to, { length, via, before: end });
+                    open.add(via.to);
+                }
+            }
+            return undefined;
+        };
+        const strokes = [];
+        lines.forEach((_, i) => {
+            if (drawn[i])
+                return;
+            const stroke = [];
+            for (let next = { end: 2 * i, way: [] }; next;) {
+                for (const link of next.way)
+                    stroke.push(...link.pieces());
+                const across = links[next.end][0];
+                stroke.push(...across.pieces());
+                drawn[next.end >> 1] = true;
+                next = nearest(across.to);
+            }
+            strokes.push(stroke);
+        });
+        return strokes;
+    }
+    /**
+     * Fills a path with lines that swell and thin to show light and shade, like a banknote
+     * portrait: a gradient, a lit ball or a photo can show through the letters. Where `bend`
+     * squeezes lines together they thin to match, so the shade stays true.
+     *
+     * The lines are shapes, cut exactly at the outline, because a stroke can't vary in width.
+     *
+     * @param segments - The path to fill, such as the letters from `outlineText`.
+     * @param options - Layout of the lines, and how dark they should look at each point.
+     * @returns The lines, as closed subpaths of one path. Fill them, with the rule that suits
+     *   `segments`; do not stroke. Empty if there is nothing to shade, which `renderSvg`
+     *   rejects as a shape.
+     * @throws RangeError if `spacing` is not positive, or `bend` varies so fast that lines
+     *   would cross.
+     * @throws Error if `direction`, or a result of `bend` or `shade`, is not finite.
+     *
+     * @example
+     * ```ts
+     * // Dark on the left, fading to the right
+     * const lines = shadeSegments(word, { spacing: 5, shade: p => 1 - p.get(0) / 800 });
+     * renderSvg([{ segments: lines, fill: '#111', stroke: 'none' }], options);
+     * ```
+     */
+    function shadeSegments(segments, options) {
+        const { spacing, shade } = options;
+        const space = lineSpace(options);
+        const none = spacing * 1e-4;
+        /** Half the width of the band around a line, in w. Never quite 0, which keeps the sides apart. */
+        const half = (row, u, guess) => {
+            const darkness = shade(space.at(u, space.find(u, row * spacing, guess)));
+            if (!Number.isFinite(darkness))
+                throw new Error('shade returned a non-finite value');
+            return Math.max(none, (Math.min(1, Math.max(0, darkness)) * spacing) / 2);
+        };
+        // Cut the outline at the sides of every band. What lies inside falls into chains.
+        const chains = new Map();
+        const cuts = new Map();
+        for (const ring of space.rings(segments, spacing / 2)) {
+            /** `half` at a corner. */
+            const halfAt = (row, { u, v, w }) => half(row, u, v + row * spacing - w);
+            const open = new Map();
+            const first = new Map();
+            // The next edge starts where this one ends, so its widths are already known.
+            let known = new Map();
+            ring.forEach((a, i) => {
+                const b = ring[(i + 1) % ring.length];
+                const last = Math.floor(Math.max(a.w, b.w) / spacing + 0.5 + 1e-9);
+                const reached = new Map();
+                for (let row = Math.ceil(Math.min(a.w, b.w) / spacing - 0.5 - 1e-9); row <= last; row++) {
+                    const ha = known.get(row) ?? halfAt(row, a);
+                    const hb = halfAt(row, b);
+                    reached.set(row, hb);
+                    let t0 = 0, t1 = 1;
+                    let side0 = 0, side1 = 0;
+                    let missed = false;
+                    for (const side of [1, -1]) {
+                        // How far each end is beyond this side of the band.
+                        const pa = side * (a.w - row * spacing) - ha;
+                        const pb = side * (b.w - row * spacing) - hb;
+                        if (pa > 0 && pb > 0)
+                            missed = true;
+                        else if (pa > 0 && pa / (pa - pb) >= t0)
+                            [t0, side0] = [pa / (pa - pb), side];
+                        else if (pb > 0 && pa / (pa - pb) <= t1)
+                            [t1, side1] = [pa / (pa - pb), side];
+                    }
+                    if (missed || t0 > t1)
+                        continue;
+                    /** The corner a fraction of the way along this edge. */
+                    const between = (t) => ({
+                        x: a.x + t * (b.x - a.x),
+                        y: a.y + t * (b.y - a.y),
+                        u: a.u + t * (b.u - a.u),
+                        v: a.v + t * (b.v - a.v),
+                        w: a.w + t * (b.w - a.w),
+                    });
+                    let chain = side0 === 0 ? open.get(row) : undefined;
+                    if (!chain) {
+                        chain = { points: [between(t0)], widest: 0 };
+                        if (!chains.has(row))
+                            chains.set(row, []);
+                        if (!cuts.has(row))
+                            cuts.set(row, []);
+                        chains.get(row).push(chain);
+                        if (side0 !== 0)
+                            cuts.get(row).push({ u: chain.points[0].u, side: side0, enters: true, chain });
+                        else
+                            first.set(row, chain); // the ring starts inside this band
+                    }
+                    chain.widest = Math.max(chain.widest, ha, hb);
+                    const end = between(t1);
+                    chain.points.push(end);
+                    if (side1 !== 0) {
+                        cuts.get(row).push({ u: end.u, side: side1, enters: false, chain });
+                        open.delete(row);
+                    }
+                    else
+                        open.set(row, chain);
+                }
+                known = reached;
+            });
+            // Whatever is still open runs into the start of the ring.
+            for (const [row, chain] of open)
+                chain.next = { chain: first.get(row), side: 0 };
+        }
+        // Along a side, each way out pairs with a way in, like brackets.
+        for (const list of cuts.values()) {
+            for (const side of [1, -1]) {
+                const waiting = [];
+                for (const cut of list.filter(c => c.side === side).sort((a, b) => a.u - b.u)) {
+                    const other = waiting[waiting.length - 1];
+                    if (!other || other.enters === cut.enters) {
+                        waiting.push(cut);
+                        continue;
+                    }
+                    waiting.pop();
+                    const [out, back] = cut.enters ? [other, cut] : [cut, other];
+                    out.chain.next = { chain: back.chain, side: out.side };
+                }
+            }
+        }
+        const out = [];
+        let widest = 0;
+        /** Follows a band's side between two corners, with smooth curves. */
+        const followSide = (row, side, from, to) => {
+            const count = Math.max(1, Math.ceil(Math.abs(to.u - from.u) / spacing));
+            let v = from.v; // each point is a good guess for the next
+            const points = Array.from({ length: count + 1 }, (_, i) => {
+                if (i === 0)
+                    return new Vec2([from.x, from.y]);
+                if (i === count)
+                    return new Vec2([to.x, to.y]);
+                const u = from.u + ((to.u - from.u) * i) / count;
+                const reach = half(row, u, v);
+                widest = Math.max(widest, reach);
+                v = space.find(u, row * spacing + side * reach, v);
+                return space.at(u, v);
+            });
+            // Directions come from neighbouring points, since `shade` may be as rough as a photo.
+            /** The control point next to point `i`, ahead of it or behind. */
+            const control = (i, way) => {
+                const a = Math.max(0, i - 1), b = Math.min(count, i + 1);
+                const reach = way / (b - a) / 3;
+                const p = points[i], before = points[a], after = points[b];
+                return new Vec2([
+                    p.get(0) + (after.get(0) - before.get(0)) * reach,
+                    p.get(1) + (after.get(1) - before.get(1)) * reach,
+                ]);
+            };
+            return points.slice(1).map((p, i) => cubicTo$1(control(i, 1), control(i + 1, -1), p));
+        };
+        for (const [row, list] of Array.from(chains).sort((a, b) => a[0] - b[0])) {
+            const seen = new Set();
+            for (const start of list) {
+                if (seen.has(start))
+                    continue;
+                const path = [moveTo$1(new Vec2([start.points[0].x, start.points[0].y]))];
+                widest = 0;
+                let chain = start;
+                while (chain && !seen.has(chain)) {
+                    seen.add(chain);
+                    widest = Math.max(widest, chain.widest);
+                    for (const { x, y } of chain.points.slice(1))
+                        path.push(lineTo$1(new Vec2([x, y])));
+                    const next = chain.next;
+                    if (next && next.side !== 0) {
+                        path.push(...followSide(row, next.side, chain.points[chain.points.length - 1], next.chain.points[0]));
+                    }
+                    chain = next?.chain;
+                }
+                path.push(closePath$1());
+                if (widest > none)
+                    out.push(...path);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Repeats a path with drifting offsets: a trail for motion, or a few copies in
+     * different inks for a bad print.
+     *
+     * @param segments - The path to repeat, such as the letters from `outlineText`.
+     * @param options - Number of copies, and the step between them.
+     * @returns The copies from the farthest to the original, which is the order to draw
+     *   them in. The original is included.
+     * @throws RangeError if `count` is not a whole number, 0 or more.
+     *
+     * @example
+     * ```ts
+     * const trail = echoSegments(word, { count: 12, offset: new Vec2([5, 3]) });
+     * renderSvg(trail.map(e => ({ segments: e.segments, fill: e.index ? 'none' : '#111' })), options);
+     * ```
+     */
+    function echoSegments(segments, options) {
+        const { count, offset, rotation = 0, scale = 1, wander = 0, rng = Math } = options;
+        if (!(Number.isInteger(count) && count >= 0))
+            throw new RangeError('count must be a whole number, 0 or more');
+        const Vec2 = Vector.forDimension(2);
+        const bounds = segmentBounds(segments);
+        const middle = bounds ? bounds.min.add(bounds.max).scale(0.5) : new Vec2([0, 0]);
+        const echoes = [{ segments: [...segments], index: 0, t: 0 }];
+        let moved = new Vec2([0, 0]);
+        for (let index = 1; index <= count; index++) {
+            if (offset)
+                moved = moved.add(offset);
+            if (wander > 0) {
+                // The square root spreads the steps evenly over a disc.
+                const angle = 2 * Math.PI * rng.random();
+                const distance = wander * Math.sqrt(rng.random());
+                moved = moved.add(new Vec2([distance * Math.cos(angle), distance * Math.sin(angle)]));
+            }
+            const size = scale ** index;
+            const a = size * Math.cos(rotation * index);
+            const b = size * Math.sin(rotation * index);
+            const x = middle.get(0), y = middle.get(1);
+            const place = Affine2D$1.fromElements(a, b, -b, a, x - a * x + b * y + moved.get(0), y - b * x - a * y + moved.get(1));
+            echoes.push({ segments: transformSegments$1(segments, place), index, t: index / count });
+        }
+        return echoes.reverse();
+    }
+
+    /** Heights examined in each letter. */
+    const BINS = 400;
+    /** Upright cuts made through each letter. */
+    const COLUMNS = 80;
+    /**
+     * Finds the heights at which a font's letters line up, for `stretchSegments`.
+     *
+     * @param font - The font.
+     * @param fontSize - Font size the text is outlined at.
+     * @param options - `baseline`: the y of the baseline, default 0. `flipY`: set when y
+     *   points up, default false.
+     * @returns The y of the descenders, baseline, x-height, capitals and ascenders.
+     */
+    function fontGuides(font, fontSize, options = {}) {
+        const { baseline = 0, flipY = false } = options;
+        /** The highest or lowest y drawn by a letter, in the font's own direction. */
+        const extent = (letter, end) => {
+            const ys = font.getPath(letter, 0, 0, fontSize).commands.flatMap(c => (c.y === undefined ? [] : [c.y]));
+            return ys.length > 0 ? [end === 'min' ? Math.min(...ys) : Math.max(...ys)] : [];
+        };
+        // Letters with flat ends, because round ones overshoot.
+        const heights = [...extent('p', 'max'), 0, ...extent('x', 'min'), ...extent('H', 'min'), ...extent('l', 'min')];
+        return heights.map(y => baseline + (flipY ? -y : y));
+    }
+    /**
+     * Makes letters taller without fattening their crossbars, by adding the height where a
+     * letter is only upright strokes. An E grows between its bars, and an O gets longer
+     * sides. Widths and upright strokes do not change. Works with any font; for live text
+     * in a variable font, see `stretchText`.
+     *
+     * Straight diagonals would bend if only some heights grew, so whatever lies level with
+     * one is stretched evenly instead. In an italic, that is nearly everything.
+     *
+     * @param segments - Letters to stretch, such as a line from `outlineText`. Contours that
+     *   overlap from left to right are taken as one letter.
+     * @param stretch - Height as a multiple of the original.
+     * @param options - The baseline, and heights that letters share.
+     * @returns The stretched path.
+     * @throws RangeError if `stretch` is not positive.
+     *
+     * @example
+     * ```ts
+     * const word = outlineText({ runs: [{ text: 'Effect', position: new Vec2([0, 0]) }], fontSize: 100 }, font);
+     * const tall = stretchSegments(word, 2, { guides: fontGuides(font, 100) });
+     * ```
+     */
+    function stretchSegments(segments, stretch, options = {}) {
+        if (!(stretch > 0 && stretch < Infinity))
+            throw new RangeError('stretch must be positive');
+        const { baseline = 0, guides = [] } = options;
+        const bounds = segmentBounds(segments);
+        if (!bounds)
+            return [...segments];
+        const Vec2 = Vector.forDimension(2);
+        const heights = [bounds.min.get(1), bounds.max.get(1), ...guides];
+        // The size that strokes and small differences are judged against.
+        const size = Math.max(...heights.map(y => Math.abs(y - baseline)));
+        const lines = [baseline, ...guides];
+        const tolerance = relativeTolerance(segments) * 2;
+        return letters(segments).flatMap(letter => {
+            const map = heightMap(letter, fillEdges(letter, tolerance), stretch, baseline, lines, size);
+            return warpSegments(letter, p => new Vec2([p.get(0), map(p.get(1))]), { tolerance });
+        });
+    }
+    /**
+     * Splits a path into letters: groups of contours that overlap from left to right, such
+     * as an i and its dot.
+     *
+     * @param segments - The path.
+     * @returns One path per letter.
+     */
+    function letters(segments) {
+        const contours = [];
+        for (const seg of segments) {
+            if (seg.kind === 'M' || contours.length === 0)
+                contours.push([]);
+            contours[contours.length - 1].push(seg);
+        }
+        const groups = [];
+        const boxes = contours.flatMap(contour => {
+            const box = segmentBounds(contour);
+            return box ? [{ min: box.min.get(0), max: box.max.get(0), segments: contour }] : [];
+        });
+        for (const box of boxes.sort((a, b) => a.min - b.min)) {
+            // Neighbours may touch or tuck under each other, so a small overlap does not count.
+            const group = groups.find(g => {
+                const overlap = Math.min(g.max, box.max) - Math.max(g.min, box.min);
+                return overlap > 0.4 * Math.min(g.max - g.min, box.max - box.min);
+            });
+            if (group) {
+                group.min = Math.min(group.min, box.min);
+                group.max = Math.max(group.max, box.max);
+                group.segments.push(...box.segments);
+            }
+            else
+                groups.push({ ...box, segments: [...box.segments] });
+        }
+        return groups.map(g => g.segments);
+    }
+    /**
+     * Works out where each height of a letter should go.
+     *
+     * @param letter - The letter.
+     * @param edges - Its edges.
+     * @param stretch - Height as a multiple of the original.
+     * @param baseline - The y that stays put.
+     * @param lines - Heights shared with other letters, the baseline among them.
+     * @param size - Height of the text, to judge distances against.
+     * @returns A smooth, increasing function from old to new y.
+     */
+    function heightMap(letter, edges, stretch, baseline, lines, size) {
+        const box = segmentBounds(letter);
+        const top = box.min.get(1), bottom = box.max.get(1);
+        /** Where a height goes if everything is stretched evenly. */
+        const even = (y) => baseline + (y - baseline) * stretch;
+        const near = size * 0.04;
+        // Shared heights matter only to letters that have an edge there, or stop there.
+        const width = box.max.get(0) - box.min.get(0);
+        /** The shared height that an end of the letter belongs to, if any. */
+        const endAt = (end) => lines.filter(line => Math.abs(line - end) <= near).sort((a, b) => Math.abs(a - end) - Math.abs(b - end))[0];
+        const ends = [endAt(top), endAt(bottom)];
+        const anchors = lines.filter(line => {
+            if (ends.includes(line))
+                return true;
+            if (line < top + near || line > bottom - near)
+                return false;
+            let level = 0;
+            for (const [x0, y0, x1, y1] of edges) {
+                if (Math.abs(y0 - line) < near / 2 && Math.abs(y1 - line) < near / 2)
+                    level += Math.abs(x1 - x0);
+            }
+            return level > width * 0.15;
+        });
+        // Hyphens, stops and the like are all stroke: move them without stretching.
+        if (bottom - top < size * 0.22) {
+            const hold = anchors.length > 0 ? anchors[0] : (top + bottom) / 2;
+            return y => y + even(hold) - hold;
+        }
+        // An end that no shared height accounts for goes where even stretching would take it.
+        for (const end of [top, bottom])
+            if (!anchors.some(a => Math.abs(a - end) <= near))
+                anchors.push(end);
+        const stops = Array.from(new Set(anchors)).sort((a, b) => a - b).filter((a, i, all) => i === 0 || a - all[i - 1] > near / 2);
+        const step = (bottom - top) / BINS;
+        const give = flexibility(edges, box.min.get(0), box.max.get(0), top, step, size);
+        /** Amount of give between two heights. */
+        const giveBetween = (y0, y1, floor) => {
+            let sum = 0;
+            for (let i = 0; i < BINS; i++) {
+                const overlap = Math.min(y1, top + (i + 1) * step) - Math.max(y0, top + i * step);
+                if (overlap > 0)
+                    sum += overlap * (floor + (1 - floor) * give[i]);
+            }
+            return sum;
+        };
+        // Between two stops the total is fixed, and is shared out in proportion to the give.
+        const bands = stops.slice(1).map((end, i) => {
+            const start = stops[i];
+            const length = end - start;
+            let floor = 0;
+            let rate = 0;
+            // Squeezing must not turn anything inside out, so even it out until it doesn't.
+            for (; floor <= 1; floor += 0.05) {
+                rate = ((stretch - 1) * length) / giveBetween(start, end, floor);
+                if (1 + rate >= Math.min(0.2, stretch / 2))
+                    break;
+            }
+            return { start, end, floor: Math.min(1, floor), rate };
+        });
+        // Slopes at every height, then a running total. Past the stops, overshoot is left as it is.
+        const slopes = Array.from({ length: BINS }, (_, i) => {
+            const y0 = top + i * step, y1 = y0 + step;
+            let slope = 1;
+            for (const { start, end, floor, rate } of bands) {
+                const overlap = Math.min(y1, end) - Math.max(y0, start);
+                if (overlap > 0)
+                    slope += (overlap / step) * rate * (floor + (1 - floor) * give[i]);
+            }
+            return slope;
+        });
+        const totals = [0];
+        for (const slope of slopes)
+            totals.push(totals[totals.length - 1] + slope * step);
+        /** New y, before it is shifted into place. */
+        const raw = (y) => {
+            if (y <= top)
+                return y - top;
+            if (y >= bottom)
+                return totals[BINS] + y - bottom;
+            const at = Math.min(BINS - 1, Math.floor((y - top) / step));
+            return totals[at] + (y - top - at * step) * slopes[at];
+        };
+        const shift = even(stops[0]) - raw(stops[0]);
+        return y => raw(y) + shift;
+    }
+    /**
+     * Rates how well each height of a letter takes stretching: near 1 where there are only
+     * upright strokes, near 0 where a level stroke would be fattened.
+     *
+     * @param edges - Edges of the letter.
+     * @param left - Left side of the letter.
+     * @param right - Right side.
+     * @param top - Top of the letter.
+     * @param step - Height of a bin.
+     * @param size - Height of the text, to judge stroke thickness against.
+     * @returns One rating per bin, from the top down.
+     */
+    function flexibility(edges, left, right, top, step, size) {
+        // Cut the letter with upright lines. Where a cut passes through little ink before
+        // coming out again, it has crossed a level stroke; a long run is an upright one.
+        const load = new Array(BINS).fill(0);
+        for (let c = 0; c < COLUMNS; c++) {
+            const x = left + ((c + 0.5) / COLUMNS) * (right - left);
+            const crossings = [];
+            for (const [x0, y0, x1, y1] of edges) {
+                if (x0 <= x === x1 <= x)
+                    continue;
+                crossings.push({ y: y0 + ((x - x0) / (x1 - x0)) * (y1 - y0), turn: x1 > x0 ? 1 : -1 });
+            }
+            crossings.sort((a, b) => a.y - b.y);
+            let winding = 0;
+            let start = 0;
+            for (const { y, turn } of crossings) {
+                if (winding === 0)
+                    start = y;
+                winding += turn;
+                if (winding !== 0)
+                    continue;
+                const weight = Math.min(1, Math.max(0, 1.5 - (y - start) / (size * 0.4)));
+                const last = Math.min(BINS - 1, Math.floor((y - top) / step));
+                for (let i = Math.max(0, Math.floor((start - top) / step)); i <= last; i++)
+                    load[i] += weight / COLUMNS;
+            }
+        }
+        // The tip of a round shape has little ink but belongs to the stroke next to it.
+        const reach = Math.round((size * 0.025) / step);
+        let give = load.map((_, i) => Math.max(...load.slice(Math.max(0, i - reach), i + reach + 1))).map(share => 1 / (1 + (share / 0.05) ** 2));
+        // Blur a little, so that curves do not kink where the stretching starts.
+        const blur = Math.max(1, Math.round((size * 0.012) / step));
+        for (let pass = 0; pass < 2; pass++) {
+            give = give.map((_, i) => {
+                let sum = 0;
+                let count = 0;
+                for (let k = Math.max(0, i - blur); k <= Math.min(BINS - 1, i + blur); k++, count++)
+                    sum += give[k];
+                return sum / count;
+            });
+        }
+        // A straight diagonal stays straight only if all of it is stretched alike.
+        const diagonals = edges
+            .filter(([x0, y0, x1, y1]) => {
+            const dx = Math.abs(x1 - x0), dy = Math.abs(y1 - y0);
+            return dy > size * 0.15 && dx > dy * 0.06;
+        })
+            .map(([, y0, , y1]) => [Math.min(y0, y1), Math.max(y0, y1)])
+            .sort((a, b) => a[0] - b[0]);
+        const ranges = [];
+        for (const [y0, y1] of diagonals) {
+            const last = ranges[ranges.length - 1];
+            if (last && y0 < last[1] - size * 0.03)
+                last[1] = Math.max(last[1], y1);
+            else
+                ranges.push([y0, y1]);
+        }
+        for (const [y0, y1] of ranges) {
+            const from = Math.max(0, Math.round((y0 - top) / step));
+            const to = Math.min(BINS, Math.round((y1 - top) / step));
+            const mean = give.slice(from, to).reduce((sum, g) => sum + g, 0) / Math.max(1, to - from);
+            give.fill(mean, from, to);
+        }
+        return give;
+    }
+
+    /**
+     * Sets a line of text like a ransom note: every letter from a font of its own, on its
+     * own scrap of paper. Neighbours never share a font if there are two or more. Colours
+     * are left to you.
+     *
+     * Takes the same numbers from `rng` for each character, whatever the options, so with
+     * the same seed changing one option leaves the rest of the pattern alone. It scales
+     * with `fontSize`, so to fill a width, lay it out once, measure, and do it again.
+     *
+     * @param text - The text, on one line. It is not changed; mix the capitals yourself.
+     * @param origin - Left end of the baseline.
+     * @param fonts - Fonts to pick from.
+     * @param fontSize - Average font size.
+     * @param rng - Source of randomness. It is advanced, not reset.
+     * @param options - How rough the work is.
+     * @returns The scraps from left to right. Spaces, and characters that draw nothing, get none.
+     * @throws RangeError if there are no fonts.
+     *
+     * @example
+     * ```ts
+     * const note = collageText('We have YOUR fonts', origin, [serif, slab, sans], 60, rng);
+     * renderSvg(note.flatMap(({ paper, letter }) => [
+     *     { segments: paper, fill: '#fff' },
+     *     { segments: letter, fill: '#111', stroke: 'none' },
+     * ]), options);
+     * ```
+     */
+    function collageText(text, origin, fonts, fontSize, rng, options = {}) {
+        if (fonts.length === 0)
+            throw new RangeError('A collage needs at least one font');
+        const { size = 0.18, rotation = 0.1, shift = 0.06, padding = 0.12, skew = 0.05, tear = 0.025, gap = -0.03, space = 0.35, flipY = false, } = options;
+        const Vec2 = Vector.forDimension(2);
+        const down = flipY ? -1 : 1;
+        /** A random number between plus and minus `limit`. */
+        const vary = (limit) => (rng.random() * 2 - 1) * limit;
+        const out = [];
+        let x = 0;
+        let previous = -1;
+        graphemes(text).forEach((char, index) => {
+            const scale = Math.exp(vary(size));
+            const turn = vary(rotation);
+            const lift = vary(shift) * fontSize;
+            const pick = rng.random();
+            const corners = Array.from({ length: 8 }, () => vary(skew) * fontSize);
+            const roughness = Array.from({ length: 4 * TEARS }, () => vary(1));
+            // Leaving out the previous font keeps neighbours different.
+            const choices = fonts.map((_, i) => i).filter(i => fonts.length === 1 || i !== previous);
+            const font = choices[Math.min(choices.length - 1, Math.floor(pick * choices.length))];
+            const outline = outlineText({ runs: [{ text: char, position: new Vec2([0, 0]) }], fontSize: fontSize * scale }, fonts[font]);
+            const ink = segmentBounds(outline);
+            if (!ink) {
+                x += space * fontSize;
+                return;
+            }
+            previous = font;
+            // Small marks get a decent scrap too: one that covers the height of a small letter.
+            const margin = padding * fontSize;
+            const x0 = ink.min.get(0) - margin, x1 = ink.max.get(0) + margin;
+            const y0 = Math.min(ink.min.get(1), -0.5 * fontSize * scale) - margin;
+            const y1 = Math.max(ink.max.get(1), 0) + margin;
+            const quad = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([px, py], i) => [px + corners[2 * i], py + corners[2 * i + 1]]);
+            // Turn about the middle, set down after the last scrap, and flip if y points up.
+            const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+            const cos = Math.cos(turn), sin = Math.sin(turn);
+            const half = (Math.abs(cos) * (x1 - x0) + Math.abs(sin) * (y1 - y0)) / 2;
+            const tx = origin.get(0) + x + half;
+            const ty = origin.get(1) + down * (cy + lift);
+            const place = Affine2D$1.fromElements(cos, down * sin, -sin, down * cos, tx - cos * cx + sin * cy, ty - down * (sin * cx + cos * cy));
+            x += 2 * half + gap * fontSize;
+            out.push({
+                text: char,
+                index,
+                font,
+                paper: transformSegments$1(tornEdges(quad, roughness, tear * fontSize), place),
+                letter: transformSegments$1(outline, place),
+            });
+        });
+        return out;
+    }
+    /** Random numbers used for each side of a scrap. */
+    const TEARS = 24;
+    /**
+     * Outlines a scrap of paper.
+     *
+     * @param corners - Its four corners, in order.
+     * @param roughness - `TEARS` numbers from -1 to 1 for each side.
+     * @param depth - How far the edge strays. 0 gives straight sides.
+     * @returns The outline.
+     */
+    function tornEdges(corners, roughness, depth) {
+        const Vec2 = Vector.forDimension(2);
+        const points = [];
+        corners.forEach(([ax, ay], side) => {
+            const [bx, by] = corners[(side + 1) % corners.length];
+            points.push(new Vec2([ax, ay]));
+            if (!(depth > 0))
+                return;
+            const length = Math.hypot(bx - ax, by - ay) || 1;
+            const noise = (i) => roughness[side * TEARS + i];
+            for (let i = 1; i < TEARS; i++) {
+                // A slow wander with fine fibres on top.
+                const slow = Math.floor(i / 6) * 6;
+                const t = (i - slow) / 6;
+                const wander = slow + 6 < TEARS ? noise(slow) * (1 - t) + noise(slow + 6) * t : noise(slow) * (1 - t);
+                const off = depth * (0.7 * wander + 0.3 * noise(i));
+                const along = i / TEARS;
+                points.push(new Vec2([
+                    ax + (bx - ax) * along + ((by - ay) / length) * off,
+                    ay + (by - ay) * along - ((bx - ax) / length) * off,
+                ]));
+            }
+        });
+        return [moveTo$1(points[0]), ...points.slice(1).map(p => lineTo$1(p)), closePath$1()];
+    }
+
+    /**
+     * Trims a number to four decimals, to keep generated CSS short.
+     *
+     * @param n - Number to round.
+     * @returns The rounded number.
+     */
+    const round = (n) => Number(n.toFixed(4));
+    /**
+     * Builds a CSS `clamp()` that scales linearly with the viewport or a container, and
+     * stays fixed outside the given width range. The result is in rem, so that user
+     * zoom and font preferences still apply.
+     *
+     * @param minSize - Size in px at `minWidth`.
+     * @param maxSize - Size in px at `maxWidth`. May be smaller than `minSize`.
+     * @param options - `minWidth` and `maxWidth` in px (default 360 and 1280); `unit`, the
+     *   CSS length to scale with (default `'vw'`; use `'cqi'` to follow a container);
+     *   `rem`, the root font size in px (default 16).
+     * @returns A CSS length expression, usable for `font-size`, `gap`, `padding` and so on.
+     * @throws RangeError if `minWidth` equals `maxWidth`.
+     *
+     * @example
+     * ```ts
+     * fluidSize(16, 32); // 'clamp(1rem, 0.6087rem + 1.7391vw, 2rem)'
+     * ```
+     */
+    function fluidSize(minSize, maxSize, options = {}) {
+        const { minWidth = 360, maxWidth = 1280, unit = 'vw', rem = 16 } = options;
+        if (minWidth === maxWidth)
+            throw new RangeError('minWidth and maxWidth must differ');
+        const slope = (maxSize - minSize) / (maxWidth - minWidth);
+        const intercept = minSize - slope * minWidth;
+        const lo = Math.min(minSize, maxSize);
+        const hi = Math.max(minSize, maxSize);
+        return `clamp(${round(lo / rem)}rem, ${round(intercept / rem)}rem + ${round(slope * 100)}${unit}, ${round(hi / rem)}rem)`;
+    }
+    /**
+     * Computes a modular type scale: each step is `ratio` times the one before.
+     *
+     * @param base - Size at step 0.
+     * @param ratio - Factor between steps, e.g. 1.25 for a major third.
+     * @param from - First step. Negative steps are smaller than `base`.
+     * @param to - Last step, inclusive.
+     * @returns The sizes for steps `from` to `to`, unrounded and in the unit of `base`.
+     *
+     * @example
+     * ```ts
+     * typeScale(16, 1.5, -1, 2); // [10.67, 16, 24, 36], before rounding
+     * ```
+     */
+    function typeScale(base, ratio, from, to) {
+        return Array.from({ length: to - from + 1 }, (_, i) => base * ratio ** (from + i));
+    }
+
+    /// <reference lib="dom" />
+    /// <reference lib="dom.iterable" />
+    /**
+     * Measures text with the browser's own fonts. Also works in workers, through
+     * `OffscreenCanvas`. Font-variation and font-feature settings are not reflected.
+     *
+     * @param options - The font to measure with. It must have loaded already, or the
+     *   widths will be those of a fallback font.
+     * @returns A measurer for use with the layout functions.
+     * @throws Error if no 2D canvas context is available.
+     *
+     * @example
+     * ```ts
+     * await document.fonts.load('500 16px Inter');
+     * const measurer = canvasMeasurer({ fontFamily: 'Inter', fontWeight: 500 });
+     * ```
+     */
+    function canvasMeasurer(options) {
+        const { fontFamily, fontWeight = 400, fontStyle = 'normal' } = options;
+        const ctx = typeof OffscreenCanvas !== 'undefined'
+            ? new OffscreenCanvas(1, 1).getContext('2d')
+            : document.createElement('canvas').getContext('2d');
+        if (!ctx)
+            throw new Error('No 2D canvas context available');
+        // Measured at the real size: fonts with optical sizing do not scale linearly.
+        /** Canvas metrics for `text` at one size. */
+        const measure = (text, fontSize) => {
+            ctx.font = `${fontStyle} ${fontWeight} ${fontSize}px ${fontFamily}`;
+            return ctx.measureText(text);
+        };
+        return {
+            width: (text, fontSize) => measure(text, fontSize).width,
+            metrics: fontSize => {
+                const m = measure('x', fontSize);
+                return { ascent: m.fontBoundingBoxAscent, descent: m.fontBoundingBoxDescent };
+            },
+        };
+    }
+    // ---------------------------------------------------------------------------
+    // CSS text
+    // ---------------------------------------------------------------------------
+    /** Sub-pixel slack, so rounding is not mistaken for overflow. */
+    const SLACK = 0.05;
+    /**
+     * Runs `fn` with transitions off on `el`, and transforms off on it and its
+     * ancestors, so that client rects are true layout sizes even inside rotated or
+     * scaled parents. Everything is restored afterwards. It is synchronous, so nothing
+     * is painted in between.
+     *
+     * @param el - Element about to be measured.
+     * @param fn - The measuring code.
+     * @returns Whatever `fn` returns.
+     */
+    function measuring(el, fn) {
+        const undoTransforms = [];
+        const undoTransitions = [];
+        /** Sets a style property to `none` and queues the step that restores it. */
+        const override = (node, prop, undo) => {
+            const value = node.style.getPropertyValue(prop);
+            const priority = node.style.getPropertyPriority(prop);
+            node.style.setProperty(prop, 'none', 'important');
+            undo.push(() => value ? node.style.setProperty(prop, value, priority) : node.style.removeProperty(prop));
+        };
+        for (let node = el; node; node = node.parentElement) {
+            if (!(node instanceof HTMLElement || node instanceof SVGElement))
+                continue;
+            const cs = getComputedStyle(node);
+            const props = ['transform', 'rotate', 'scale'].filter((p) => (cs.getPropertyValue(p) || 'none') !== 'none');
+            if (node === el || props.length)
+                override(node, 'transition', undoTransitions);
+            for (const p of props)
+                override(node, p, undoTransforms);
+        }
+        try {
+            return fn();
+        }
+        finally {
+            undoTransforms.forEach((undo) => undo());
+            // Commit the restored styles before transitions return, or they'd animate.
+            void el.offsetWidth;
+            undoTransitions.forEach((undo) => undo());
+        }
+    }
+    /**
+     * The content box of an element: its border box less border and padding.
+     *
+     * @param el - Element to measure.
+     * @returns The edges, in client coordinates.
+     */
+    function contentBox(el) {
+        const r = el.getBoundingClientRect();
+        const cs = getComputedStyle(el);
+        /** Parses a computed length, treating anything else as 0. */
+        const px = (v) => parseFloat(v) || 0;
+        return {
+            left: r.left + px(cs.borderLeftWidth) + px(cs.paddingLeft),
+            right: r.right - px(cs.borderRightWidth) - px(cs.paddingRight),
+            top: r.top + px(cs.borderTopWidth) + px(cs.paddingTop),
+            bottom: r.bottom - px(cs.borderBottomWidth) - px(cs.paddingBottom),
+        };
+    }
+    /**
+     * The box around an element's contents, wherever they overflow to.
+     *
+     * @param el - Element whose contents to measure.
+     * @returns The rectangle, in client coordinates.
+     */
+    function contentsRect(el) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return range.getBoundingClientRect();
+    }
+    /**
+     * Whether an element has text and is being rendered, so that measuring it means anything.
+     *
+     * @param el - Element to test.
+     * @returns False for empty and `display: none` elements.
+     */
+    const isMeasurable = (el) => !!el.textContent?.trim() && el.getClientRects().length > 0;
+    /**
+     * Sets the largest font size at which an element's text does not overflow it.
+     *
+     * The box needs a size of its own. A dimension that grows with its content, such as
+     * `height: auto`, never overflows and so places no limit on the text; for
+     * shrink-wrapped elements pass a sized ancestor as `within`. Nested elements scale
+     * too if they are sized in `em` or `%`.
+     *
+     * @param el - Element whose text to fit. Its inline `font-size` is set, and also
+     *   `white-space` if `wrap` is false.
+     * @param options - Size limits, wrapping, and the box to fit.
+     * @returns The font size applied, in px. An empty or hidden element is left as it is,
+     *   and its current size returned.
+     *
+     * @example
+     * ```ts
+     * await document.fonts.ready;
+     * fitText(headline, { max: 400 });
+     * ```
+     */
+    function fitText(el, options = {}) {
+        const { min = 1, max = 2000, precision = 0.1, wrap = true, within = el } = options;
+        if (!isMeasurable(el)) {
+            return { value: parseFloat(getComputedStyle(el).fontSize), fits: true };
+        }
+        if (!wrap)
+            el.style.whiteSpace = 'nowrap';
+        return measuring(el, () => {
+            /** Applies a font size in px. */
+            const apply = (size) => {
+                el.style.fontSize = `${size}px`;
+            };
+            // Find the height limit, if any. A box still growing far past `max` has
+            // none. A box with `max-height` has one only once it has grown that tall;
+            // before that, glyphs may poke out of tight line-heights harmlessly.
+            /** Height of the limiting box at a given font size. */
+            const heightAt = (size) => {
+                apply(size);
+                const box = contentBox(within);
+                return box.bottom - box.top;
+            };
+            const limit = heightAt(max);
+            const limited = heightAt(max * 4) <= limit + SLACK;
+            const result = largestFitting((size) => {
+                apply(size);
+                // Compare sizes, not edges: scrolling or centring can offset contents.
+                const contents = contentsRect(el);
+                const box = contentBox(within);
+                const height = box.bottom - box.top;
+                if (contents.width > box.right - box.left + SLACK)
+                    return false;
+                return !limited || height < limit - SLACK || contents.height <= height + SLACK;
+            }, min, max, precision);
+            apply(result.value);
+            return result;
+        });
+    }
+    /**
+     * Keeps an element fitted as its box resizes, its text changes or fonts load.
+     * Fits once immediately, then at most once per frame.
+     *
+     * @param el - Element whose text to fit; see `fitText`.
+     * @param options - As for `fitText`, plus `onFit`, called after every fit.
+     * @returns A function that stops the updates. Call it before discarding the element.
+     *
+     * @example
+     * ```ts
+     * const stop = autoFitText(headline, { onFit: ({ value }) => console.log(value) });
+     * ```
+     */
+    function autoFitText(el, options = {}) {
+        let frame = 0;
+        let stopped = false;
+        /** Fits now. */
+        const run = () => {
+            frame = 0;
+            const result = fitText(el, options);
+            options.onFit?.(result);
+        };
+        /** Fits on the next frame, unless that is already planned. */
+        const schedule = () => {
+            if (!stopped && !frame)
+                frame = requestAnimationFrame(run);
+        };
+        const resize = new ResizeObserver(schedule);
+        resize.observe(options.within ?? el);
+        const mutation = new MutationObserver(schedule);
+        mutation.observe(el, { childList: true, characterData: true, subtree: true });
+        document.fonts.addEventListener('loadingdone', schedule);
+        run();
+        return () => {
+            stopped = true;
+            cancelAnimationFrame(frame);
+            resize.disconnect();
+            mutation.disconnect();
+            document.fonts.removeEventListener('loadingdone', schedule);
+        };
+    }
+    /**
+     * Poster-style justification: sizes each child to fill the parent's width on one line.
+     *
+     * @param parent - Container with one block-level child per line. The children should
+     *   have automatic height.
+     * @param options - Limits on the font sizes.
+     * @returns The size applied to each child, in order.
+     */
+    function fitLines(parent, options = {}) {
+        return Array.from(parent.children)
+            .filter((child) => child instanceof HTMLElement)
+            .map((child) => fitText(child, { ...options, wrap: false }));
+    }
+    /**
+     * Fills an element's width by moving a variable-font axis, leaving the font size
+     * alone. Other axes set through `font-variation-settings` are kept.
+     *
+     * @param el - Element whose text to fit. It is kept on one line, and its inline
+     *   `font-variation-settings` and `white-space` are set.
+     * @param axis - Four-letter axis tag. Text must get wider as it increases, as with
+     *   `wdth` and usually `wght`.
+     * @param options - Range of the axis to use, and how closely to search (default 0.1).
+     * @returns The axis value applied.
+     *
+     * @example
+     * ```ts
+     * fitAxis(headline, 'wdth', { min: 25, max: 151 });
+     * ```
+     */
+    function fitAxis(el, axis, options) {
+        const { min, max, precision = 0.1 } = options;
+        const settings = getComputedStyle(el).fontVariationSettings;
+        const others = (settings === 'normal' ? [] : settings.split(','))
+            .map((s) => s.trim())
+            .filter((s) => s.slice(1, 5) !== axis);
+        el.style.whiteSpace = 'nowrap';
+        return measuring(el, () => {
+            /** Applies an axis value, along with the other axes. */
+            const apply = (value) => {
+                el.style.fontVariationSettings = [...others, `"${axis}" ${value}`].join(', ');
+            };
+            const result = largestFitting((value) => {
+                apply(value);
+                const box = contentBox(el);
+                return contentsRect(el).width <= box.right - box.left + SLACK;
+            }, min, max, precision);
+            apply(result.value);
+            return result;
+        });
+    }
+    /**
+     * Width of the first space between two words.
+     *
+     * @param el - Element whose text to look in.
+     * @returns The width in px, or 0 if there is none.
+     */
+    function spaceWidth(el) {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) {
+            const at = /\S\s\S/.exec(walker.currentNode.data);
+            if (!at)
+                continue;
+            const range = document.createRange();
+            range.setStart(walker.currentNode, at.index + 1);
+            range.setEnd(walker.currentNode, at.index + 2);
+            return range.getBoundingClientRect().width;
+        }
+        return 0;
+    }
+    /** Axes of Roboto Flex. Load a build of the font that has them all; many have only `wght`. */
+    const ROBOTO_FLEX = {
+        heights: [
+            { tag: 'YTUC', min: 528, default: 712, max: 760 }, // capitals
+            { tag: 'YTLC', min: 416, default: 514, max: 570 }, // x-height
+            { tag: 'YTAS', min: 649, default: 750, max: 854 }, // ascenders
+            { tag: 'YTDE', min: -305, default: -203, max: -98 }, // descenders
+            { tag: 'YTFI', min: 560, default: 738, max: 788 }, // figures
+        ],
+        strokes: [
+            { tag: 'XOPQ', min: 27, default: 96, max: 175 }, // upright strokes
+            { tag: 'YOPQ', min: 25, default: 79, max: 135 }, // level strokes
+        ],
+        widths: [
+            { tag: 'XTRA', min: 323, default: 468, max: 603 }, // counters only, so tried first
+            { tag: 'wdth', min: 25, default: 100, max: 151 },
+        ],
+    };
+    /**
+     * Stretches a line of text vertically without distorting it: letters get taller while
+     * their strokes and the width of the line stay as they were. `scaleY` would thicken
+     * every level stroke.
+     *
+     * Needs a variable font with parametric axes. The height axes are used first. They
+     * change nothing else, but reach only a few per cent. Beyond that the font size does
+     * the rest, while the stroke and width axes undo its other effects.
+     *
+     * To embolden the text, set the stroke axes in `font-variation-settings` rather than
+     * using `font-weight`, whose effect on strokes this can't see. Optical size is held at
+     * the original font size.
+     *
+     * @param el - Element whose text to stretch. It is kept on one line, and `update` sets
+     *   its inline `font-size`, `font-variation-settings`, `word-spacing` and `white-space`.
+     * @param font - Axes of the font in use. Default `ROBOTO_FLEX`.
+     * @returns Functions to stretch the text and to restore it.
+     *
+     * @example
+     * ```ts
+     * await document.fonts.load('48px "Roboto Flex"');
+     * const text = stretchText(headline);
+     * text.update(1.4);
+     * ```
+     */
+    function stretchText(el, font = ROBOTO_FLEX) {
+        const saved = ['font-size', 'font-variation-settings', 'word-spacing', 'white-space'].map((prop) => ({
+            prop,
+            value: el.style.getPropertyValue(prop),
+            priority: el.style.getPropertyPriority(prop),
+        }));
+        const revert = () => {
+            for (const { prop, value, priority } of saved)
+                el.style.setProperty(prop, value, priority);
+        };
+        const update = (stretch) => {
+            if (!(stretch > 0 && stretch < Infinity))
+                throw new RangeError('stretch must be positive');
+            revert();
+            if (!isMeasurable(el))
+                return { axes: 1, size: 1, fits: stretch === 1 };
+            el.style.whiteSpace = 'nowrap';
+            return measuring(el, () => {
+                const cs = getComputedStyle(el);
+                const fontSize = parseFloat(cs.fontSize);
+                const settings = new Map();
+                if (cs.fontVariationSettings !== 'normal') {
+                    for (const s of cs.fontVariationSettings.split(',')) {
+                        settings.set(s.trim().slice(1, 5), parseFloat(s.trim().slice(6)));
+                    }
+                }
+                // Left automatic, the optical size would follow the font size and restyle the letters.
+                if (!settings.has('opsz') && cs.getPropertyValue('font-optical-sizing') !== 'none') {
+                    settings.set('opsz', fontSize);
+                }
+                /** Sets one axis. */
+                const set = (tag, value) => {
+                    settings.set(tag, value);
+                    el.style.fontVariationSettings = Array.from(settings, ([t, v]) => `"${t}" ${v.toFixed(2)}`).join(', ');
+                };
+                /** Value of an axis before stretching. */
+                const rest = (axis) => settings.get(axis.tag) ?? axis.default;
+                const width = contentsRect(el).width;
+                const space = spaceWidth(el);
+                const wordSpacing = parseFloat(cs.wordSpacing) || 0;
+                /** Keeps the gaps between words as they were; the width axes leave them alone. */
+                const holdSpaces = () => {
+                    el.style.wordSpacing = `${wordSpacing}px`;
+                    if (space)
+                        el.style.wordSpacing = `${wordSpacing + space - spaceWidth(el)}px`;
+                };
+                // All heights share one factor, or the letters' proportions would change.
+                let axes = font.heights.length ? stretch : 1;
+                for (const axis of font.heights) {
+                    // Sorted, because descender values are negative.
+                    const [least, most] = [axis.min / rest(axis), axis.max / rest(axis)].sort((a, b) => a - b);
+                    axes = Math.min(most, Math.max(least, axes));
+                }
+                const size = stretch / axes;
+                for (const axis of font.heights)
+                    set(axis.tag, rest(axis) * axes);
+                el.style.fontSize = `${fontSize * size}px`;
+                let fits = true;
+                for (const axis of font.strokes) {
+                    const wanted = rest(axis) / size;
+                    const value = Math.min(axis.max, Math.max(axis.min, wanted));
+                    if (value !== wanted)
+                        fits = false;
+                    set(axis.tag, value);
+                }
+                holdSpaces();
+                const slack = Math.max(SLACK, width / 1000);
+                /** How much wider the text is than it was. */
+                const excess = () => contentsRect(el).width - width;
+                for (const axis of font.widths) {
+                    const now = excess();
+                    if (Math.abs(now) <= slack)
+                        break;
+                    const start = rest(axis);
+                    const [lo, hi] = now > 0 ? [axis.min, start] : [start, axis.max];
+                    const fitsAt = (value) => {
+                        set(axis.tag, value);
+                        holdSpaces();
+                        return excess() <= SLACK;
+                    };
+                    fitsAt(largestFitting(fitsAt, lo, hi, (axis.max - axis.min) / 4000).value);
+                }
+                return { axes, size, fits: fits && Math.abs(excess()) <= slack };
+            });
+        };
+        return { update, revert };
+    }
+    /**
+     * Wraps every word and character in a span, for per-glyph styling. Nested markup
+     * survives. Each span carries its index as the CSS variable `--char` or `--word`,
+     * words also have `--line`, and `el` gets the totals `--chars`, `--words` and
+     * `--lines`.
+     *
+     * Splitting disables kerning and ligatures across characters, and breaks joined
+     * scripts such as Arabic; pass `chars: false` for those. Screen readers are given
+     * the whole text through `aria-label`.
+     *
+     * @param el - Element to split. Revert an earlier split first.
+     * @param options - `chars`: whether to split words into characters. Default true.
+     * @returns The spans, and a function that puts the original text nodes back.
+     *
+     * @example
+     * ```ts
+     * const { revert } = splitText(headline);
+     * // CSS: animation-delay: calc(var(--char) * 30ms)
+     * ```
+     */
+    function splitText(el, options = {}) {
+        const { chars: splitChars = true } = options;
+        const chars = [];
+        const words = [];
+        const undo = [];
+        const oldLabel = el.getAttribute('aria-label');
+        const label = oldLabel ?? (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        /** Makes an inline-block span carrying its index as a CSS variable. */
+        const span = (name, index) => {
+            const s = document.createElement('span');
+            s.style.display = 'inline-block';
+            s.style.setProperty(`--${name}`, String(index));
+            return s;
+        };
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        const textNodes = [];
+        while (walker.nextNode())
+            textNodes.push(walker.currentNode);
+        for (const node of textNodes) {
+            if (!node.data.trim())
+                continue;
+            const parts = node.data
+                .split(/(\s+)/)
+                .filter(Boolean)
+                .map((part) => {
+                if (!part.trim())
+                    return document.createTextNode(part);
+                const word = span('word', words.length);
+                word.setAttribute('aria-hidden', 'true');
+                words.push(word);
+                if (!splitChars) {
+                    word.textContent = part;
+                    return word;
+                }
+                for (const g of graphemes(part)) {
+                    const char = span('char', chars.length);
+                    char.textContent = g;
+                    chars.push(char);
+                    word.append(char);
+                }
+                return word;
+            });
+            node.replaceWith(...parts);
+            undo.push(() => {
+                parts[0].before(node);
+                parts.forEach((p) => p.remove());
+            });
+        }
+        // A word whose middle is below the current line's bottom begins a new line.
+        const lines = [];
+        measuring(el, () => {
+            let bottom = -Infinity;
+            for (const word of words) {
+                const r = word.getBoundingClientRect();
+                if (!lines.length || (r.top + r.bottom) / 2 > bottom) {
+                    lines.push([]);
+                    bottom = r.bottom;
+                }
+                lines[lines.length - 1].push(word);
+            }
+        });
+        lines.forEach((line, i) => line.forEach((w) => w.style.setProperty('--line', String(i))));
+        const totals = { '--chars': chars.length, '--words': words.length, '--lines': lines.length };
+        for (const [k, v] of Object.entries(totals))
+            el.style.setProperty(k, String(v));
+        el.setAttribute('aria-label', label);
+        return {
+            chars,
+            words,
+            lines,
+            revert: () => {
+                undo.splice(0).forEach((fn) => fn());
+                for (const k of Object.keys(totals))
+                    el.style.removeProperty(k);
+                if (oldLabel === null)
+                    el.removeAttribute('aria-label');
+                else
+                    el.setAttribute('aria-label', oldLabel);
+            },
+        };
+    }
+    // ---------------------------------------------------------------------------
+    // Live SVG text
+    // ---------------------------------------------------------------------------
+    /**
+     * Gives per-character control of a single-line `<text>` that is already on the page.
+     * Layout is measured once, so updating is cheap enough to do every frame. For
+     * static output, use `layoutGlyphs`.
+     *
+     * @param el - The text element. Its contents are replaced by one `<tspan>` per character.
+     * @returns `glyphs`, the characters at rest; `update`, which moves them, taking the
+     *   same kind of function you would map over `layoutGlyphs`; and `revert`, which
+     *   restores the original contents.
+     *
+     * @example
+     * ```ts
+     * const field = glyphField(el);
+     * field.update(g => ({
+     *     position: g.position.add(new Vec2([0, 10 * Math.sin(g.t * 6 + time)])),
+     * }));
+     * ```
+     */
+    function glyphField(el) {
+        const Vec2 = Vector.forDimension(2);
+        const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+        const originalNodes = Array.from(el.childNodes);
+        const originalAnchor = el.style.textAnchor;
+        el.textContent = text;
+        const chars = graphemes(text);
+        let offset = 0; // the SVG DOM indexes text by UTF-16 code unit
+        const measured = chars.map(char => {
+            const start = el.getStartPositionOfChar(offset);
+            const advance = el.getSubStringLength(offset, char.length);
+            offset += char.length;
+            return { char, x: start.x, y: start.y, advance };
+        });
+        const first = measured[0];
+        const last = measured[measured.length - 1];
+        const total = first && last ? last.x + last.advance - first.x || 1 : 1;
+        const glyphs = measured.map(({ char, x, y, advance }, index) => ({
+            text: char,
+            position: new Vec2([x, y]),
+            rotation: 0,
+            index,
+            count: chars.length,
+            advance,
+            t: (x + advance / 2 - first.x) / total,
+        }));
+        const tspans = glyphs.map(g => {
+            const tspan = document.createElementNS('http://www.w3.org/2000/svg', 'tspan');
+            tspan.textContent = g.text;
+            return tspan;
+        });
+        /** Moves every glyph to where `fn` puts it, always starting from rest. */
+        const update = (fn) => {
+            glyphs.forEach((g, i) => {
+                const { position, rotation = 0, scale = 1 } = fn(g);
+                const tspan = tspans[i];
+                tspan.setAttribute('x', position.get(0).toFixed(3));
+                tspan.setAttribute('y', position.get(1).toFixed(3));
+                tspan.setAttribute('rotate', ((rotation * 180) / Math.PI).toFixed(3));
+                tspan.style.fontSize = scale === 1 ? '' : `${scale}em`;
+            });
+        };
+        update(g => g);
+        // Each x already includes the original anchoring.
+        el.style.textAnchor = 'start';
+        el.replaceChildren(...tspans);
+        return {
+            glyphs,
+            update,
+            revert: () => {
+                el.replaceChildren(...originalNodes);
+                el.style.textAnchor = originalAnchor;
+            },
+        };
+    }
 
     var index$2 = /*#__PURE__*/Object.freeze({
         __proto__: null,
-        tessellation: index$3,
-        tiling: index$5
+        AdvancedDataNormalizer: AdvancedDataNormalizer,
+        CurveFitter: CurveFitter,
+        NormalizerFactory: NormalizerFactory,
+        PathGenerator: PathGenerator,
+        PathValidationRules: PathValidationRules,
+        ROBOTO_FLEX: ROBOTO_FLEX,
+        SVGPathGenerator: SVGPathGenerator,
+        SvgSegmentCommandGenerator: SvgSegmentCommandGenerator$1,
+        ViewTransformStrategy: ViewTransformStrategy,
+        arcTo: arcTo$1,
+        arcToCubics: arcToCubics$1,
+        autoFitText: autoFitText,
+        canvasMeasurer: canvasMeasurer,
+        circularArcTo: circularArcTo$1,
+        closePath: closePath$1,
+        collageText: collageText,
+        cubicTo: cubicTo$1,
+        echoSegments: echoSegments,
+        ellipseRegion: ellipseRegion,
+        evenBreaks: evenBreaks,
+        fitAxis: fitAxis,
+        fitLines: fitLines,
+        fitSegments: fitSegments,
+        fitText: fitText,
+        fitTextBlock: fitTextBlock,
+        fitThreadedText: fitThreadedText,
+        flattenSegments: flattenSegments$1,
+        fluidSize: fluidSize,
+        fontGuides: fontGuides,
+        fontMeasurer: fontMeasurer,
+        glyphField: glyphField,
+        glyphPoints: glyphPoints,
+        glyphsAlongPath: glyphsAlongPath,
+        graphemes: graphemes,
+        greedyBreaks: greedyBreaks,
+        hatchSegments: hatchSegments,
+        jitterGlyphs: jitterGlyphs,
+        largestFitting: largestFitting,
+        layoutGlyphs: layoutGlyphs,
+        layoutText: layoutText,
+        lineTo: lineTo$1,
+        moveTo: moveTo$1,
+        outlinePoints: outlinePoints,
+        outlineText: outlineText,
+        polygonShape: polygonShape,
+        rectRegion: rectRegion,
+        renderSvg: renderSvg,
+        reverseSubpath: reverseSubpath$1,
+        segmentBounds: segmentBounds,
+        segmentsFromCommands: segmentsFromCommands,
+        segmentsFromPoints: segmentsFromPoints$1,
+        segmentsRegion: segmentsRegion,
+        shadeSegments: shadeSegments,
+        splitText: splitText,
+        stretchSegments: stretchSegments,
+        stretchText: stretchText,
+        threadText: threadText,
+        transformSegments: transformSegments$1,
+        typeScale: typeScale,
+        viewportTransform: viewportTransform,
+        warpSegments: warpSegments
     });
 
     // ---------------------------------------------------------------------------
@@ -28558,16 +31958,16 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
         core: index$1
     });
 
-    exports.algorithms = index$t;
-    exports.color = index$s;
-    exports.composition = index$q;
-    exports.core = index$u;
-    exports.distribution = index$8;
+    exports.algorithms = index$u;
+    exports.color = index$t;
+    exports.composition = index$r;
+    exports.core = index$v;
+    exports.distribution = index$9;
     exports.gpu = index;
-    exports.layout = index$o;
-    exports.lindenmayer = index$m;
-    exports.math = index$c;
-    exports.pattern = index$2;
+    exports.layout = index$p;
+    exports.lindenmayer = index$n;
+    exports.math = index$d;
+    exports.pattern = index$3;
+    exports.rendering = index$2;
 
 }));
-//# sourceMappingURL=index.umd.js.map
