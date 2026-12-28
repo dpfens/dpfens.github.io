@@ -266,6 +266,251 @@ if __name__ == '__main__':
     min_points = 3
     clf = DBPack(eps, min_points){% endraw %}{% endhighlight %}
 
+{% raw %}
+<div class="card my-4" id="pack-gap-widget">
+  <div class="card-body">
+    <p class="h5 card-title">How close is close enough?</p>
+    <p class="card-text">Imagine standing at one point on the course with a stopwatch. Each dot is one of the 141 runners from the code above, placed at the time they passed you. Slide the window to follow the race, and widen the allowed gap to see packs form, then merge.</p>
+    <div class="row g-3 mb-3">
+      <div class="col-sm-6">
+        <label class="form-label mb-0" for="pack-gap-eps">Largest gap between runners (<code>eps</code>): <strong data-out="eps"></strong></label>
+        <input class="form-range" type="range" id="pack-gap-eps" min="1" max="60" step="1" value="2">
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label mb-0" for="pack-gap-min">Fewest runners in a pack (<code>min_points</code>): <strong data-out="min"></strong></label>
+        <input class="form-range" type="range" id="pack-gap-min" min="2" max="10" step="1" value="3">
+      </div>
+    </div>
+    <p class="mb-2" data-out="summary" aria-live="polite"></p>
+    <p class="small fw-semibold mb-0">Everyone who passed: drag the window to move through the race</p>
+    <svg data-chart="overview" class="d-block w-100" tabindex="0" role="slider" aria-label="Time window"></svg>
+    <p class="small mt-3 mb-0" data-out="window"></p>
+    <svg data-chart="runners" class="d-block w-100" role="img" aria-label="Runners passing within the selected time window, with packs highlighted"></svg>
+    <div class="d-flex flex-wrap align-items-center gap-2 my-3">
+      <div class="btn-group btn-group-sm">
+        <button type="button" class="btn btn-outline-secondary" data-step="-1">Previous pack</button>
+        <button type="button" class="btn btn-outline-secondary" data-step="1">Next pack</button>
+      </div>
+      <span class="small" data-out="detail" aria-live="polite"></span>
+    </div>
+    <p class="small fw-semibold mb-0">Number of packs at each gap</p>
+    <svg data-chart="curve" class="d-block w-100" role="img" aria-label="Line chart of the number of packs found at each gap size"></svg>
+  </div>
+</div>
+<style>
+#pack-gap-widget { --pack: #257de0; --muted: #8a8a8a; --grid: #e7e7e7; }
+[data-bs-theme="dark"] #pack-gap-widget { --pack: #338ced; --muted: #8f959b; --grid: #3b4147; }
+#pack-gap-widget svg text { fill: var(--bs-secondary-color, #666); font-size: 12px; }
+#pack-gap-widget svg .value { fill: var(--bs-body-color, #191919); font-weight: 600; }
+#pack-gap-widget svg { cursor: pointer; }
+#pack-gap-widget [data-chart="overview"], #pack-gap-widget [data-chart="runners"] { cursor: grab; touch-action: pan-y; }
+#pack-gap-widget .tick-mark { stroke: var(--muted); stroke-width: 1.5; }
+#pack-gap-widget .tick-mark.in-pack { stroke: var(--pack); }
+#pack-gap-widget .window { fill: var(--bs-body-color, #191919); fill-opacity: .08; stroke: var(--bs-body-color, #191919); stroke-width: 1.5; }
+#pack-gap-widget .ruler { stroke: var(--bs-body-color, #191919); stroke-width: 2; }
+#pack-gap-widget .dot { fill: var(--muted); stroke: var(--bs-card-bg, var(--bs-body-bg, #fff)); stroke-width: 1.5; }
+#pack-gap-widget .dot.in-pack { fill: var(--pack); }
+#pack-gap-widget .band { fill: var(--pack); fill-opacity: .14; }
+#pack-gap-widget .band.selected { fill-opacity: .3; }
+#pack-gap-widget .dot.selected { stroke: var(--bs-body-color, #191919); }
+/* The charts redraw during a drag, so touches must land on the svg itself. */
+#pack-gap-widget svg * { pointer-events: none; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('pack-gap-widget');
+  const times = [7344,7380,7392,7451,7466,7478,7493,7499,7499,7510,7543,7563,7569,7569,7580,7591,7609,7620,7623,7631,7638,7645,7663,7665,7667,7686,7691,7701,7701,7702,7735,7750,7755,7760,7777,7790,7796,7797,7805,7809,7811,7814,7819,7820,7821,7828,7833,7849,7853,7853,7862,7874,7877,7878,7880,7886,7891,7894,7896,7897,7899,7900,7904,7929,7945,7953,7958,7961,7963,7964,7970,7978,7998,7998,7999,8021,8021,8025,8033,8056,8062,8063,8070,8074,8110,8113,8118,8119,8125,8137,8151,8151,8152,8169,8192,8214,8237,8249,8268,8275,8278,8284,8285,8303,8304,8308,8322,8345,8352,8361,8365,8370,8380,8383,8394,8416,8445,8454,8457,8490,8506,8512,8520,8533,8540,8545,8563,8569,8590,8611,8810,8834,8850,8858,8882,8895,8896,8904,9148,9347,9419];
+  const maxGap = 60;
+  const epsInput = root.querySelector('#pack-gap-eps');
+  const minInput = root.querySelector('#pack-gap-min');
+  const out = name => root.querySelector('[data-out="' + name + '"]');
+  const overviewSvg = d3.select(root.querySelector('[data-chart="overview"]'));
+  const runnersSvg = d3.select(root.querySelector('[data-chart="runners"]'));
+  const curveSvg = d3.select(root.querySelector('[data-chart="curve"]'));
+  const clock = s => Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  const plural = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+  let selected = null;
+  let windowStart = null;
+  let overviewX = null, runnersX = null;
+  let curveX = null;
+  /* Same rule as DBPack.fit_predict: a gap larger than eps starts a new group,
+     and groups with fewer than minPoints runners are not packs. */
+  function findPacks(eps, minPoints) {
+    const packs = [];
+    let start = 0;
+    for (let i = 1; i <= times.length; i++) {
+      if (i === times.length || times[i] - times[i - 1] > eps) {
+        if (i - start >= minPoints) packs.push({ start: start, end: i - 1, size: i - start });
+        start = i;
+      }
+    }
+    return packs;
+  }
+  const bounds = [times[0] - 24, times[times.length - 1] + 24];
+  /* Narrow screens show a shorter window, so runners stay far enough apart to read. */
+  const windowLength = () => runnersSvg.node().clientWidth >= 560 ? 180 : 90;
+  function moveWindow(start) {
+    windowStart = Math.round(Math.max(bounds[0], Math.min(bounds[1] - windowLength(), start)));
+  }
+  function showPack(pack) {
+    const length = windowLength(), from = times[pack.start], spread = times[pack.end] - from;
+    moveWindow(spread < length ? from + spread / 2 - length / 2 : from - length * 0.1);
+  }
+  function drawOverview(inPack) {
+    const width = overviewSvg.node().clientWidth;
+    if (!width) return;
+    const length = windowLength(), top = 5, bottom = 41;
+    overviewX = d3.scaleLinear(bounds, [2, width - 2]);
+    overviewSvg.attr('height', 62).selectAll('*').remove();
+    overviewSvg.append('g').selectAll('line').data(times).join('line')
+      .attr('class', (t, i) => 'tick-mark' + (inPack.has(i) ? ' in-pack' : ''))
+      .attr('x1', t => overviewX(t)).attr('x2', t => overviewX(t)).attr('y1', top + 6).attr('y2', bottom - 6);
+    overviewSvg.append('rect').attr('class', 'window').attr('rx', 4)
+      .attr('x', overviewX(windowStart)).attr('width', overviewX(windowStart + length) - overviewX(windowStart))
+      .attr('y', top).attr('height', bottom - top);
+    overviewSvg.append('g').selectAll('text').data(d3.range(7500, bounds[1], 600)).join('text')
+      .attr('x', t => overviewX(t)).attr('y', 57).attr('text-anchor', 'middle').text(clock);
+    overviewSvg.attr('aria-valuemin', bounds[0]).attr('aria-valuemax', bounds[1] - length).attr('aria-valuenow', windowStart)
+      .attr('aria-valuetext', clock(windowStart) + ' to ' + clock(windowStart + length));
+  }
+  function drawRunners(packs, current, inPack, eps) {
+    const width = runnersSvg.node().clientWidth;
+    if (!width) return;
+    const length = windowLength(), windowEnd = windowStart + length;
+    const middle = 78, axisY = 122, radius = 5;
+    runnersX = d3.scaleLinear([windowStart, windowEnd], [12, width - 12]);
+    const x = runnersX, scale = (width - 24) / length;
+    /* Nudge runners up or down when their dots would overlap. The lanes are worked out
+       for the whole field, so a dot never changes lane while the window slides. */
+    const lanes = [0, -11, 11, -22, 22], placed = [];
+    times.forEach((t, i) => {
+      const near = placed.filter(d => (t - d.t) * scale < 11);
+      const lane = lanes.find(l => !near.some(d => d.lane === l));
+      placed.push({ i: i, t: t, lane: lane === undefined ? 0 : lane });
+    });
+    const dots = placed.filter(d => d.t >= windowStart && d.t <= windowEnd);
+    const visible = packs.filter(p => times[p.end] >= windowStart && times[p.start] <= windowEnd);
+    runnersSvg.attr('height', 164).selectAll('*').remove();
+    const ticks = d3.range(Math.ceil(windowStart / 30) * 30, windowEnd + 1, 30);
+    runnersSvg.append('g').selectAll('line').data(ticks).join('line')
+      .attr('x1', t => x(t)).attr('x2', t => x(t)).attr('y1', 34).attr('y2', axisY).attr('stroke', 'var(--grid)');
+    runnersSvg.append('g').selectAll('text').data(ticks.filter(t => x(t) > 24 && x(t) < width - 24)).join('text')
+      .attr('x', t => x(t)).attr('y', axisY + 16).attr('text-anchor', 'middle').text(clock);
+    runnersSvg.append('text').attr('x', width / 2).attr('y', axisY + 36).attr('text-anchor', 'middle').text('Race time when passing this point (h:min:sec)');
+    runnersSvg.append('line').attr('x1', 0).attr('x2', width).attr('y1', axisY).attr('y2', axisY).attr('stroke', 'var(--grid)');
+    /* Ruler: the allowed gap, drawn to the same scale as the runners. */
+    const ruler = eps * scale;
+    [[12, 12 + ruler, 18, 18], [12, 12, 13, 23], [12 + ruler, 12 + ruler, 13, 23]].forEach(l => {
+      runnersSvg.append('line').attr('class', 'ruler').attr('x1', l[0]).attr('x2', l[1]).attr('y1', l[2]).attr('y2', l[3]);
+    });
+    runnersSvg.append('text').attr('class', 'value').attr('x', 20 + ruler).attr('y', 18).attr('dy', '.35em').text('Allowed gap');
+    runnersSvg.append('g').selectAll('rect').data(visible).join('rect')
+      .attr('class', p => 'band' + (p === current ? ' selected' : ''))
+      .attr('x', p => Math.max(0, x(times[p.start]) - 10))
+      .attr('width', p => Math.min(width, x(times[p.end]) + 10) - Math.max(0, x(times[p.start]) - 10))
+      .attr('y', middle - 34).attr('height', 68).attr('rx', 8);
+    runnersSvg.append('g').selectAll('circle').data(dots).join('circle')
+      .attr('class', d => 'dot' + (inPack.has(d.i) ? ' in-pack' : '') + (d.i === selected ? ' selected' : ''))
+      .attr('cx', d => x(d.t)).attr('cy', d => middle + d.lane).attr('r', radius);
+    out('window').innerHTML = '<strong>' + clock(windowStart) + ' to ' + clock(windowEnd) + '</strong>: ' + plural(dots.length, 'runner') + ' passed';
+    runnersSvg.on('click', event => {
+      if (!dots.length) return;
+      const [mx, my] = d3.pointer(event);
+      selected = d3.least(dots, d => Math.hypot(x(d.t) - mx, middle + d.lane - my)).i;
+      render();
+    });
+  }
+  function drawCurve(eps, minPoints) {
+    const width = curveSvg.node().clientWidth;
+    if (!width) return;
+    const height = 150, left = 28, right = 12, top = 22, bottom = 34;
+    const points = d3.range(1, maxGap + 1).map(g => ({ gap: g, count: findPacks(g, minPoints).length }));
+    const now = points[eps - 1];
+    curveX = d3.scaleLinear([1, maxGap], [left, width - right]);
+    const y = d3.scaleLinear([0, d3.max(points, p => p.count)], [height - bottom, top]).nice(3);
+    curveSvg.attr('height', height).selectAll('*').remove();
+    const ticks = curveSvg.selectAll('g').data(y.ticks(3).filter(Number.isInteger)).join('g').attr('transform', v => 'translate(0,' + y(v) + ')');
+    ticks.append('line').attr('x1', left).attr('x2', width - right).attr('stroke', 'var(--grid)');
+    ticks.append('text').attr('x', left - 6).attr('dy', '.35em').attr('text-anchor', 'end').text(v => v);
+    [1, 10, 20, 30, 40, 50, 60].forEach(g => {
+      curveSvg.append('text').attr('x', curveX(g)).attr('y', height - bottom + 16).attr('text-anchor', 'middle').text(g);
+    });
+    curveSvg.append('text').attr('x', (left + width - right) / 2).attr('y', height - 3).attr('text-anchor', 'middle').text('Largest gap, in seconds');
+    curveSvg.append('path').datum(points).attr('fill', 'none').attr('stroke', 'var(--pack)').attr('stroke-width', 2)
+      .attr('d', d3.line(p => curveX(p.gap), p => y(p.count)));
+    curveSvg.append('circle').attr('cx', curveX(eps)).attr('cy', y(now.count)).attr('r', 6)
+      .attr('fill', 'var(--pack)').attr('stroke', 'var(--bs-card-bg, var(--bs-body-bg, #fff))').attr('stroke-width', 2);
+    const anchor = eps < 8 ? 'start' : eps > 52 ? 'end' : 'middle';
+    curveSvg.append('text').attr('class', 'value').attr('x', curveX(eps) + (anchor === 'start' ? 10 : 0)).attr('y', y(now.count) + (anchor === 'start' ? 16 : -11))
+      .attr('text-anchor', anchor).text(plural(now.count, 'pack'));
+  }
+  function render() {
+    const eps = +epsInput.value, minPoints = +minInput.value;
+    const packs = findPacks(eps, minPoints);
+    const biggest = d3.greatest(packs, p => p.size);
+    const current = selected === null ? biggest : packs.find(p => p.start <= selected && selected <= p.end);
+    out('eps').textContent = plural(eps, 'second');
+    out('min').textContent = minPoints;
+    out('summary').innerHTML = '<strong>' + plural(packs.length, 'pack') + '</strong>, holding <strong>' + d3.sum(packs, p => p.size) + '</strong> of ' + times.length + ' runners.';
+    if (current) {
+      const spread = times[current.end] - times[current.start];
+      out('detail').textContent = (selected === null ? 'Largest pack: ' : 'Selected pack: ') + plural(current.size, 'runner') + ', ' + clock(times[current.start]) + ' to ' + clock(times[current.end]) + '. Spread: ' + (spread < 60 ? plural(spread, 'second') : Math.floor(spread / 60) + ' min ' + spread % 60 + ' s') + '.';
+    } else if (selected !== null) {
+      const gaps = [times[selected] - times[selected - 1], times[selected + 1] - times[selected]].filter(Number.isFinite);
+      out('detail').textContent = 'The runner at ' + clock(times[selected]) + ' is not in a pack. The nearest runner is ' + plural(d3.min(gaps), 'second') + ' away.';
+    } else {
+      out('detail').textContent = 'No packs with these settings.';
+    }
+    root.querySelectorAll('[data-step]').forEach(b => { b.disabled = !packs.length; });
+    const inPack = new Set(packs.flatMap(p => d3.range(p.start, p.end + 1)));
+    if (windowStart === null) showPack(biggest); else moveWindow(windowStart);
+    drawOverview(inPack);
+    drawRunners(packs, current, inPack, eps);
+    drawCurve(eps, minPoints);
+  }
+  epsInput.addEventListener('input', render);
+  minInput.addEventListener('input', render);
+  root.querySelectorAll('[data-step]').forEach(button => button.addEventListener('click', () => {
+    const packs = findPacks(+epsInput.value, +minInput.value);
+    const step = +button.dataset.step;
+    const from = selected === null ? (step > 0 ? -1 : times.length) : selected;
+    const next = step > 0 ? packs.find(p => p.start > from) || packs[0] : packs.filter(p => p.end < from).pop() || packs[packs.length - 1];
+    selected = next.start;
+    showPack(next);
+    render();
+  }));
+  let grab = 0;
+  overviewSvg.call(d3.drag().container(function () { return this; })
+    .on('start', event => {
+      const t = overviewX.invert(event.x), length = windowLength();
+      const inside = t >= windowStart && t <= windowStart + length;
+      grab = inside ? t - windowStart : length / 2;
+      moveWindow(t - grab);
+      render();
+    })
+    .on('drag', event => { moveWindow(overviewX.invert(event.x) - grab); render(); }));
+  overviewSvg.on('keydown', event => {
+    const length = windowLength();
+    const change = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10, PageDown: -length, PageUp: length, Home: -1e6, End: 1e6 }[event.key];
+    if (!change) return;
+    event.preventDefault();
+    moveWindow(windowStart + change);
+    render();
+  });
+  runnersSvg.call(d3.drag().container(function () { return this; }).clickDistance(4)
+    .on('start', event => { grab = runnersX.invert(event.x); })
+    .on('drag', event => { moveWindow(windowStart + grab - runnersX.invert(event.x)); render(); }));
+  curveSvg.style('touch-action', 'pan-y').call(d3.drag().container(function () { return this; }).on('start drag', event => {
+    if (!curveX) return;
+    epsInput.value = Math.round(curveX.invert(event.x));
+    render();
+  }));
+  new ResizeObserver(render).observe(root);
+  render();
+});
+</script>
+{% endraw %}
+
 This logic can also be expanded to identify clusters/packs based on known factors, such as pacers, rabbits, competitor affiliations, or social networks to define more specific clusters within the race.  Some aspects of the logic in latter steps would potentially needed to be updated to allow for competitors to potentially be members of multiple clusters at each split.
 
 After identifying the clusters at each split distance throughout the race, we need to find which clusters persist over sequential splits.  There are many valid approaches to this, all of which are based on density-based clustering.  We can identify clusters using the convoy approach from <a href="https://arxiv.org/abs/1002.0963">Discovery of Convoys in Trajectory Databases</a> or moving clusters, and/or using the moving cluster approach from <a href="https://link.springer.com/chapter/10.1007/11535331_21">On Discovering Moving Clusters in Spatio-temporal Data</a>.
@@ -329,6 +574,205 @@ for index, split_cluster_data in enumerate(split_clusters[1:]):
 print(split_clusters){% endraw %}{% endhighlight %}
 
 The above code attempts to find a similar cluster from the previous split distance, and if one is found that exceeds the threshold, it assigns it the ID of that cluster from the previous split.  If one is not found, the cluster keeps a unique ID that will be processed in the next iteration.  As with the initial clustering step, this logic can be further expanded upon with additional rules to look at clusters from further back in the race, or to account for predefined packs based on affiliations, social networks, etc.  These rules can be used to more aggressively identify clusters over time and membership changes and gain further information into the cluster/pack changes throughout a race.
+
+{% raw %}
+<div class="card my-4" id="pack-identity-widget">
+  <div class="card-body">
+    <p class="h5 card-title">Is it still the same pack?</p>
+    <p class="card-text">Drag runners between packs at the second split, or select one and use the up and down arrow keys. A pack keeps its identity while its Jaccard score stays at or above the threshold. These runners are made up, adapted from the example sets above.</p>
+    <div class="row g-3 align-items-end mb-3">
+      <div class="col-sm-8">
+        <label class="form-label mb-0" for="pack-identity-threshold">Score needed to be the same pack (<code>integrity_threshold</code>): <strong data-out="threshold"></strong></label>
+        <input class="form-range" type="range" id="pack-identity-threshold" min="0.1" max="1" step="0.05" value="0.5">
+      </div>
+      <div class="col-sm-4 text-sm-end">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-reset>Reset runners</button>
+      </div>
+    </div>
+    <svg class="d-block w-100" role="group" aria-label="Pack members at the first split, linked to pack members at the second split"></svg>
+    <p class="mt-3 mb-0" data-out="summary" aria-live="polite"></p>
+  </div>
+</div>
+<style>
+#pack-identity-widget { --c0: #257de0; --c1: #f47230; --c2: #00b894; --c3: #f2a600; --none: #8a8a8a; }
+[data-bs-theme="dark"] #pack-identity-widget { --c0: #338ced; --c1: #e76624; --c2: #00a888; --c3: #d28e05; --none: #8f959b; }
+#pack-identity-widget svg text { fill: var(--bs-body-color, #191919); font-size: 12px; }
+#pack-identity-widget svg .title { font-weight: 600; font-size: 13px; }
+#pack-identity-widget svg .note { fill: var(--bs-secondary-color, #666); }
+#pack-identity-widget .chip text { fill: #fff; font-weight: 600; text-anchor: middle; pointer-events: none; }
+#pack-identity-widget .chip.dark-ink text { fill: #0b0b0b; }
+#pack-identity-widget .chip.movable { cursor: grab; touch-action: none; }
+#pack-identity-widget .chip:focus { outline: none; }
+#pack-identity-widget .chip:focus-visible circle { stroke: var(--bs-body-color, #191919); stroke-width: 3; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('pack-identity-widget');
+  const svg = d3.select(root.querySelector('svg'));
+  const input = root.querySelector('#pack-identity-threshold');
+  const out = name => root.querySelector('[data-out="' + name + '"]');
+  const minPoints = 3;
+  const before = [[1, 5, 14, 45], [2, 3, 4, 6, 9], [7, 8, 10, 11], [12, 13, 15, 17]];
+  /* The last list holds runners who are on their own. */
+  const start = [[1, 2, 5, 14], [4, 7, 8], [3, 6, 11], [9, 12, 13, 15, 17], [10, 45]];
+  const solo = start.length - 1;
+  const names = before.map((_, i) => 'Pack ' + (i + 1));
+  const origin = new Map(before.flatMap((pack, i) => pack.map(bib => [bib, i])));
+  let after = start.map(pack => pack.slice());
+  let zones = [];
+  const layers = ['links', 'zones', 'chips'].reduce((all, name) => { all[name] = svg.append('g'); return all; }, {});
+  function jaccard(a, b) {
+    const shared = a.filter(bib => b.includes(bib)).length;
+    return shared / (a.length + b.length - shared);
+  }
+  /* Highest score first, so two packs can never claim the same identity. */
+  function matchPacks(threshold) {
+    const pairs = [];
+    before.forEach((a, i) => after.slice(0, solo).forEach((b, j) => {
+      if (b.length >= minPoints) pairs.push({ from: i, to: j, score: jaccard(a, b) });
+    }));
+    const usedFrom = new Set(), matches = new Map();
+    pairs.filter(p => p.score > 0 && p.score >= threshold - 1e-9).sort((p, q) => q.score - p.score).forEach(p => {
+      if (usedFrom.has(p.from) || matches.has(p.to)) return;
+      usedFrom.add(p.from);
+      matches.set(p.to, p);
+    });
+    return { pairs: pairs, matches: matches };
+  }
+  function moveRunner(bib, zone) {
+    if (zone < 0 || zone > solo || after[zone].includes(bib)) return;
+    after = after.map(pack => pack.filter(b => b !== bib));
+    after[zone].push(bib);
+    after[zone].sort((a, b) => a - b);
+    render();
+  }
+  function render() {
+    const width = svg.node().clientWidth;
+    if (!width) return;
+    const threshold = +input.value;
+    const { pairs, matches } = matchPacks(threshold);
+    const colWidth = Math.min(230, Math.max(130, width * 0.38));
+    const r = 13, step = 28, pad = 10;
+    const perRow = Math.floor((colWidth - pad) / step);
+    const layout = (packs, x, header, minHeight) => {
+      let y = 26;
+      return packs.map((bibs, i) => {
+        const height = Math.max(minHeight, header + Math.ceil(bibs.length / perRow) * step + 6);
+        const zone = { i: i, x: x, y: y, height: height, bibs: bibs, header: header };
+        y += height + 12;
+        return zone;
+      });
+    };
+    const left = layout(before, 0, 28, 60);
+    zones = layout(after, width - colWidth, 60, 92);
+    const bottom = zone => zone.y + zone.height;
+    const totalHeight = Math.max(bottom(zones[solo]), bottom(left[left.length - 1])) + 2;
+    const slack = (totalHeight - 2 - bottom(left[left.length - 1])) / (left.length + 1);
+    left.forEach((zone, i) => { zone.y += slack * (i + 0.5); });
+    svg.attr('height', totalHeight);
+    zones.forEach((zone, j) => {
+      const match = matches.get(j);
+      const best = d3.greatest(pairs.filter(p => p.to === j), p => p.score);
+      zone.color = match ? 'var(--c' + match.from + ')' : 'var(--none)';
+      if (j === solo) {
+        zone.title = 'On their own';
+        zone.notes = ['Not in any pack'];
+      } else if (zone.bibs.length < minPoints) {
+        zone.title = 'Too small';
+        zone.notes = ['A pack needs ' + minPoints];
+      } else if (match) {
+        const kept = before[match.from].filter(b => zone.bibs.includes(b)).length;
+        zone.title = names[match.from];
+        zone.notes = ['Score ' + match.score.toFixed(2), (zone.bibs.length - kept ? '+' : '') + (zone.bibs.length - kept) + ' joined, ' + (before[match.from].length - kept ? '\u2212' : '') + (before[match.from].length - kept) + ' left'];
+      } else {
+        zone.title = 'New pack';
+        zone.notes = best && best.score > 0 ? ['Closest: ' + names[best.from], 'Score ' + best.score.toFixed(2)] : ['No shared runners'];
+      }
+    });
+    left.forEach(zone => {
+      zone.color = 'var(--c' + zone.i + ')';
+      zone.title = names[zone.i];
+      zone.notes = [];
+    });
+    /* Links: thickness is the number of shared runners. */
+    const links = before.flatMap((a, i) => after.slice(0, solo).map((b, j) => ({
+      from: i, to: j, shared: a.filter(bib => b.includes(bib)).length, match: matches.has(j) && matches.get(j).from === i
+    }))).filter(l => l.shared && after[l.to].length >= minPoints).sort((p, q) => p.match - q.match);
+    const x0 = colWidth + 4, x1 = width - colWidth - 4, mid = (x0 + x1) / 2;
+    layers.links.selectAll('path').data(links, l => l.from + '-' + l.to).join('path').order()
+      .attr('fill', 'none').attr('stroke-linecap', 'butt')
+      .attr('stroke', l => l.match ? 'var(--c' + l.from + ')' : 'var(--none)')
+      .attr('stroke-opacity', l => l.match ? 0.75 : 0.28)
+      .attr('stroke-width', l => l.shared * 3)
+      .attr('d', l => {
+        const ya = left[l.from].y + left[l.from].height / 2, yb = zones[l.to].y + zones[l.to].height / 2;
+        return 'M' + x0 + ',' + ya + 'C' + mid + ',' + ya + ' ' + mid + ',' + yb + ' ' + x1 + ',' + yb;
+      });
+    const zoneGroups = layers.zones.selectAll('g').data(left.concat(zones)).join(enter => {
+      const g = enter.append('g');
+      g.append('rect').attr('class', 'box');
+      g.append('rect').attr('class', 'edge');
+      return g;
+    }).attr('transform', z => 'translate(' + z.x + ',' + z.y + ')');
+    zoneGroups.select('.box').attr('width', colWidth).attr('height', z => z.height).attr('rx', 6)
+      .attr('fill', z => z.color).attr('fill-opacity', 0.1);
+    zoneGroups.select('.edge').attr('width', 4).attr('height', z => z.height).attr('rx', 2)
+      .attr('x', (z, i) => i < left.length ? colWidth - 4 : 0).attr('fill', z => z.color);
+    zoneGroups.selectAll('text').data(z => [z.title].concat(z.notes)).join('text')
+      .attr('class', (_, i) => i ? 'note' : 'title').attr('x', 12).attr('y', (_, i) => 18 + i * 16).text(t => t);
+    layers.zones.selectAll('.column').data([{ x: 0, t: 'First split' }, { x: width - colWidth, t: 'Second split' }]).join('text')
+      .attr('class', 'column title').attr('x', c => c.x).attr('y', 14).text(c => c.t);
+    const place = (zone, side) => zone.bibs.map((bib, k) => ({
+      key: side + bib, bib: bib, zone: zone.i, movable: side === 'b',
+      x: zone.x + pad + r + (k % perRow) * step, y: zone.y + zone.header + r + Math.floor(k / perRow) * step
+    }));
+    const chips = left.flatMap(z => place(z, 'a')).concat(zones.flatMap(z => place(z, 'b')));
+    const chipGroups = layers.chips.selectAll('g').data(chips, c => c.key).join(enter => {
+      const g = enter.append('g');
+      g.append('circle').attr('r', r);
+      g.append('text').attr('dy', '.35em');
+      g.filter(c => c.movable).attr('tabindex', 0).attr('role', 'button')
+        .on('keydown', (event, c) => {
+          const change = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+          if (!change) return;
+          event.preventDefault();
+          const chip = event.currentTarget;
+          moveRunner(c.bib, c.zone + change);
+          chip.focus();
+        })
+        .call(d3.drag()
+          .on('start', function () { d3.select(this).raise(); })
+          .on('drag', function (event, c) {
+            c.x = event.x;
+            c.y = event.y;
+            d3.select(this).attr('transform', 'translate(' + c.x + ',' + c.y + ')');
+          })
+          .on('end', (event, c) => {
+            const target = d3.least(zones, z => Math.max(z.y - event.y, event.y - z.y - z.height, 0));
+            if (target.i === c.zone) render(); else moveRunner(c.bib, target.i);
+          }));
+      return g;
+    })
+      .attr('class', c => 'chip' + (c.movable ? ' movable' : '') + (origin.get(c.bib) === 3 ? ' dark-ink' : ''))
+      .attr('transform', c => 'translate(' + c.x + ',' + c.y + ')');
+    chipGroups.select('circle').attr('fill', c => 'var(--c' + origin.get(c.bib) + ')');
+    chipGroups.select('text').text(c => c.bib);
+    chipGroups.filter(c => c.movable).attr('aria-label', c => 'Runner ' + c.bib + ', ' + (c.zone === solo ? 'on their own' : 'group ' + (c.zone + 1) + ', ' + zones[c.zone].title));
+    const survived = new Set([...matches.values()].map(m => m.from));
+    const list = keep => names.filter((_, i) => survived.has(i) === keep).join(', ') || 'none';
+    out('threshold').textContent = threshold.toFixed(2);
+    out('summary').innerHTML = '<strong>Still the same:</strong> ' + list(true) + '. <strong>No longer recognized:</strong> ' + list(false) + '.';
+  }
+  input.addEventListener('input', render);
+  root.querySelector('[data-reset]').addEventListener('click', () => {
+    after = start.map(pack => pack.slice());
+    render();
+  });
+  new ResizeObserver(render).observe(root);
+  render();
+});
+</script>
+{% endraw %}
 
 {% include components/heading.html heading='Research/Development Opportunities' level=2 %}
 
@@ -476,6 +920,138 @@ Here is a re-implementation of the `DBPack` algorithm that does this fuzzy clust
                 clusters[max_index][self.OUTLIER] = 1.0
             max_index += 1
         return clusters{% endraw %}{% endhighlight %}
+
+{% raw %}
+<div class="card my-4" id="pack-fuzzy-widget">
+  <div class="card-body">
+    <p class="h5 card-title">In, out, or somewhere in between</p>
+    <p class="card-text">Drag the outlined runner between two made-up packs. The hard rule drops them all at once. Fuzzy membership fades with distance, and can count them in both packs.</p>
+    <svg class="d-block w-100" role="img" aria-label="Two packs of runners, the membership curve around each pack, and one movable runner"></svg>
+    <label class="form-label mb-0 mt-2" for="pack-fuzzy-position">Runner's position: <strong data-out="position"></strong></label>
+    <input class="form-range" type="range" id="pack-fuzzy-position" min="-8" max="22" step="0.1" value="6.4">
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mt-2">
+        <thead><tr><th scope="col">Membership</th><th scope="col"><span class="swatch" style="background:var(--a)"></span>Pack A</th><th scope="col"><span class="swatch" style="background:var(--b)"></span>Pack B</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Hard rule</th><td data-out="hard0"></td><td data-out="hard1"></td></tr>
+          <tr><th scope="row">Fuzzy</th><td data-out="fuzzy0"></td><td data-out="fuzzy1"></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="row g-3">
+      <div class="col-sm-6">
+        <label class="form-label mb-0" for="pack-fuzzy-full">Full member within (<code>min_epsilon</code>): <strong data-out="full"></strong></label>
+        <input class="form-range" type="range" id="pack-fuzzy-full" min="1.5" max="3" step="0.5" value="2">
+        <div class="form-text mt-0">The hard rule uses this gap too.</div>
+      </div>
+      <div class="col-sm-6">
+        <label class="form-label mb-0" for="pack-fuzzy-none">Not a member beyond (<code>max_epsilon</code>): <strong data-out="none"></strong></label>
+        <input class="form-range" type="range" id="pack-fuzzy-none" min="3.5" max="8" step="0.5" value="6">
+      </div>
+    </div>
+  </div>
+</div>
+<style>
+#pack-fuzzy-widget { --a: #257de0; --b: #f47230; --grid: #e7e7e7; }
+[data-bs-theme="dark"] #pack-fuzzy-widget { --a: #338ced; --b: #e76624; --grid: #3b4147; }
+#pack-fuzzy-widget svg { cursor: ew-resize; touch-action: pan-y; }
+#pack-fuzzy-widget svg text { fill: var(--bs-secondary-color, #666); font-size: 12px; }
+#pack-fuzzy-widget svg .name { fill: var(--bs-body-color, #191919); font-weight: 600; font-size: 13px; }
+#pack-fuzzy-widget .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+#pack-fuzzy-widget td { width: 38%; font-variant-numeric: tabular-nums; }
+/* The charts redraw during a drag, so touches must land on the svg itself. */
+#pack-fuzzy-widget svg * { pointer-events: none; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('pack-fuzzy-widget');
+  const svg = d3.select(root.querySelector('svg'));
+  const position = root.querySelector('#pack-fuzzy-position');
+  const fullInput = root.querySelector('#pack-fuzzy-full');
+  const noneInput = root.querySelector('#pack-fuzzy-none');
+  const out = name => root.querySelector('[data-out="' + name + '"]');
+  const minPoints = 3;
+  const domain = [-8, 22];
+  const packs = [[0, 0.7, 1.4, 2.1, 2.8], [10.8, 11.5, 12.2, 12.9, 13.6]];
+  const colors = ['var(--a)', 'var(--b)'];
+  const seconds = v => v + (v === 1 ? ' second' : ' seconds');
+  let x = null;
+  /* Hard rule, as in DBPack: neighbours no more than eps apart are one group. */
+  function hardMembership(runner, eps) {
+    const all = packs.flat().concat(runner).sort((p, q) => p - q);
+    let group = [], found = [];
+    all.forEach((t, i) => {
+      if (i && t - all[i - 1] > eps + 1e-9) group = [];
+      group.push(t);
+      if (t === runner) found = group;
+    });
+    return packs.map(pack => found.length >= minPoints && pack.some(t => found.includes(t)));
+  }
+  /* Fuzzy rule, as in FuzzyBorderDBPack: runners with enough close neighbours are
+     the core of the pack, and membership falls off with distance from the core. */
+  function fuzzyMembership(runner, full, none) {
+    return packs.map(pack => {
+      const all = pack.concat(runner);
+      const core = all.filter(t => all.filter(o => Math.abs(o - t) <= full + 1e-9).length >= minPoints);
+      const distance = Math.max(d3.min(core) - runner, runner - d3.max(core), 0);
+      if (distance <= full) return 1;
+      return Math.max(0, (none - distance) / (none - full));
+    });
+  }
+  function render() {
+    const width = svg.node().clientWidth;
+    if (!width) return;
+    const runner = +position.value, full = +fullInput.value, none = +noneInput.value;
+    const hard = hardMembership(runner, full), fuzzy = fuzzyMembership(runner, full, none);
+    const left = 40, right = 12, top = 26, base = 146, track = 172, height = 226;
+    x = d3.scaleLinear(domain, [left, width - right]);
+    const y = d3.scaleLinear([0, 1], [base, top]);
+    svg.attr('height', height).selectAll('*').remove();
+    [0, 0.5, 1].forEach(v => {
+      svg.append('line').attr('x1', left).attr('x2', width - right).attr('y1', y(v)).attr('y2', y(v)).attr('stroke', 'var(--grid)');
+      svg.append('text').attr('x', left - 6).attr('y', y(v)).attr('dy', '.35em').attr('text-anchor', 'end').text(v * 100 + '%');
+    });
+    const samples = d3.range(domain[0], domain[1] + 0.01, 0.1).map(t => ({ t: t, m: fuzzyMembership(t, full, none) }));
+    packs.forEach((pack, k) => {
+      svg.append('path').attr('fill', colors[k]).attr('fill-opacity', 0.12)
+        .attr('d', d3.area(s => x(s.t), base, s => y(s.m[k]))(samples));
+      svg.append('path').attr('fill', 'none').attr('stroke', colors[k]).attr('stroke-width', 2)
+        .attr('d', d3.line(s => x(s.t), s => y(s.m[k]))(samples.filter(s => s.m[k] > 0)));
+      svg.append('text').attr('class', 'name').attr('x', x(d3.mean(pack))).attr('y', top - 9).attr('text-anchor', 'middle').text('Pack ' + 'AB'[k]);
+      svg.append('g').selectAll('circle').data(pack).join('circle').attr('cx', t => x(t)).attr('cy', track).attr('r', 6)
+        .attr('fill', colors[k]).attr('stroke', 'var(--bs-card-bg, var(--bs-body-bg, #fff))').attr('stroke-width', 1.5);
+    });
+    svg.append('line').attr('x1', x(runner)).attr('x2', x(runner)).attr('y1', top).attr('y2', track)
+      .attr('stroke', 'var(--bs-body-color, #191919)').attr('stroke-width', 1.5);
+    fuzzy.forEach((m, k) => {
+      if (m > 0) svg.append('circle').attr('cx', x(runner)).attr('cy', y(m)).attr('r', 5).attr('fill', colors[k])
+        .attr('stroke', 'var(--bs-card-bg, var(--bs-body-bg, #fff))').attr('stroke-width', 2);
+    });
+    svg.append('circle').attr('cx', x(runner)).attr('cy', track).attr('r', 10)
+      .attr('fill', 'var(--bs-card-bg, var(--bs-body-bg, #fff))').attr('stroke', 'var(--bs-body-color, #191919)').attr('stroke-width', 3);
+    [-5, 0, 5, 10, 15, 20].forEach(t => {
+      svg.append('text').attr('x', x(t)).attr('y', track + 30).attr('text-anchor', 'middle').text(String(t).replace('-', '\u2212'));
+    });
+    svg.append('text').attr('x', (left + width - right) / 2).attr('y', height - 6).attr('text-anchor', 'middle').text('Seconds behind the leader of Pack A');
+    const away = Math.abs(runner).toFixed(1) + ' seconds ' + (runner < 0 ? 'ahead of' : 'behind') + ' the leader of Pack A';
+    out('position').textContent = away;
+    position.setAttribute('aria-valuetext', away);
+    out('full').textContent = seconds(full);
+    out('none').textContent = seconds(none);
+    hard.forEach((m, k) => { out('hard' + k).textContent = m ? 'In' : 'Out'; });
+    fuzzy.forEach((m, k) => { out('fuzzy' + k).textContent = Math.round(m * 100) + '%'; });
+  }
+  [position, fullInput, noneInput].forEach(el => el.addEventListener('input', render));
+  svg.call(d3.drag().container(function () { return this; }).on('start drag', event => {
+    if (!x) return;
+    position.value = Math.max(domain[0], Math.min(domain[1], x.invert(event.x)));
+    render();
+  }));
+  new ResizeObserver(render).observe(root);
+  render();
+});
+</script>
+{% endraw %}
 
 But if a competitor can have degrees of memberships to a pack, then shouldn't competitors be able to have degrees of a role?  Or, if they have membership in multiple packs/clusters, have degrees of a role in each?  Or have degrees of multiple roles in each?  One possible model would be to have the degree of the role correspond to the degree of membership to the pack.  For example, if a person leading the pack has created a small gap between themselves and the rest of the pack, they are still a leader of the pack but they may not have as much influence over the pace of the pack as they did before, because the rest of the pack may not think they are reachable.  But, that approach would only allow for competitors to have degrees of a single role in cases where they only have membership.
 

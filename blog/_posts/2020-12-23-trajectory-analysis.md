@@ -332,6 +332,238 @@ class EDivisiveMeans:
 {% endraw %}
 {% endhighlight %}
 
+{% raw %}
+<div id="widget-change-points" class="card my-4">
+<style>
+#widget-change-points { --w-line: #257de0; --w-mark: #f47230; }
+[data-bs-theme="dark"] #widget-change-points { --w-line: #338ced; --w-mark: #e76624; }
+#widget-change-points svg { display: block; width: 100%; }
+#widget-change-points svg text { fill: var(--bs-secondary-color); font-size: 12px; pointer-events: none; }
+#widget-change-points svg { touch-action: pan-y; cursor: crosshair; }
+</style>
+<div class="card-body">
+<p class="h5 card-title">Try it: split a run into segments</p>
+<p class="card-text">These are simulated speeds from a run with three real pace changes. Each step tests every possible split of one segment and keeps the best one only if it beats the shuffled data.</p>
+<p class="card-text"><strong>Energy</strong> scores a split by how different its two sides are. It is high when the average speeds before and after are far apart and both sides have plenty of points. To rule out luck, the same speeds are shuffled into random order and scored again. Move across the chart to try any split yourself.</p>
+<div class="row g-3 mb-2">
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-size">Size of pace changes: <output data-out="size"></output></label><input type="range" class="form-range" id="cp-size" min="0" max="1.5" step="0.05" value="0.8"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-alpha">Significance level (alpha): <output data-out="alpha"></output></label><input type="range" class="form-range" id="cp-alpha" min="0.01" max="0.2" step="0.01" value="0.05"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-min">Minimum segment size: <output data-out="min"></output></label><input type="range" class="form-range" id="cp-min" min="5" max="40" step="1" value="8"></div>
+</div>
+<div class="d-flex flex-wrap gap-2 mb-2">
+<button type="button" class="btn btn-sm btn-primary" data-action="next">Next split</button>
+<button type="button" class="btn btn-sm btn-outline-primary" data-action="all">Run all</button>
+<button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Start over</button>
+</div>
+<p class="mb-2" data-status aria-live="polite"></p>
+<div data-chart></div>
+<p class="mt-2 mb-0" data-detail style="min-height: 3em"></p>
+</div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('widget-change-points');
+  const chart = root.querySelector('[data-chart]');
+  const status = root.querySelector('[data-status]');
+  const detail = root.querySelector('[data-detail]');
+  const inputs = { size: root.querySelector('#cp-size'), alpha: root.querySelector('#cp-alpha'), min: root.querySelector('#cp-min') };
+  const N = 120;
+  const PERMUTATIONS = 199;
+  const svg = d3.select(chart).append('svg').attr('role', 'group').attr('tabindex', 0)
+    .attr('aria-label', 'Speed over time with detected change points, above the energy of each possible split. Use the left and right arrow keys to try a split.');
+
+  /* Fixed seeds, so the same settings always give the same picture */
+  const randomFrom = (seed) => d3.randomLcg(seed);
+  const noise = d3.range(N).map(d3.randomNormal.source(randomFrom(0.42))(0, 0.3));
+  const levelAt = (i) => (i < 30 ? 0 : i < 62 ? 1 : i < 92 ? 0.2 : 1.6);
+
+  /* Energy of every split of values, using running totals for the averages.
+     Splits that leave a side shorter than min are scored but not allowed. */
+  function energies(values, min) {
+    const n = values.length;
+    const total = d3.sum(values);
+    const result = [];
+    let left = 0;
+    for (let i = 1; i < n; i++) {
+      left += values[i - 1];
+      const before = left / i;
+      const after = (total - left) / (n - i);
+      result.push({ split: i, before, after, allowed: i >= min && n - i >= min, energy: (2 * i * (n - i) / n) * (before - after) ** 2 });
+    }
+    return result;
+  }
+  const bestOf = (curve) => d3.greatest(curve.filter((d) => d.allowed), (d) => d.energy);
+
+  /* The recursion, recorded one test at a time so it can be stepped through */
+  function run(data, alpha, min) {
+    const steps = [];
+    const random = randomFrom(0.7);
+    const shuffle = d3.shuffler(random);
+    (function recurse(start, end) {
+      if (end - start < 2 * min) return;
+      const values = data.slice(start, end);
+      const curve = energies(values, min);
+      const best = bestOf(curve);
+      const shuffled = d3.range(PERMUTATIONS)
+        .map(() => bestOf(energies(shuffle(values.slice()), min)).energy)
+        .sort(d3.descending);
+      /* Beating this value means p is at or below alpha */
+      const threshold = shuffled[Math.max(0, Math.floor(alpha * (PERMUTATIONS + 1) + 1e-9) - 1)];
+      const accepted = best.energy > threshold;
+      const split = start + best.split;
+      /* Dividing by the threshold puts every segment on one scale, where 1 is the score to beat */
+      steps.push({ start, end, split, accepted, curve: curve.map((d) => ({ ...d, x: start + d.split, y: d.energy / threshold })) });
+      if (accepted) { recurse(start, split); recurse(split, end); }
+    })(0, data.length);
+    return steps;
+  }
+
+  let data = [];
+  let steps = [];
+  /* Which test is on screen. One past the last test shows the finished result. */
+  let view = 0;
+  /* The split the reader is pointing at, or null */
+  let pointer = null;
+  let x = d3.scaleLinear();
+
+  function recompute() {
+    const wasFinished = steps.length > 0 && view >= steps.length;
+    const size = +inputs.size.value;
+    data = noise.map((e, i) => 3.5 + size * levelAt(i) + e);
+    steps = run(data, +inputs.alpha.value, +inputs.min.value);
+    view = wasFinished ? steps.length : Math.min(view, steps.length - 1);
+    pointer = null;
+    draw();
+  }
+
+  function draw() {
+    const alpha = +inputs.alpha.value;
+    const min = +inputs.min.value;
+    root.querySelector('[data-out="size"]').textContent = (+inputs.size.value).toFixed(2) + ' m/s';
+    root.querySelector('[data-out="alpha"]').textContent = alpha.toFixed(2);
+    root.querySelector('[data-out="min"]').textContent = min + ' points';
+    const width = chart.clientWidth;
+    if (!width) return;
+    const m = { left: 44, right: 12 };
+    const top = { y0: 24, y1: 180 };
+    const bottom = { y0: 236, y1: 376 };
+    const current = steps[view];
+    const finished = !current;
+    /* Earlier curves stay on screen, so the scale holds still and the winning splits remain visible */
+    const tests = steps.slice(0, view + 1);
+    const splits = steps.slice(0, view + 1).filter((s) => s.accepted).map((s) => s.split).sort(d3.ascending);
+    const segments = d3.pairs([0, ...splits, N]);
+
+    /* Look at the reader's split if there is one, otherwise the best split of the current test */
+    const test = pointer === null ? current : tests.findLast((s) => pointer > s.start && pointer < s.end);
+    let spot = null;
+    if (test) spot = test.curve.find((d) => d.x === (pointer === null ? test.split : pointer));
+
+    x = d3.scaleLinear([0, N], [m.left, width - m.right]);
+    const y = d3.scaleLinear(d3.extent(data), [top.y1, top.y0]).nice();
+    const highest = d3.max(tests, (s) => d3.max(s.curve, (d) => d.y)) || 1;
+    const e = d3.scaleLinear([0, Math.max(1.3, highest * 1.08)], [bottom.y1, bottom.y0]);
+    const muted = 'var(--bs-secondary-color)';
+    const grid = 'var(--bs-border-color)';
+    const halo = (t) => t.attr('paint-order', 'stroke').attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 4);
+    const axis = (g) => g.call((s) => s.select('.domain').remove()).call((s) => s.selectAll('.tick line').attr('stroke', grid));
+
+    svg.attr('height', 416).selectAll('*').remove();
+    svg.append('rect').attr('width', width).attr('height', 416).attr('fill', 'transparent');
+
+    /* Upper chart: the speeds */
+    if (test) {
+      svg.append('rect').attr('x', x(test.start)).attr('width', x(test.end) - x(test.start)).attr('y', top.y0).attr('height', top.y1 - top.y0)
+        .attr('fill', 'var(--w-line)').attr('fill-opacity', 0.09);
+    }
+    svg.append('g').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(width - m.left - m.right))).call(axis);
+    svg.append('text').attr('x', 0).attr('y', 12).text('Speed (m/s)');
+    svg.selectAll('.point').data(data).join('circle').attr('class', 'point')
+      .attr('cx', (d, i) => x(i + 0.5)).attr('cy', (d) => y(d)).attr('r', 2.5).attr('fill', muted).attr('fill-opacity', 0.65);
+    const average = (a, b, value) => svg.append('line').attr('x1', x(a) + 1).attr('x2', x(b) - 1).attr('y1', y(value)).attr('y2', y(value)).attr('stroke', 'var(--w-line)').attr('stroke-width', 3);
+    segments.filter(([a, b]) => !test || b <= test.start || a >= test.end).forEach(([a, b]) => average(a, b, d3.mean(data.slice(a, b))));
+    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', top.y0).attr('y2', top.y1).attr('stroke', 'var(--w-mark)').attr('stroke-width', 2));
+    if (spot) {
+      /* The two averages being compared, joined by the gap that drives the energy */
+      average(test.start, spot.x, spot.before);
+      average(spot.x, test.end, spot.after);
+      svg.append('line').attr('x1', x(spot.x)).attr('x2', x(spot.x)).attr('y1', top.y0).attr('y2', bottom.y1).attr('stroke', 'var(--bs-body-color)').attr('stroke-dasharray', '2 3');
+      svg.append('line').attr('x1', x(spot.x)).attr('x2', x(spot.x)).attr('y1', y(spot.before)).attr('y2', y(spot.after)).attr('stroke', 'var(--bs-body-color)').attr('stroke-width', 5);
+    }
+
+    /* Lower chart: the energy of every split */
+    svg.append('text').attr('x', 0).attr('y', bottom.y0 - 18).text('Energy: how different are the two sides?');
+    svg.append('g').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(e).ticks(4).tickFormat((d) => d + '×').tickSize(-(width - m.left - m.right))).call(axis);
+    svg.append('g').attr('transform', `translate(0,${bottom.y1})`).call(d3.axisBottom(x).ticks(6).tickSize(4)).call(axis);
+    svg.append('text').attr('x', width - m.right).attr('y', bottom.y1 + 34).attr('text-anchor', 'end').text('Split at data point');
+    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', bottom.y0).attr('y2', bottom.y1).attr('stroke', 'var(--w-mark)').attr('stroke-opacity', 0.45));
+    const line = d3.line((d) => x(d.x), (d) => e(d.y));
+    tests.forEach((s) => {
+      const strong = s === current || (finished && !s.accepted);
+      const allowed = s.curve.filter((d) => d.allowed);
+      const path = (points) => svg.append('path').attr('d', line(points)).attr('fill', 'none').attr('stroke', 'var(--w-line)');
+      if (strong) svg.append('path').attr('d', d3.area((d) => x(d.x), e(0), (d) => e(d.y))(allowed)).attr('fill', 'var(--w-line)').attr('fill-opacity', 0.16);
+      if (strong) path(s.curve).attr('stroke-width', 1).attr('stroke-opacity', 0.7).attr('stroke-dasharray', '2 3');
+      path(allowed).attr('stroke-width', strong ? 2 : 1.5).attr('stroke-opacity', strong ? 1 : 0.4);
+    });
+    tests.filter((s) => s.accepted).forEach((s) => svg.append('circle').attr('cx', x(s.split)).attr('cy', e(s.curve.find((d) => d.x === s.split).y)).attr('r', 5)
+      .attr('fill', 'var(--w-mark)').attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 1.5));
+    svg.append('line').attr('x1', m.left).attr('x2', width - m.right).attr('y1', e(1)).attr('y2', e(1)).attr('stroke', 'var(--bs-body-color)').attr('stroke-dasharray', '5 4');
+    svg.append('text').attr('x', width - m.right).attr('y', e(1) - 5).attr('text-anchor', 'end').call(halo).text(`Only ${Math.round(alpha * 100)}% of shuffles score this high`);
+    if (spot) {
+      const kept = pointer === null && test.accepted;
+      svg.append('circle').attr('cx', x(spot.x)).attr('cy', e(spot.y)).attr('r', 5).attr('fill', kept ? 'var(--w-mark)' : 'var(--bs-body-bg)').attr('stroke', 'var(--w-mark)').attr('stroke-width', 2);
+    }
+
+    if (finished) {
+      const count = splits.length;
+      status.textContent = `Finished after ${steps.length} test${steps.length === 1 ? '' : 's'}: ${count} change point${count === 1 ? '' : 's'}. No remaining segment can be split again.`;
+    } else {
+      status.textContent = `Test ${view + 1} of ${steps.length}: points ${current.start} to ${current.end}. The best split is at ${current.split}. ` +
+        (current.accepted ? 'It scores above the dashed line, so it becomes a change point.' : 'It does not score above the dashed line, so this segment stays whole.');
+    }
+    if (spot) {
+      const reason = !spot.allowed ? ' This split is not allowed, because one side would be shorter than the minimum segment size.' : '';
+      detail.textContent = `Split at ${spot.x}: average ${spot.before.toFixed(2)} m/s before and ${spot.after.toFixed(2)} m/s after, a gap of ${Math.abs(spot.before - spot.after).toFixed(2)} m/s. Energy is ${spot.y.toFixed(1)}× the score needed.${reason}`;
+    } else {
+      detail.textContent = splits.length ? 'Each orange dot is a split that won its test. The darker curves near the bottom are the segments left at the end. None of their splits reach the dashed line.' : 'No split reached the dashed line, so the run stays in one piece.';
+    }
+    root.querySelector('[data-action="next"]').disabled = finished;
+    root.querySelector('[data-action="all"]').disabled = finished;
+  }
+
+  function pointAt(value) {
+    const next = value === null ? null : Math.max(1, Math.min(N - 1, Math.round(value)));
+    if (next === pointer) return;
+    pointer = next;
+    draw();
+  }
+  svg.on('pointermove pointerdown', (event) => pointAt(x.invert(d3.pointer(event, svg.node())[0])))
+    .on('pointerleave blur', () => pointAt(null))
+    .on('keydown', (event) => {
+      const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!move) return;
+      event.preventDefault();
+      const from = pointer !== null ? pointer : steps[view] ? steps[view].split : N / 2;
+      pointAt(from + move);
+    });
+
+  root.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-action]');
+    if (!button) return;
+    if (button.dataset.action === 'next') view = Math.min(view + 1, steps.length);
+    if (button.dataset.action === 'all') view = steps.length;
+    if (button.dataset.action === 'reset') view = 0;
+    pointer = null;
+    draw();
+  });
+  Object.values(inputs).forEach((input) => input.addEventListener('input', recompute));
+  recompute();
+  new ResizeObserver(draw).observe(chart);
+});
+</script>
+{% endraw %}
+
 The E-Divisive Means (EDM) algorithm offers several distinct advantages over other change point detection methods, particularly in the context of trajectory segmentation. One of its primary strengths is its non-parametric nature, which allows it to operate effectively without making strong assumptions about the underlying distribution of the data. This flexibility makes EDM well-suited for real-world trajectory data, which often exhibits complex, non-Gaussian behaviors. Additionally, EDM's ability to handle multivariate time series is crucial for trajectory analysis, where multiple parameters (such as position, velocity, and acceleration) may change simultaneously. Unlike some traditional methods that struggle with high-dimensional data, EDM maintains its effectiveness as the number of variables increases. The algorithm's divisive approach, which recursively splits the time series, allows it to detect multiple change points with high accuracy, even when the number of change points is unknown a priori. This feature is particularly valuable in trajectory segmentation, where the number of behavioral changes or environmental transitions is often not known in advance. Furthermore, EDM has shown robustness to noise and outliers, a common challenge in real-world trajectory data. Its computational efficiency, especially when implemented with optimizations, makes it suitable for large-scale trajectory datasets, enabling practical applications in fields ranging from urban planning to wildlife ecology.
 
 {% include components/heading.html heading='Movement' level=3 %}
@@ -546,6 +778,160 @@ Start Index: 11(6, 6), End Index: 12(8, 9), segment type: 'MOVE'</pre>
 
 It appears that based on these points and configuration of the T-DBSCAN algorithm, there are a 3 duplicate points (number 6,7 and 8) where the object is at-rest, and can be deleted without losing any information.
 
+{% raw %}
+<div id="widget-stops" class="card my-4">
+<style>
+#widget-stops { --w-move: #257de0; --w-stop: #f47230; }
+[data-bs-theme="dark"] #widget-stops { --w-move: #338ced; --w-stop: #e76624; }
+#widget-stops svg { display: block; width: 100%; }
+#widget-stops svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; }
+#widget-stops .handle { cursor: grab; touch-action: none; }
+#widget-stops .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
+#widget-stops .key { display: inline-block; width: 1.25rem; height: .25rem; vertical-align: middle; }
+</style>
+<div class="card-body">
+<p class="h5 card-title">Try it: stopped or moving?</p>
+<p class="card-text">Drag the points, or select one and use the arrow keys. The path passes back through the first stop near the end. Raise <code>c_eps</code> until both visits become one stop, and the stop in between disappears.</p>
+<div class="row g-3 mb-2">
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-eps"><code>eps</code>: <output data-out="eps"></output></label><input type="range" class="form-range" id="stop-eps" min="1" max="20" step="0.5" value="6"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-ceps"><code>c_eps</code>: <output data-out="ceps"></output></label><input type="range" class="form-range" id="stop-ceps" min="1" max="80" step="1" value="15"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-min"><code>min_points</code>: <output data-out="min"></output></label><input type="range" class="form-range" id="stop-min" min="1" max="5" step="1" value="2"></div>
+</div>
+<div class="d-flex flex-wrap align-items-center gap-3 small mb-2">
+<span><span class="key" style="background:var(--w-move)"></span> Moving</span>
+<span><span class="key" style="background:var(--w-stop)"></span> Stopped</span>
+<span>Circles around the selected point: solid <code>eps</code>, dashed <code>c_eps</code></span>
+<button type="button" class="btn btn-sm btn-outline-secondary ms-md-auto" data-action="reset">Reset</button>
+</div>
+<div data-chart></div>
+<p class="mt-2 mb-0" data-status aria-live="polite"></p>
+</div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('widget-stops');
+  const chart = root.querySelector('[data-chart]');
+  const inputs = { eps: root.querySelector('#stop-eps'), ceps: root.querySelector('#stop-ceps'), min: root.querySelector('#stop-min') };
+  const defaults = { eps: 6, ceps: 15, min: 2 };
+  const W = 100;
+  const H = 56;
+  const START = [[17, 17], [20, 20], [16, 21], [19, 17], [30, 24], [42, 29], [54, 34], [66, 39], [77, 43], [80, 41], [78, 45], [81, 44], [77, 41], [66, 28], [52, 20], [37, 17], [21, 18], [9, 8]];
+  const clip = 'widget-stops-clip';
+  let points = START.map((p) => p.slice());
+  let active = 0;
+
+  const svg = d3.select(chart).append('svg').attr('role', 'group').attr('aria-label', 'A path of recorded points, colored by whether the object is stopped or moving');
+  svg.append('clipPath').attr('id', clip).append('rect');
+  const back = svg.append('g').attr('clip-path', `url(#${clip})`);
+  const front = svg.append('g');
+
+  /* Same search as the Python: only look forward, and give up past c_eps */
+  function neighbors(index, eps, ceps) {
+    const found = [];
+    for (let i = index + 1; i < points.length; i++) {
+      const distance = Math.hypot(points[i][0] - points[index][0], points[i][1] - points[index][1]);
+      if (distance < eps) found.push(i);
+      else if (distance > ceps) break;
+    }
+    return found;
+  }
+
+  function tdbscan(eps, ceps, min) {
+    const clusters = points.map(() => -1);
+    let cluster = 0;
+    for (let id = 0; id < points.length; id++) {
+      let queue = neighbors(id, eps, ceps);
+      if (queue.length < min) continue;
+      cluster += 1;
+      clusters[id] = cluster;
+      const seen = new Set();
+      while (queue.length) {
+        queue.sort(d3.ascending);
+        const index = queue.shift();
+        if (seen.has(index)) continue;
+        seen.add(index);
+        id = Math.max(id, index);
+        const next = neighbors(index, eps, ceps);
+        if (clusters[index] < 0 || next.length >= min) clusters[index] = cluster;
+        if (next.length >= min) queue = queue.concat(next);
+      }
+    }
+    return clusters;
+  }
+
+  function draw() {
+    const eps = +inputs.eps.value;
+    const ceps = +inputs.ceps.value;
+    const min = +inputs.min.value;
+    root.querySelector('[data-out="eps"]').textContent = eps + ' m';
+    root.querySelector('[data-out="ceps"]').textContent = ceps + ' m';
+    root.querySelector('[data-out="min"]').textContent = min;
+    const width = chart.clientWidth;
+    if (!width) return;
+    const k = width / W;
+    const height = H * k;
+    svg.attr('height', height);
+    svg.select('clipPath rect').attr('width', width).attr('height', height);
+    const X = (p) => p[0] * k;
+    const Y = (p) => height - p[1] * k;
+
+    const clusters = tdbscan(eps, ceps, min);
+    /* A segment is a stop only when both of its ends belong to the same stop */
+    const segments = d3.pairs(points).map(([a, b], i) => ({ a, b, stop: clusters[i] > 0 && clusters[i] === clusters[i + 1] }));
+
+    back.selectAll('.frame').data([0]).join('rect').attr('class', 'frame').attr('x', 0.5).attr('y', 0.5).attr('width', width - 1).attr('height', height - 1).attr('rx', 4)
+      .attr('fill', 'none').attr('stroke', 'var(--bs-border-color)');
+    back.selectAll('.ring').data([[eps, null], [ceps, '4 4']]).join('circle').attr('class', 'ring')
+      .attr('cx', X(points[active])).attr('cy', Y(points[active])).attr('r', (d) => d[0] * k)
+      .attr('fill', 'none').attr('stroke', 'var(--bs-secondary-color)').attr('stroke-dasharray', (d) => d[1]);
+    back.selectAll('.segment').data(segments).join('line').attr('class', 'segment')
+      .attr('x1', (d) => X(d.a)).attr('y1', (d) => Y(d.a)).attr('x2', (d) => X(d.b)).attr('y2', (d) => Y(d.b))
+      .attr('stroke', (d) => (d.stop ? 'var(--w-stop)' : 'var(--w-move)')).attr('stroke-width', (d) => (d.stop ? 5 : 2)).attr('stroke-linecap', 'round');
+
+    front.selectAll('.handle').data(points).join((enter) => enter.append('circle').attr('class', 'handle').attr('tabindex', 0).attr('role', 'button')
+      .on('focus pointerenter', (event, d) => { active = points.indexOf(d); draw(); })
+      .on('keydown', (event, d) => {
+        const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+        if (!move) return;
+        event.preventDefault();
+        place(d, d[0] + move[0], d[1] + move[1]);
+      })
+      .call(d3.drag().container(() => svg.node()).subject((event, d) => ({ x: d[0] * chart.clientWidth / W, y: (H - d[1]) * chart.clientWidth / W }))
+        .on('start', (event, d) => { active = points.indexOf(d); })
+        .on('drag', (event, d) => place(d, event.x * W / chart.clientWidth, H - event.y * W / chart.clientWidth))))
+      .attr('aria-label', (d, i) => `Point ${i + 1}, ${clusters[i] > 0 ? 'in stop ' + clusters[i] : 'moving'}`)
+      .attr('cx', X).attr('cy', Y).attr('r', 7).attr('fill', (d, i) => (clusters[i] > 0 ? 'var(--w-stop)' : 'var(--w-move)'))
+      .attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 2);
+    const ends = [{ p: points[0], text: 'Start' }, { p: points[points.length - 1], text: 'End' }];
+    front.selectAll('.end').data(ends).join('text').attr('class', 'end').attr('x', (d) => X(d.p)).attr('y', (d) => Y(d.p) + 22).attr('text-anchor', 'middle').text((d) => d.text);
+
+    const stops = new Set(clusters.filter((c) => c > 0)).size;
+    const removable = clusters.filter((c, i) => c > 0 && clusters[i - 1] === c && clusters[i + 1] === c).length;
+    root.querySelector('[data-status]').textContent = `${stops} stop${stops === 1 ? '' : 's'} found. Keeping only the first and last point of each visit would store ${points.length - removable} of the ${points.length} points.`;
+  }
+
+  function place(point, px, py) {
+    point[0] = Math.max(2, Math.min(W - 2, px));
+    point[1] = Math.max(2, Math.min(H - 2, py));
+    draw();
+  }
+
+  /* c_eps can never be smaller than eps, so moving one pushes the other */
+  inputs.eps.addEventListener('input', () => { if (+inputs.ceps.value < +inputs.eps.value) inputs.ceps.value = Math.ceil(+inputs.eps.value); draw(); });
+  inputs.ceps.addEventListener('input', () => { if (+inputs.eps.value > +inputs.ceps.value) inputs.eps.value = inputs.ceps.value; draw(); });
+  inputs.min.addEventListener('input', draw);
+  root.querySelector('[data-action="reset"]').addEventListener('click', () => {
+    START.forEach((p, i) => { points[i][0] = p[0]; points[i][1] = p[1]; });
+    Object.keys(defaults).forEach((key) => { inputs[key].value = defaults[key]; });
+    active = 0;
+    draw();
+  });
+  draw();
+  new ResizeObserver(draw).observe(chart);
+});
+</script>
+{% endraw %}
+
 {% include components/heading.html heading='Clustering' level=2 %}
 
 Clustering is a process by which data is partitioned into exclusive groups based on some metric. 
@@ -575,6 +961,255 @@ While all distance-based metrics (ex. Euclidean distance, Great Circle Distance,
     <dd>LCSS aims at finding the longest common subsequence in all sequences, and the length of the longest subsequence could be the similarity between two arbitrary trajectories with different lengths (LCSS) aims at finding the longest common subsequence in all sequences, and the length of the longest subsequence could be the similarity between two trajectories with different lengths.
     </dd>
 </dl>
+
+{% raw %}
+<div id="widget-distances" class="card my-4">
+<style>
+#widget-distances { --w-a: #257de0; --w-b: #f47230; }
+[data-bs-theme="dark"] #widget-distances { --w-a: #338ced; --w-b: #e76624; }
+#widget-distances svg { display: block; width: 100%; }
+#widget-distances svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--bs-body-bg); stroke-width: 3px; }
+#widget-distances .handle { cursor: grab; touch-action: none; }
+#widget-distances .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
+</style>
+<div class="card-body">
+<p class="h5 card-title">Try it: four ways to compare two trajectories</p>
+<p class="card-text">Pick a metric to see which points it compares. Then reverse B: its shape stays the same, so only the metrics that care about order change. Drag any large point to reshape a path.</p>
+<div class="btn-group btn-group-sm flex-wrap mb-2" role="group" aria-label="Distance metric">
+<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-metric="hausdorff">Hausdorff</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="emd">Earth mover's</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="dtw">Time warping</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="lcss">Common subsequence</button>
+</div>
+<div class="d-flex flex-wrap gap-3 mb-2">
+<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="dist-reverse"><label class="form-check-label" for="dist-reverse">Reverse B</label></div>
+<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="dist-pause"><label class="form-check-label" for="dist-pause">Make B pause halfway</label></div>
+<button type="button" class="btn btn-sm btn-outline-secondary ms-md-auto" data-action="reset">Reset</button>
+</div>
+<div data-chart></div>
+<p class="my-2" data-status aria-live="polite"></p>
+<div data-lcss hidden><label class="form-label mb-0" for="dist-match">Points match within: <output data-out="match"></output></label><input type="range" class="form-range" id="dist-match" min="1" max="30" step="1" value="13"></div>
+<div class="table-responsive"><table class="table table-sm mb-0">
+<thead><tr><th scope="col">Metric</th><th scope="col" class="text-end">B as drawn</th><th scope="col" class="text-end">B with changes</th></tr></thead>
+<tbody data-rows></tbody>
+</table></div>
+</div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  const root = document.getElementById('widget-distances');
+  const chart = root.querySelector('[data-chart]');
+  const reverse = root.querySelector('#dist-reverse');
+  const pause = root.querySelector('#dist-pause');
+  const match = root.querySelector('#dist-match');
+  const W = 100;
+  const H = 42;
+  const START = {
+    a: [[8, 12], [20, 24], [33, 32], [47, 34], [61, 28], [75, 25], [90, 34]],
+    b: [[8, 4], [21, 13], [34, 21], [48, 24], [62, 17], [76, 14], [91, 22]]
+  };
+  const paths = { a: START.a.map((p) => p.slice()), b: START.b.map((p) => p.slice()) };
+  let metric = 'hausdorff';
+  let Petgraph = null;
+  let petgraphState = 'loading';
+
+  const distance = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+
+  /* Every metric returns its value and the point pairs that produced it */
+  const metrics = {
+    hausdorff: {
+      name: 'Hausdorff',
+      format: (v) => v.toFixed(1) + ' m',
+      describe: 'Each point looks for its nearest point on the other path. The longest of those gaps, drawn thick, is the distance.',
+      compute(a, b) {
+        const nearest = (from, to, flip) => from.map((p, i) => {
+          const j = d3.minIndex(to, (q) => distance(p, q));
+          return { i: flip ? j : i, j: flip ? i : j, d: distance(p, to[j]) };
+        });
+        const pairs = nearest(a, b, false).concat(nearest(b, a, true));
+        const worst = d3.maxIndex(pairs, (p) => p.d);
+        return { value: pairs[worst].d, pairs: pairs.map((p, n) => ({ ...p, weight: n === worst ? 4 : 1 })) };
+      }
+    },
+    emd: {
+      name: "Earth mover's",
+      format: (v) => v.toFixed(1) + ' m',
+      describe: 'Path A is treated as piles of earth to move onto the points of B. The value is the average distance moved on the cheapest plan, and order plays no part.',
+      compute(a, b) {
+        if (!Petgraph) return null;
+        /* Source -> points of A -> points of B -> sink. Whole-number supplies let paths of different lengths balance. */
+        const n = a.length;
+        const m = b.length;
+        const sink = n + m + 1;
+        const from = [];
+        const to = [];
+        const capacity = [];
+        const cost = [];
+        const edge = (u, v, cap, c) => { from.push(u); to.push(v); capacity.push(cap); cost.push(c); };
+        a.forEach((p, i) => edge(0, 1 + i, m, 0));
+        b.forEach((q, j) => edge(1 + n + j, sink, n, 0));
+        const first = from.length;
+        a.forEach((p, i) => b.forEach((q, j) => edge(1 + i, 1 + n + j, Math.min(n, m), distance(p, q))));
+        const graph = Petgraph.Digraph.fromEdges(new Uint32Array(from), new Uint32Array(to), new Float64Array(capacity));
+        const plan = graph.minCostFlow(0, sink, undefined, new Float64Array(cost));
+        const value = plan.cost / plan.flow;
+        const ids = plan.edges;
+        const flows = plan.edgeFlows;
+        const pairs = [];
+        ids.forEach((id, index) => {
+          if (id < first || flows[index] < 1e-6) return;
+          pairs.push({ i: Math.floor((id - first) / m), j: (id - first) % m, weight: 1 + 3 * flows[index] / Math.min(n, m) });
+        });
+        /* These objects live in WebAssembly memory, so release them by hand */
+        plan.free();
+        graph.free();
+        return { value, pairs };
+      }
+    },
+    dtw: {
+      name: 'Dynamic time warping',
+      format: (v) => v.toFixed(1) + ' m',
+      describe: 'Both paths are walked from start to end. Either one may wait, but neither may go back. The value is the sum of all the gaps.',
+      compute(a, b) {
+        const total = a.map(() => new Array(b.length).fill(Infinity));
+        const before = (i, j) => (i < 0 || j < 0 ? Infinity : total[i][j]);
+        a.forEach((p, i) => b.forEach((q, j) => {
+          const best = i === 0 && j === 0 ? 0 : Math.min(before(i - 1, j - 1), before(i - 1, j), before(i, j - 1));
+          total[i][j] = distance(p, q) + best;
+        }));
+        const pairs = [];
+        let i = a.length - 1;
+        let j = b.length - 1;
+        pairs.push({ i, j, weight: 1.5 });
+        while (i > 0 || j > 0) {
+          const options = [[i - 1, j - 1], [i - 1, j], [i, j - 1]];
+          [i, j] = options[d3.minIndex(options, ([r, c]) => before(r, c))];
+          pairs.push({ i, j, weight: 1.5 });
+        }
+        return { value: total[a.length - 1][b.length - 1], pairs };
+      }
+    },
+    lcss: {
+      name: 'Longest common subsequence',
+      format: (v) => Math.round(v * 100) + '% matched',
+      describe: 'Counts the points that match in the same order on both paths. Unlike the others, a higher number means more similar.',
+      compute(a, b) {
+        const limit = +match.value;
+        const length = d3.range(a.length + 1).map(() => new Array(b.length + 1).fill(0));
+        for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+          length[i][j] = distance(a[i - 1], b[j - 1]) <= limit ? length[i - 1][j - 1] + 1 : Math.max(length[i - 1][j], length[i][j - 1]);
+        }
+        const pairs = [];
+        let i = a.length;
+        let j = b.length;
+        while (i > 0 && j > 0) {
+          if (distance(a[i - 1], b[j - 1]) <= limit) { i -= 1; j -= 1; pairs.push({ i, j, weight: 1.5 }); }
+          else if (length[i - 1][j] >= length[i][j - 1]) i -= 1;
+          else j -= 1;
+        }
+        return { value: length[a.length][b.length] / Math.min(a.length, b.length), pairs };
+      }
+    }
+  };
+
+  /* B as the metrics see it: the drawn points, plus an optional pause, optionally reversed */
+  function changedB() {
+    let b = paths.b.slice();
+    if (pause.checked) {
+      const [px, py] = b[3];
+      b.splice(4, 0, [px + 1.5, py + 1], [px - 1, py + 1.5], [px + 1, py - 1.5], [px - 1.5, py - 1]);
+    }
+    return reverse.checked ? b.reverse() : b;
+  }
+
+  const svg = d3.select(chart).append('svg').attr('role', 'group').attr('aria-label', 'Two trajectories, A and B, with lines joining the points the chosen metric compares');
+  const layers = { links: svg.append('g'), paths: svg.append('g'), pauses: svg.append('g'), handles: svg.append('g'), labels: svg.append('g') };
+
+  function draw() {
+    const width = chart.clientWidth;
+    if (!width) return;
+    const k = width / W;
+    const X = (p) => p[0] * k;
+    const Y = (p) => (H - p[1]) * k;
+    const a = paths.a;
+    const b = changedB();
+    svg.attr('height', H * k);
+
+    const now = {};
+    const rows = Object.entries(metrics).map(([key, spec]) => {
+      const drawn = spec.compute(a, paths.b);
+      now[key] = spec.compute(a, b);
+      const missing = petgraphState === 'loading' ? 'Loading…' : 'Unavailable';
+      return { key, name: spec.name, drawn: drawn ? spec.format(drawn.value) : missing, changed: now[key] ? spec.format(now[key].value) : missing };
+    });
+    const row = d3.select(root).select('[data-rows]').selectAll('tr').data(rows, (d) => d.key).join('tr').classed('table-active', (d) => d.key === metric);
+    row.selectAll('td').data((d) => [d.name, d.drawn, d.changed]).join('td').classed('text-end', (d, i) => i > 0).text((d) => d);
+
+    const pairs = now[metric] ? now[metric].pairs : [];
+    layers.links.selectAll('line').data(pairs).join('line')
+      .attr('x1', (d) => X(a[d.i])).attr('y1', (d) => Y(a[d.i])).attr('x2', (d) => X(b[d.j])).attr('y2', (d) => Y(b[d.j]))
+      .attr('stroke', 'var(--bs-secondary-color)').attr('stroke-width', (d) => d.weight).attr('stroke-opacity', 0.75);
+    layers.paths.selectAll('path').data([['a', a], ['b', b]]).join('path').attr('d', (d) => d3.line(X, Y)(d[1]))
+      .attr('fill', 'none').attr('stroke', (d) => `var(--w-${d[0]})`).attr('stroke-width', 2);
+    layers.pauses.selectAll('circle').data(b.filter((p) => !paths.b.includes(p))).join('circle').attr('cx', X).attr('cy', Y).attr('r', 3).attr('fill', 'var(--w-b)');
+
+    const handles = ['a', 'b'].flatMap((name) => paths[name].map((p, i) => ({ name, p, i })));
+    layers.handles.selectAll('.handle').data(handles, (d) => d.name + d.i).join((enter) => enter.append('circle').attr('class', 'handle').attr('tabindex', 0).attr('role', 'button')
+      .attr('aria-label', (d) => `Path ${d.name.toUpperCase()}, point ${d.i + 1}. Use the arrow keys to move it.`)
+      .on('keydown', (event, d) => {
+        const move = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[event.key];
+        if (!move) return;
+        event.preventDefault();
+        place(d.p, d.p[0] + move[0], d.p[1] + move[1]);
+      })
+      .call(d3.drag().container(() => svg.node()).subject((event, d) => ({ x: d.p[0] * chart.clientWidth / W, y: (H - d.p[1]) * chart.clientWidth / W }))
+        .on('drag', (event, d) => place(d.p, event.x * W / chart.clientWidth, H - event.y * W / chart.clientWidth))))
+      .attr('cx', (d) => X(d.p)).attr('cy', (d) => Y(d.p)).attr('r', 7).attr('fill', (d) => `var(--w-${d.name})`)
+      .attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 2);
+    layers.labels.selectAll('text').data([{ p: a[0], text: 'A starts', dy: -13 }, { p: b[0], text: 'B starts', dy: 23 }]).join('text')
+      .attr('x', (d) => Math.max(26, Math.min(width - 26, X(d.p)))).attr('y', (d) => Math.max(12, Math.min(H * k - 3, Y(d.p) + d.dy))).attr('text-anchor', 'middle').text((d) => d.text);
+
+    root.querySelector('[data-status]').textContent = metrics[metric].describe;
+    root.querySelector('[data-lcss]').hidden = metric !== 'lcss';
+    root.querySelector('[data-out="match"]').textContent = match.value + ' m';
+  }
+
+  function place(point, px, py) {
+    point[0] = Math.max(2, Math.min(W - 2, px));
+    point[1] = Math.max(3, Math.min(H - 3, py));
+    draw();
+  }
+
+  root.querySelectorAll('[data-metric]').forEach((button) => button.addEventListener('click', () => {
+    metric = button.dataset.metric;
+    root.querySelectorAll('[data-metric]').forEach((other) => {
+      other.classList.toggle('active', other === button);
+      other.setAttribute('aria-pressed', other === button);
+    });
+    draw();
+  }));
+  [reverse, pause, match].forEach((input) => input.addEventListener('input', draw));
+  root.querySelector('[data-action="reset"]').addEventListener('click', () => {
+    ['a', 'b'].forEach((name) => START[name].forEach((p, i) => { paths[name][i][0] = p[0]; paths[name][i][1] = p[1]; }));
+    reverse.checked = pause.checked = false;
+    match.value = 13;
+    draw();
+  });
+  draw();
+  new ResizeObserver(draw).observe(chart);
+
+  /* Only the earth mover's distance needs petgraph, so the rest works while it loads */
+  try {
+    Petgraph = await PetgraphWasm.load();
+    petgraphState = 'ready';
+  } catch (error) {
+    petgraphState = 'failed';
+    console.error('petgraph-wasm did not load', error);
+  }
+  draw();
+});
+</script>
+{% endraw %}
 
 While these metrics are very effective for clustering trajectories, they do not yield any information about the relationships between clusters identified at snapshots throughout trajectories.  The following algorithm can be used to identify clusters over multiple snapshots and accounts for varying memberships of clusters over time.  When the algorithm identifies a cluster that is similar to a cluster in a previous timestamp, the cluster is assigned the same identifier as that previous cluster.
 
@@ -778,6 +1413,261 @@ for convoy in convoys:
     print('Convoy')
     for i in convoy.indices:
         print('%i: %r - Start Time: %r, End Time: %r' % (i, data[i], convoy.start_time, convoy.end_time){% endraw %}{% endhighlight %}
+
+{% raw %}
+<div id="widget-convoys" class="card my-4">
+<style>
+#widget-convoys { --w-0: #257de0; --w-1: #f47230; --w-2: #00b894; --w-3: #f2a600; --w-4: #ee7fac; --w-5: #008a17; --w-6: #6a4ce2; --w-7: #ec4647; }
+[data-bs-theme="dark"] #widget-convoys { --w-0: #338ced; --w-1: #e76624; --w-2: #00a888; --w-3: #d28e05; --w-4: #e24d8b; --w-5: #0aac23; --w-6: #9887ef; --w-7: #eb6263; }
+#widget-convoys svg { display: block; width: 100%; }
+#widget-convoys svg text { fill: var(--bs-secondary-color); font-size: 12px; pointer-events: none; }
+#widget-convoys svg .name { fill: var(--bs-body-color); font-weight: 600; paint-order: stroke; stroke: var(--bs-body-bg); stroke-width: 3px; }
+#widget-convoys .handle { cursor: ns-resize; touch-action: none; }
+#widget-convoys .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
+#widget-convoys .key { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; }
+</style>
+<div class="card-body">
+<p class="h5 card-title">Try it: moving cluster or convoy?</p>
+<p class="card-text">Nine simulated runners, A to I, over ten snapshots. The upper group swaps members until nobody from the start is left. It is still one moving cluster, but is it a convoy? Drag any point up or down to change the race.</p>
+<div class="btn-group btn-group-sm mb-2" role="group" aria-label="What to detect">
+<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-mode="moving">Moving clusters</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-mode="convoy">Convoys</button>
+</div>
+<div class="row g-3 mb-2">
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="convoy-eps">Maximum gap (<code>eps</code>): <output data-out="eps"></output></label><input type="range" class="form-range" id="convoy-eps" min="1" max="15" step="0.5" value="5"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="convoy-m">Minimum members (<code>m</code>): <output data-out="m"></output></label><input type="range" class="form-range" id="convoy-m" min="2" max="5" step="1" value="3"></div>
+<div class="col-12 col-md-4" data-for="moving"><label class="form-label mb-0" for="convoy-threshold"><code>integrity_threshold</code>: <output data-out="threshold"></output></label><input type="range" class="form-range" id="convoy-threshold" min="0.1" max="1" step="0.05" value="0.5"></div>
+<div class="col-12 col-md-4" data-for="convoy" hidden><label class="form-label mb-0" for="convoy-k">Minimum snapshots (<code>k</code>): <output data-out="k"></output></label><input type="range" class="form-range" id="convoy-k" min="2" max="10" step="1" value="4"></div>
+</div>
+<div data-chart></div>
+<div class="d-flex align-items-start gap-3 mt-2">
+<ul class="list-unstyled mb-0" data-list aria-live="polite"></ul>
+<button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-action="reset">Reset</button>
+</div>
+</div>
+</div>
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const root = document.getElementById('widget-convoys');
+  const chart = root.querySelector('[data-chart]');
+  const inputs = { eps: root.querySelector('#convoy-eps'), m: root.querySelector('#convoy-m'), k: root.querySelector('#convoy-k'), threshold: root.querySelector('#convoy-threshold') };
+  const defaults = { eps: 5, m: 3, k: 4, threshold: 0.5 };
+  const names = 'ABCDEFGHI'.split('');
+  /* One row per runner: meters ahead of (or behind) the average pace at each snapshot */
+  const START = [
+    [28, 29, 28, 20, 13, 6, 0, -5, -9, -13],
+    [31, 32, 31, 28, 28, 19, 12, 6, 1, -4],
+    [34, 35, 34, 31, 31, 28, 28, 19, 13, 8],
+    [44, 43, 41, 34, 34, 31, 31, 28, 29, 28],
+    [52, 51, 49, 46, 42, 34, 34, 31, 32, 31],
+    [60, 60, 58, 56, 52, 48, 42, 34, 35, 34],
+    [-26, -27, -26, -28, -27, -29, -28, -27, -28, -29],
+    [-29, -30, -30, -31, -30, -32, -31, -30, -31, -32],
+    [-32, -33, -33, -34, -34, -35, -35, -34, -34, -35]
+  ];
+  const snapshots = START[0].length;
+  const data = START.map((row) => row.slice());
+  let mode = 'moving';
+  const range = [-45, 70];
+  const height = 360;
+  const margin = { top: 26, right: 26, bottom: 40, left: 38 };
+  const svg = d3.select(chart).append('svg').attr('role', 'group').attr('aria-label', 'Position of each runner at each snapshot, with detected groups shaded');
+  const layers = { axes: svg.append('g'), bands: svg.append('g'), lines: svg.append('g'), handles: svg.append('g'), labels: svg.append('g') };
+
+  /* DBSCAN for one snapshot. Returns a list of sets, leaving out noise. */
+  function cluster(t, eps, min) {
+    const near = data.map((row) => d3.range(data.length).filter((j) => Math.abs(row[t] - data[j][t]) <= eps));
+    const label = data.map(() => -1);
+    const groups = [];
+    near.forEach((list, i) => {
+      if (label[i] !== -1 || list.length < min) return;
+      const members = new Set();
+      const queue = [i];
+      while (queue.length) {
+        const j = queue.pop();
+        if (label[j] !== -1) continue;
+        label[j] = groups.length;
+        members.add(j);
+        if (near[j].length >= min) queue.push(...near[j]);
+      }
+      if (members.size >= min) groups.push(members);
+    });
+    return groups;
+  }
+
+  const overlap = (a, b) => new Set([...a].filter((v) => b.has(v)));
+
+  /* A cluster keeps its ID while enough of its members carry over (Jaccard similarity) */
+  function movingClusters(eps, m, threshold) {
+    const latest = new Map();
+    const found = [];
+    d3.range(snapshots).forEach((t) => {
+      const groups = cluster(t, eps, m);
+      const candidates = [];
+      groups.forEach((members, g) => latest.forEach((previous, id) => {
+        const shared = overlap(members, previous).size;
+        const jaccard = shared / (members.size + previous.size - shared);
+        if (shared && jaccard >= threshold - 1e-9) candidates.push({ g, id, jaccard });
+      }));
+      const ids = new Map();
+      const used = new Set();
+      candidates.sort((p, q) => q.jaccard - p.jaccard || p.id - q.id).forEach(({ g, id }) => {
+        if (ids.has(g) || used.has(id)) return;
+        ids.set(g, id);
+        used.add(id);
+      });
+      groups.forEach((members, g) => {
+        const id = ids.has(g) ? ids.get(g) : latest.size;
+        if (!found[id]) found[id] = [];
+        latest.set(id, members);
+        found[id].push({ t, members });
+      });
+    });
+    return found;
+  }
+
+  /* Coherent Moving Cluster: a convoy keeps only the members who have stayed the whole time */
+  function convoys(eps, m, k) {
+    let candidates = [];
+    const output = new Map();
+    const finish = (c) => {
+      if (c.end - c.start + 1 >= k) output.set([...c.members].sort(d3.ascending).join() + '@' + c.start + '-' + c.end, c);
+    };
+    d3.range(snapshots).forEach((t) => {
+      const groups = cluster(t, eps, m);
+      const taken = new Set();
+      const next = new Map();
+      const keep = (c) => next.set([...c.members].sort(d3.ascending).join() + '@' + c.start, c);
+      candidates.forEach((candidate) => {
+        let extended = false;
+        groups.forEach((members, g) => {
+          const shared = overlap(candidate.members, members);
+          if (shared.size < m) return;
+          extended = true;
+          taken.add(g);
+          keep({ members: shared, start: candidate.start, end: t });
+        });
+        if (!extended) finish(candidate);
+      });
+      groups.forEach((members, g) => { if (!taken.has(g)) keep({ members, start: t, end: t }); });
+      candidates = [...next.values()];
+    });
+    candidates.forEach(finish);
+    return [...output.values()].sort((p, q) => p.start - q.start)
+      .map((c) => d3.range(c.start, c.end + 1).map((t) => ({ t, members: c.members })));
+  }
+
+  const list = (members) => [...members].sort(d3.ascending).map((i) => names[i]).join(', ');
+  const color = (i) => (i < 8 ? `var(--w-${i})` : 'var(--bs-secondary-color)');
+
+  function draw() {
+    const eps = +inputs.eps.value;
+    const m = +inputs.m.value;
+    const k = +inputs.k.value;
+    const threshold = +inputs.threshold.value;
+    root.querySelector('[data-out="eps"]').textContent = eps + ' m';
+    root.querySelector('[data-out="m"]').textContent = m;
+    root.querySelector('[data-out="k"]').textContent = k;
+    root.querySelector('[data-out="threshold"]').textContent = threshold.toFixed(2);
+    root.querySelectorAll('[data-for]').forEach((node) => { node.hidden = node.dataset.for !== mode; });
+    const width = chart.clientWidth;
+    if (!width) return;
+    const x = d3.scaleLinear([0, snapshots - 1], [margin.left + 10, width - margin.right]);
+    const y = d3.scaleLinear(range, [height - margin.bottom, margin.top]);
+    const groups = mode === 'moving' ? movingClusters(eps, m, threshold) : convoys(eps, m, k);
+
+    svg.attr('height', height);
+    layers.axes.selectAll('*').remove();
+    layers.axes.append('g').attr('transform', `translate(${margin.left},0)`).call(d3.axisLeft(y).ticks(6).tickSize(-(width - margin.left - margin.right + 10)));
+    layers.axes.append('g').attr('transform', `translate(0,${height - margin.bottom})`).call(d3.axisBottom(x).ticks(snapshots).tickFormat((d) => d + 1).tickSize(4));
+    layers.axes.selectAll('.domain').remove();
+    layers.axes.selectAll('.tick line').attr('stroke', 'var(--bs-border-color)');
+    layers.axes.append('text').attr('x', 0).attr('y', 12).text('Meters ahead of average pace');
+    layers.axes.append('text').attr('x', width - margin.right).attr('y', height - 5).attr('text-anchor', 'end').text('Snapshot');
+
+    /* Shade each group from its rearmost to its front member, breaking where it disappears */
+    const pad = 9;
+    const edge = (d, pick) => y(pick([...d.members], (i) => data[i][d.t]));
+    const area = d3.area().x((d) => x(d.t)).y0((d) => edge(d, d3.min) + pad).y1((d) => edge(d, d3.max) - pad);
+    const pieces = groups.flatMap((group, i) => {
+      const runs = [];
+      group.forEach((d) => {
+        const run = runs[runs.length - 1];
+        if (run && run[run.length - 1].t === d.t - 1) run.push(d);
+        else runs.push([d]);
+      });
+      return runs.map((run) => ({ i, run }));
+    });
+    layers.bands.selectAll('path').data(pieces).join('path').attr('d', (d) => area(d.run))
+      .attr('fill', (d) => color(d.i)).attr('fill-opacity', 0.28).attr('stroke', (d) => color(d.i)).attr('stroke-width', (d) => (d.run.length === 1 ? 14 : 1.5)).attr('stroke-opacity', (d) => (d.run.length === 1 ? 0.28 : 1)).attr('stroke-linejoin', 'round');
+    layers.labels.selectAll('.band').data(pieces).join('text').attr('class', 'band name').attr('text-anchor', 'middle')
+      .attr('x', (d) => x(d.run[0].t)).attr('y', (d) => edge(d.run[0], d3.min) + pad + 13).text((d) => d.i + 1);
+
+    layers.lines.selectAll('path').data(data).join('path').attr('d', (row) => d3.line((d, t) => x(t), (d) => y(d))(row))
+      .attr('fill', 'none').attr('stroke', 'var(--bs-secondary-color)').attr('stroke-width', 1.5);
+    const handles = data.flatMap((row, i) => row.map((value, t) => ({ i, t })));
+    layers.handles.selectAll('.handle').data(handles, (d) => d.i + '-' + d.t).join((enter) => enter.append('circle').attr('class', 'handle').attr('tabindex', (d) => (d.t === 0 ? 0 : -1)).attr('role', 'button')
+      .on('keydown', (event, d) => {
+        const up = { ArrowUp: 1, ArrowDown: -1 }[event.key];
+        const along = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+        if (!up && !along) return;
+        event.preventDefault();
+        if (up) return place(d, data[d.i][d.t] + up);
+        const target = layers.handles.selectAll('.handle').filter((o) => o.i === d.i && o.t === d.t + along).node();
+        if (target) target.focus();
+      })
+      .call(d3.drag().container(() => svg.node()).subject((event, d) => ({ x: event.x, y: scaleY(data[d.i][d.t]) })).on('drag', (event, d) => place(d, scaleY.invert(event.y)))))
+      .attr('aria-label', (d) => `Runner ${names[d.i]}, snapshot ${d.t + 1}: ${Math.round(data[d.i][d.t])} meters. Up and down move it, left and right change snapshot.`)
+      .attr('cx', (d) => x(d.t)).attr('cy', (d) => y(data[d.i][d.t])).attr('r', 5).attr('fill', 'var(--bs-body-color)').attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 1.5);
+    /* Spread the end labels so close finishers stay readable */
+    const labelY = [];
+    let previous = -Infinity;
+    d3.range(data.length).sort((p, q) => data[q][snapshots - 1] - data[p][snapshots - 1]).forEach((i) => {
+      previous = Math.max(previous + 13, y(data[i][snapshots - 1]) + (Number.isFinite(previous) ? 4 : 0));
+      labelY[i] = previous;
+    });
+    layers.labels.selectAll('.runner').data(data).join('text').attr('class', 'runner name').attr('x', width - margin.right + 10).attr('y', (row, i) => labelY[i]).text((row, i) => names[i]);
+
+    const text = groups.map((group, i) => {
+      const from = group[0].t + 1;
+      const to = group[group.length - 1].t + 1;
+      const when = from === to ? `snapshot ${from}` : `snapshots ${from} to ${to}`;
+      if (mode === 'convoy') return `Convoy ${i + 1}: ${list(group[0].members)}, ${when}`;
+      const first = list(group[0].members);
+      const last = list(group[group.length - 1].members);
+      return `Cluster ${i + 1}: ${first}${first === last ? '' : ' at first, ' + last + ' at the end'}, ${when}`;
+    });
+    const items = d3.select(root).select('[data-list]').selectAll('li').data(text.length ? text : [mode === 'convoy' ? 'No convoys with these settings.' : 'No clusters with these settings.']).join('li');
+    items.html('');
+    if (text.length) items.append('span').attr('class', 'key me-2').style('background', (d, i) => color(i));
+    items.append('span').text((d) => d);
+  }
+
+  const scaleY = d3.scaleLinear(range, [height - margin.bottom, margin.top]);
+  function place(d, value) {
+    data[d.i][d.t] = Math.max(range[0] + 2, Math.min(range[1] - 2, value));
+    draw();
+  }
+
+  root.querySelectorAll('[data-mode]').forEach((button) => button.addEventListener('click', () => {
+    mode = button.dataset.mode;
+    root.querySelectorAll('[data-mode]').forEach((other) => {
+      other.classList.toggle('active', other === button);
+      other.setAttribute('aria-pressed', other === button);
+    });
+    draw();
+  }));
+  Object.values(inputs).forEach((input) => input.addEventListener('input', draw));
+  root.querySelector('[data-action="reset"]').addEventListener('click', () => {
+    START.forEach((row, i) => row.forEach((value, t) => { data[i][t] = value; }));
+    Object.keys(defaults).forEach((key) => { inputs[key].value = defaults[key]; });
+    draw();
+  });
+  draw();
+  new ResizeObserver(draw).observe(chart);
+});
+</script>
+{% endraw %}
 
 {% include components/heading.html heading='Other Applications of Trajectory Analysis' level=2 %}
 
