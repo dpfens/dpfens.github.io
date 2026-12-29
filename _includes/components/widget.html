@@ -1,0 +1,16 @@
+{%- comment -%}
+Opens the card around an interactive widget. Close it with components/widget-end.html.
+
+  name   Tracking name, lowercase with dashes. The card's ID becomes "widget-" plus this name.
+  title  Text shown at the top of the card.
+
+The stylesheet and script are added once, by the first widget on the page.
+{%- endcomment -%}
+{%- unless widget_assets_loaded -%}
+{%- assign widget_assets_loaded = true -%}
+<link rel="stylesheet" href="{{ '/assets/css/widgets.css' | relative_url }}">
+<script src="{{ '/assets/js/widgets.js' | relative_url }}" defer></script>
+{% endunless -%}
+<div class="card my-4 widget" id="widget-{{ include.name }}" data-widget="{{ include.name }}">
+<div class="card-body">
+<p class="h5 card-title">{{ include.title }}</p>

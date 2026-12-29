@@ -23,47 +23,43 @@ While we could make the argument that if all the coaches are inflating their see
 
 Both of these scenarios result in sub-optimal races which directly diminish both the opportunities for athletes and the entertainment value for spectators.
 
+{% include components/widget.html name='seed-inflation' title='Try it: inflate the seeds' %}
 {% raw %}
-<div class="card my-4" id="widget-inflation" style="--w-blue:#2a78d6;--w-orange:#eb6834">
-  <div class="card-header fw-semibold">Try it: inflate the seeds</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">24 coaches each enter one 1600m runner. Position shows how fast a runner really is; the row is the heat their submitted seed put them in. With honest seeds, each heat is a tight group.</p>
-    <div class="row g-3 align-items-end mb-2">
-      <div class="col-sm-6">
-        <label class="form-label small mb-0" for="inflation-count">Coaches who inflate: <strong data-out="count"></strong></label>
-        <input type="range" class="form-range" id="inflation-count" min="0" max="24" step="1">
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label small mb-0" for="inflation-amount">Typical time shaved off: <strong data-out="amount"></strong></label>
-        <input type="range" class="form-range" id="inflation-amount" min="0" max="30" step="1">
-      </div>
-    </div>
-    <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
-      <button type="button" class="btn btn-sm btn-primary" data-action="season">Run another season</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
-      <span class="small" data-out="season" aria-live="polite"></span>
-    </div>
-    <div class="d-flex flex-wrap gap-3 small mb-1">
-      <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--w-blue)"></circle></svg> Honest seed</span>
-      <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="var(--bs-secondary-color)" stroke-width="2"></circle></svg> Inflated seed</span>
-      <span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="var(--w-orange)"></rect></svg> Honest, but bumped to a slower heat</span>
-    </div>
-    <div data-chart></div>
-    <p class="small text-body-secondary mb-3" data-out="detail">Hover over or tap a runner for their times.</p>
-    <div class="row text-center g-2" aria-live="polite">
-      <div class="col-4"><div class="fs-4 fw-semibold" data-out="bumped"></div><div class="small text-body-secondary">honest runners bumped</div></div>
-      <div class="col-4"><div class="fs-4 fw-semibold" data-out="wrong"></div><div class="small text-body-secondary">runners in the wrong heat</div></div>
-      <div class="col-4"><div class="fs-4 fw-semibold" data-out="spread"></div><div class="small text-body-secondary">average gap, first to last in a heat</div></div>
-    </div>
+<p class="card-text">24 coaches each enter one 1600m runner. Position shows how fast a runner really is; the row is the heat their submitted seed put them in. With honest seeds, each heat is a tight group.</p>
+<div class="row g-3 align-items-end mb-2">
+  <div class="col-sm-6">
+    <label class="form-label small mb-0" for="widget-seed-inflation-count">Coaches who inflate: <strong data-out="count"></strong></label>
+    <input type="range" class="form-range" id="widget-seed-inflation-count" min="0" max="24" step="1">
   </div>
+  <div class="col-sm-6">
+    <label class="form-label small mb-0" for="widget-seed-inflation-amount">Typical time shaved off: <strong data-out="amount"></strong></label>
+    <input type="range" class="form-range" id="widget-seed-inflation-amount" min="0" max="30" step="1">
+  </div>
+</div>
+<div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+  <button type="button" class="btn btn-sm btn-primary" data-action="next-season">Run another season</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
+  <span class="small" data-out="season" aria-live="polite"></span>
+</div>
+<div class="d-flex flex-wrap gap-3 small mb-1">
+  <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--widget-1)"></circle></svg> Honest seed</span>
+  <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="4.5" fill="none" stroke="var(--bs-secondary-color)" stroke-width="2"></circle></svg> Inflated seed</span>
+  <span><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="var(--widget-2)"></rect></svg> Honest, but bumped to a slower heat</span>
+</div>
+<div data-chart></div>
+<p class="small text-body-secondary mb-3" data-out="detail">Hover over or tap a runner for their times.</p>
+<div class="row text-center g-2" aria-live="polite">
+  <div class="col-4"><div class="fs-4 fw-semibold" data-out="bumped"></div><div class="small text-body-secondary">honest runners bumped</div></div>
+  <div class="col-4"><div class="fs-4 fw-semibold" data-out="wrong"></div><div class="small text-body-secondary">runners in the wrong heat</div></div>
+  <div class="col-4"><div class="fs-4 fw-semibold" data-out="spread"></div><div class="small text-body-secondary">average gap, first to last in a heat</div></div>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('widget-inflation');
+  const root = document.getElementById('widget-seed-inflation');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
-  const countInput = root.querySelector('#inflation-count');
-  const amountInput = root.querySelector('#inflation-amount');
-  const seasonButton = root.querySelector('[data-action="season"]');
+  const countInput = root.querySelector('#widget-seed-inflation-count');
+  const amountInput = root.querySelector('#widget-seed-inflation-amount');
+  const seasonButton = root.querySelector('[data-action="next-season"]');
   const chart = root.querySelector('[data-chart]');
   const HEAT_SIZE = 8;
   const HEATS = ['Fast heat', 'Middle heat', 'Slow heat'];
@@ -130,7 +126,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const symbol = d3.symbol().type((r) => (r.bumped ? d3.symbolSquare : d3.symbolCircle)).size(Math.PI * radius * radius);
     dots.selectAll('path').data(runners, (r) => r.id).join('path')
       .attr('d', symbol)
-      .attr('fill', (r) => (r.bumped ? 'var(--w-orange)' : r.inflates ? 'var(--bs-body-bg)' : 'var(--w-blue)'))
+      .attr('fill', (r) => (r.bumped ? 'var(--widget-2)' : r.inflates ? 'var(--bs-body-bg)' : 'var(--widget-1)'))
       .attr('stroke', (r) => (r.inflates ? 'var(--bs-secondary-color)' : 'var(--bs-body-bg)'))
       .attr('stroke-width', (r) => (r.inflates ? 2 : 1))
       .on('pointerenter click', (event, r) => describe(r))
@@ -185,6 +181,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 Now that we have effectively covered what the problem is, what causes the problem, why the problem matters, and why the problem will persist/grow we can move onto covering how this problem might be solved:
 
@@ -205,35 +202,31 @@ In our daily lives we get many opportunities to establish trust and distrust bet
 
 But what about when a meet director receives seed performances from a new team or a new coach?  The meet director has never worked with them, and has no relationship on which to evaluate trust.  The meet director may not be able to interact with the coach/team enough to determine the degree of trust which they should have for them.  Well, what do you do when you hear from someone whom you don't know and need to know how much to trust them?  You find out if the people you know trust them.  Meet directors can do the same thing, using their existing network of relationships.  They can talk to coaches they trust and find out about if they trust this coach.  And if those coaches do not know if the coach in question is trustworthy they can reach out to the coaches they have worked with, and so on.  This allows coaches to get some idea of the trustworthiness of new coaches/teams without having to take the time to establish a relationship/reputation directly.  This concept of trusting people based on the trust someone else has for them is known as transitive trust.
 
+{% include components/widget.html name='coach-vouching' title='Try it: who vouches for this coach?' %}
 {% raw %}
-<div class="card my-4" id="widget-vouch">
-  <div class="card-header fw-semibold">Try it: who vouches for this coach?</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">You are the meet director. An arrow means one person trusts another, and by how much. Pick a coach to see who could vouch for them; trust is multiplied at each step, so it fades with distance.</p>
-    <div class="row g-3 align-items-end mb-2">
-      <div class="col-sm-6">
-        <label class="form-label small mb-1" for="vouch-target">Coach (or tap one below)</label>
-        <select class="form-select form-select-sm" id="vouch-target"></select>
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label small mb-0" for="vouch-depth">People you will ask in a row: <strong data-out="depth"></strong></label>
-        <input type="range" class="form-range" id="vouch-depth" min="0" max="4" step="1" value="3">
-      </div>
-    </div>
-    <div data-graph style="height:340px" role="img" aria-label="Network of coaches and how much each trusts the others"></div>
-    <div aria-live="polite">
-      <p class="mb-2" data-out="verdict"></p>
-      <ol class="small mb-0" data-out="chains"></ol>
-    </div>
+<p class="card-text">You are the meet director. An arrow means one person trusts another, and by how much. Pick a coach to see who could vouch for them; trust is multiplied at each step, so it fades with distance.</p>
+<div class="row g-3 align-items-end mb-2">
+  <div class="col-sm-6">
+    <label class="form-label small mb-1" for="widget-coach-vouching-target">Coach (or tap one below)</label>
+    <select class="form-select form-select-sm" id="widget-coach-vouching-target"></select>
   </div>
+  <div class="col-sm-6">
+    <label class="form-label small mb-0" for="widget-coach-vouching-depth">People you will ask in a row: <strong data-out="depth"></strong></label>
+    <input type="range" class="form-range" id="widget-coach-vouching-depth" min="0" max="4" step="1" value="3">
+  </div>
+</div>
+<div data-chart style="height:340px" role="img" aria-label="Network of coaches and how much each trusts the others"></div>
+<div aria-live="polite">
+  <p class="mb-2" data-out="verdict"></p>
+  <ol class="small mb-0" data-out="chains"></ol>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  const root = document.getElementById('widget-vouch');
+  const root = document.getElementById('widget-coach-vouching');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
-  const select = root.querySelector('#vouch-target');
-  const depthInput = root.querySelector('#vouch-depth');
-  const container = root.querySelector('[data-graph]');
+  const select = root.querySelector('#widget-coach-vouching-target');
+  const depthInput = root.querySelector('#widget-coach-vouching-depth');
+  const container = root.querySelector('[data-chart]');
   const percent = d3.format('.0%');
 
   let Petgraph;
@@ -300,16 +293,19 @@ document.addEventListener('DOMContentLoaded', async () => {
   };
   const applyTheme = () => {
     const css = getComputedStyle(root);
-    const ink = css.getPropertyValue('--bs-body-color').trim() || '#212529';
-    const surface = css.getPropertyValue('--bs-body-bg').trim() || '#ffffff';
+    const ink = css.getPropertyValue('--bs-body-color').trim();
+    const surface = css.getPropertyValue('--bs-body-bg').trim();
+    const color1 = css.getPropertyValue('--widget-1').trim();
+    const color2 = css.getPropertyValue('--widget-2').trim();
+    const gray = css.getPropertyValue('--widget-gray').trim();
     cy.style([
-      { selector: 'node', style: { width: 26, height: 26, 'background-color': '#8a929a', label: 'data(label)', color: ink, 'font-size': 14, 'text-valign': 'bottom', 'text-margin-y': 4, 'text-outline-width': 2, 'text-outline-color': surface } },
+      { selector: 'node', style: { width: 26, height: 26, 'background-color': gray, label: 'data(label)', color: ink, 'font-size': 14, 'text-valign': 'bottom', 'text-margin-y': 4, 'text-outline-width': 2, 'text-outline-color': surface } },
       { selector: '#n0', style: { shape: 'round-rectangle', 'background-color': ink } },
-      { selector: 'edge', style: { width: 1.5, 'line-color': '#8a929a', 'target-arrow-color': '#8a929a', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', opacity: 0.35 } },
-      { selector: 'edge.chain', style: { 'line-color': '#2a78d6', 'target-arrow-color': '#2a78d6', width: 2, opacity: 0.6 } },
-      { selector: 'node.chain', style: { 'background-color': '#2a78d6' } },
+      { selector: 'edge', style: { width: 1.5, 'line-color': gray, 'target-arrow-color': gray, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', opacity: 0.35 } },
+      { selector: 'edge.chain', style: { 'line-color': color1, 'target-arrow-color': color1, width: 2, opacity: 0.6 } },
+      { selector: 'node.chain', style: { 'background-color': color1 } },
       { selector: 'edge.best', style: { width: 5, opacity: 1, label: 'data(label)', color: ink, 'font-size': 13, 'text-outline-width': 3, 'text-outline-color': surface } },
-      { selector: 'node.target', style: { shape: 'diamond', width: 34, height: 34, 'background-color': '#eb6834' } }
+      { selector: 'node.target', style: { shape: 'diamond', width: 34, height: 34, 'background-color': color2 } }
     ]);
   };
 
@@ -366,6 +362,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 In 2003, Stanford researchers published <a href="https://nlp.stanford.edu/pubs/eigentrust.pdf">The EigenTrust Algorithm for Reputation Management in P2P Networks</a>, which serves to manage reputation of large numbers of interconnected people in large networks.  The algorithm was built for usage in a peer-to-peer network, meaning that trust is based on the trustworthiness/quality of the assets exchanged between two peers in the network.  In our case, these assets, would be seed times.  The EigenTrust algorithm implements this idea of transitive trust by by having each member of the network provide a list of members of the network they trust.  These members are given high trust scores from their peer which listed them as trustworthy, forming the local trustworthy community around each peer in the network.  The algorithm then calculates a value of trust between all members of the network based on those pre-trusted members and the concept of trust transitivity.
 
@@ -377,38 +374,34 @@ But, EigenTrust has a couple of key issues which stem from the high trust that i
 *  Some peers in the network may be trustworthy and provide honest performance seeds but still be given low trust.  Members of the network may overlook honest contributes of reliable members.  While they may be able to recover in the form of other peers identifying them as trustworthy, the lack of recorded trust by the forgetful peer may prevent them from achieving a high overall level of trust in the network
 *  A dishonest performance seed from a highly trustworthy peer may result in a collapse of trust in the network.  In such a case, the member's trustworthiness could collapse and result in a significant drop in trust of their honest peers and potentially across the entire network due to the effects of trust transitivity.
 
+{% include components/widget.html name='eigentrust' title='Try it: break the trust network' %}
 {% raw %}
-<div class="card my-4" id="widget-eigentrust">
-  <div class="card-header fw-semibold">Try it: break the trust network</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">Bigger means more trusted. Coaches rate the seeds they receive, and those ratings are combined using the EigenTrust calculation. The three diamonds are dishonest coaches who rate each other highly.</p>
-    <div class="d-flex flex-wrap gap-3 small mb-2">
-      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="eigentrust-pretrusted" checked><label class="form-check-label" for="eigentrust-pretrusted">Alvarez is pre-trusted</label></div>
-      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="eigentrust-ring" checked><label class="form-check-label" for="eigentrust-ring">Include the dishonest ring</label></div>
-      <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="eigentrust-corrupt"><label class="form-check-label" for="eigentrust-corrupt">Alvarez starts vouching for the ring</label></div>
-    </div>
-    <div class="d-flex flex-wrap gap-2 align-items-end">
-      <div><label class="form-label small mb-1" for="eigentrust-coach">Coach (or tap one)</label><select class="form-select form-select-sm" id="eigentrust-coach"></select></div>
-      <button type="button" class="btn btn-sm btn-primary" data-seed="1">Submit honest seeds</button>
-      <button type="button" class="btn btn-sm btn-outline-primary" data-seed="-1">Submit inflated seeds</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
-    </div>
-    <div data-graph style="height:380px" role="img" aria-label="Network of coaches, sized by their trust score"></div>
-    <div aria-live="polite">
-      <p class="mb-1">Trust held by the dishonest ring: <strong class="fs-5" data-out="ring"></strong></p>
-      <p class="small text-body-secondary mb-0" data-out="message"></p>
-    </div>
-  </div>
+<p class="card-text">Bigger means more trusted. Coaches rate the seeds they receive, and those ratings are combined using the EigenTrust calculation. The three diamonds are dishonest coaches who rate each other highly.</p>
+<div class="d-flex flex-wrap gap-3 small mb-2">
+  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="widget-eigentrust-pretrusted" checked><label class="form-check-label" for="widget-eigentrust-pretrusted">Alvarez is pre-trusted</label></div>
+  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="widget-eigentrust-ring" checked><label class="form-check-label" for="widget-eigentrust-ring">Include the dishonest ring</label></div>
+  <div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="widget-eigentrust-corrupt"><label class="form-check-label" for="widget-eigentrust-corrupt">Alvarez starts vouching for the ring</label></div>
+</div>
+<div class="d-flex flex-wrap gap-2 align-items-end">
+  <div><label class="form-label small mb-1" for="widget-eigentrust-coach">Coach (or tap one)</label><select class="form-select form-select-sm" id="widget-eigentrust-coach"></select></div>
+  <button type="button" class="btn btn-sm btn-primary" data-action="submit-honest-seeds">Submit honest seeds</button>
+  <button type="button" class="btn btn-sm btn-outline-primary" data-action="submit-inflated-seeds">Submit inflated seeds</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
+</div>
+<div data-chart style="height:380px" role="img" aria-label="Network of coaches, sized by their trust score"></div>
+<div aria-live="polite">
+  <p class="mb-1">Trust held by the dishonest ring: <strong class="fs-5" data-out="ring"></strong></p>
+  <p class="small text-body-secondary mb-0" data-out="message"></p>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('widget-eigentrust');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
-  const pretrusted = root.querySelector('#eigentrust-pretrusted');
-  const ringSwitch = root.querySelector('#eigentrust-ring');
-  const corrupt = root.querySelector('#eigentrust-corrupt');
-  const select = root.querySelector('#eigentrust-coach');
-  const container = root.querySelector('[data-graph]');
+  const pretrusted = root.querySelector('#widget-eigentrust-pretrusted');
+  const ringSwitch = root.querySelector('#widget-eigentrust-ring');
+  const corrupt = root.querySelector('#widget-eigentrust-corrupt');
+  const select = root.querySelector('#widget-eigentrust-coach');
+  const container = root.querySelector('[data-chart]');
   const percent = d3.format('.0%');
   const PULL = 0.15; /* how strongly scores are pulled back to the pre-trusted coaches */
 
@@ -469,15 +462,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   const applyTheme = () => {
     const css = getComputedStyle(root);
-    const ink = css.getPropertyValue('--bs-body-color').trim() || '#212529';
-    const surface = css.getPropertyValue('--bs-body-bg').trim() || '#ffffff';
+    const ink = css.getPropertyValue('--bs-body-color').trim();
+    const surface = css.getPropertyValue('--bs-body-bg').trim();
+    const color1 = css.getPropertyValue('--widget-1').trim();
+    const color2 = css.getPropertyValue('--widget-2').trim();
+    const color3 = css.getPropertyValue('--widget-3').trim();
+    const gray = css.getPropertyValue('--widget-gray').trim();
     const speed = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400;
     cy.style([
-      { selector: 'node', style: { width: 'data(size)', height: 'data(size)', 'background-color': '#2a78d6', label: 'data(label)', color: ink, 'font-size': 14, 'text-wrap': 'wrap', 'text-valign': 'bottom', 'text-margin-y': 4, 'text-outline-width': 2, 'text-outline-color': surface, 'transition-property': 'width, height', 'transition-duration': speed } },
-      { selector: 'node.ring', style: { shape: 'diamond', 'background-color': '#eb6834' } },
-      { selector: 'node.pretrusted', style: { shape: 'hexagon', 'background-color': '#1baa7f' } },
+      { selector: 'node', style: { width: 'data(size)', height: 'data(size)', 'background-color': color1, label: 'data(label)', color: ink, 'font-size': 14, 'text-wrap': 'wrap', 'text-valign': 'bottom', 'text-margin-y': 4, 'text-outline-width': 2, 'text-outline-color': surface, 'transition-property': 'width, height', 'transition-duration': speed } },
+      { selector: 'node.ring', style: { shape: 'diamond', 'background-color': color2 } },
+      { selector: 'node.pretrusted', style: { shape: 'hexagon', 'background-color': color3 } },
       { selector: 'node.chosen', style: { 'border-width': 4, 'border-color': ink } },
-      { selector: 'edge', style: { width: 'data(width)', 'line-color': '#8a929a', 'target-arrow-color': '#8a929a', 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', opacity: 0.5 } }
+      { selector: 'edge', style: { width: 'data(width)', 'line-color': gray, 'target-arrow-color': gray, 'target-arrow-shape': 'triangle', 'curve-style': 'bezier', opacity: 0.5 } }
     ]);
   };
 
@@ -512,9 +509,9 @@ document.addEventListener('DOMContentLoaded', () => {
     update('Turn off “Alvarez is pre-trusted” to see what the ring can do when everyone starts equal.');
   };
 
-  root.querySelectorAll('[data-seed]').forEach((button) => button.addEventListener('click', () => {
+  root.querySelectorAll('[data-action^="submit"]').forEach((button) => button.addEventListener('click', () => {
     const coach = +select.value;
-    const change = +button.dataset.seed;
+    const change = button.dataset.action === 'submit-honest-seeds' ? 1 : -1;
     const raters = ratings.filter(([a, b]) => b === coach && active().includes(a));
     raters.forEach((r) => { r[2] = Math.max(-5, Math.min(12, r[2] + change)); });
     const name = coaches[coach].name;
@@ -544,6 +541,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 
 These flaws resulted in the development of a many other systems for automated trust management, such as <a href="https://www.sciencedirect.com/science/article/pii/S1319157815000440">HonestPeer</a>  which manages for changing trust and the corruption of previously trusted entites, or the <a href="https://pdfs.semanticscholar.org/4a6f/6dc3ddda1b301a776d74883ba9bfc686ef2b.pdf">Trust Network Analysis with Subjective Logic (TNASL)</a> approach for managing multiple aspects of trustworthiness between entities.
@@ -737,35 +735,31 @@ if __name__ == '__main__':
         for athlete_index, athlete in enumerate(heat[::-1]):
             print('Seed #%s: %s' % (athlete_index + 1, athlete['ts_ema'])){% endraw %}{% endhighlight %}
 
+{% include components/widget.html name='season-weights' title='Try it: weight a season' %}
 {% raw %}
-<div class="card my-4" id="widget-weights" style="--w-plain:#1baa7f;--w-ema:#eb6834;--w-time:#2a78d6">
-  <div class="card-header fw-semibold">Try it: weight a season</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">One vaulter's season. Drag a mark up or down to change the height, or sideways to change the date (arrow keys work too). The bars show how much each mark counts towards each estimate.</p>
-    <div class="row g-3 mb-2">
-      <div class="col-sm-6">
-        <label class="form-label small mb-0" for="weights-ema">EMA alpha, per meet: <strong data-out="alpha-ema"></strong></label>
-        <input type="range" class="form-range" id="weights-ema" min="0.05" max="0.95" step="0.05" value="0.5">
-      </div>
-      <div class="col-sm-6">
-        <label class="form-label small mb-0" for="weights-time">Time-aware alpha, per day: <strong data-out="alpha-time"></strong></label>
-        <input type="range" class="form-range" id="weights-time" min="0.01" max="0.5" step="0.01" value="0.03">
-      </div>
-    </div>
-    <div data-chart></div>
-    <div class="d-flex justify-content-between align-items-center">
-      <span class="small text-body-secondary" data-out="detail" aria-live="polite"></span>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
-    </div>
+<p class="card-text">One vaulter's season. Drag a mark up or down to change the height, or sideways to change the date (arrow keys work too). The bars show how much each mark counts towards each estimate.</p>
+<div class="row g-3 mb-2">
+  <div class="col-sm-6">
+    <label class="form-label small mb-0" for="widget-season-weights-ema">EMA alpha, per meet: <strong data-out="alpha-ema"></strong></label>
+    <input type="range" class="form-range" id="widget-season-weights-ema" min="0.05" max="0.95" step="0.05" value="0.5">
   </div>
+  <div class="col-sm-6">
+    <label class="form-label small mb-0" for="widget-season-weights-time">Time-aware alpha, per day: <strong data-out="alpha-time"></strong></label>
+    <input type="range" class="form-range" id="widget-season-weights-time" min="0.01" max="0.5" step="0.01" value="0.03">
+  </div>
+</div>
+<div data-chart></div>
+<div class="d-flex justify-content-between align-items-center">
+  <span class="small text-body-secondary" data-out="detail" aria-live="polite"></span>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Reset</button>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('widget-weights');
+  const root = document.getElementById('widget-season-weights');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
   const chart = root.querySelector('[data-chart]');
-  const emaInput = root.querySelector('#weights-ema');
-  const timeInput = root.querySelector('#weights-time');
+  const emaInput = root.querySelector('#widget-season-weights-ema');
+  const timeInput = root.querySelector('#widget-season-weights-time');
   const MIN_GAP = 6;
   const START = [['2021-01-09', 4.45], ['2021-01-23', 4.55], ['2021-01-30', 4.60], ['2021-04-10', 4.95], ['2021-04-17', 5.00]];
   const seasonStart = new Date(2021, 0, 1);
@@ -824,9 +818,9 @@ document.addEventListener('DOMContentLoaded', () => {
     out('alpha-ema').textContent = alphaEma.toFixed(2);
     out('alpha-time').textContent = alphaTime.toFixed(2);
     const estimates = [
-      estimate('Average', 'var(--w-plain)', '2 4', plain()),
-      estimate('EMA', 'var(--w-ema)', '8 4', ema(alphaEma)),
-      estimate('Time-aware', 'var(--w-time)', null, timeAware(alphaTime))
+      estimate('Average', 'var(--widget-3)', '2 4', plain()),
+      estimate('EMA', 'var(--widget-2)', '8 4', ema(alphaEma)),
+      estimate('Time-aware', 'var(--widget-1)', null, timeAware(alphaTime))
     ];
 
     grid.attr('transform', `translate(${margin.left},0)`).call(d3.axisLeft(y).ticks(6).tickFormat((d) => `${d.toFixed(1)}m`).tickSize(-(width - margin.left - margin.right)))
@@ -902,34 +896,31 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 Now we have a more optimal solution to our problem of generating an accurate measure of athlete capability at a given time.  Computing each of these averages takes linear time, and sorting the athletes adds little to that, so it should be scale-able to hundreds of thousands of athletes.  We could create a more detailed measure using exponential moving standard deviation, but I believe we have adequately shown that we can use moving averages to get a fairly accurate measure for seeding heats/flights.  This concept can be expanded upon by taking into account the specific attributes of a given competitions, such as topography, terrain, and the weather forecast for the given competition.
 
 This solution would eliminate the practice of seed submission entirely, and could potentially result in an unbiased, transparent, and audit-able method for creating performance lists and heat/flight assignments.
 
+{% include components/widget.html name='flight-seeding' title='Try it: seed 87 pole vaulters' %}
 {% raw %}
-<div class="card my-4" id="widget-flights" style="--w-up:#2a78d6;--w-down:#eb6834">
-  <div class="card-header fw-semibold">Try it: seed 87 pole vaulters</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">87 simulated vaulters, split into flights of ten the way the scripts do it, weakest flight first. Switch methods to see who moves compared with a plain average.</p>
-    <div class="btn-group btn-group-sm mb-2" role="group" aria-label="Seeding method">
-      <input type="radio" class="btn-check" name="flights-method" id="flights-average" value="average" checked autocomplete="off"><label class="btn btn-outline-primary" for="flights-average">Average</label>
-      <input type="radio" class="btn-check" name="flights-method" id="flights-ema" value="ema" autocomplete="off"><label class="btn btn-outline-primary" for="flights-ema">EMA</label>
-      <input type="radio" class="btn-check" name="flights-method" id="flights-time" value="time" autocomplete="off"><label class="btn btn-outline-primary" for="flights-time">Time-aware EMA</label>
-    </div>
-    <p class="mb-1" data-out="summary" aria-live="polite"></p>
-    <div class="d-flex flex-wrap gap-3 small mb-1">
-      <span><svg width="12" height="12" aria-hidden="true"><path d="M6 1L11 11H1Z" fill="var(--w-up)"></path></svg> Moved to a stronger flight</span>
-      <span><svg width="12" height="12" aria-hidden="true"><path d="M6 11L11 1H1Z" fill="var(--w-down)"></path></svg> Moved to a weaker flight</span>
-      <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="#8a929a"></circle></svg> Same flight</span>
-    </div>
-    <div data-chart></div>
-    <p class="small text-body-secondary mb-0" data-out="detail">Hover over or tap a vaulter to see their season.</p>
-  </div>
+<p class="card-text">87 simulated vaulters, split into flights of ten the way the scripts do it, weakest flight first. Switch methods to see who moves compared with a plain average.</p>
+<div class="btn-group btn-group-sm mb-2" role="group" aria-label="Seeding method">
+  <input type="radio" class="btn-check" name="widget-flight-seeding-method" id="widget-flight-seeding-average" value="average" checked autocomplete="off"><label class="btn btn-outline-primary" for="widget-flight-seeding-average">Average</label>
+  <input type="radio" class="btn-check" name="widget-flight-seeding-method" id="widget-flight-seeding-ema" value="ema" autocomplete="off"><label class="btn btn-outline-primary" for="widget-flight-seeding-ema">EMA</label>
+  <input type="radio" class="btn-check" name="widget-flight-seeding-method" id="widget-flight-seeding-time" value="time" autocomplete="off"><label class="btn btn-outline-primary" for="widget-flight-seeding-time">Time-aware EMA</label>
 </div>
+<p class="mb-1" data-out="summary" aria-live="polite"></p>
+<div class="d-flex flex-wrap gap-3 small mb-1">
+  <span><svg width="12" height="12" aria-hidden="true"><path d="M6 1L11 11H1Z" fill="var(--widget-1)"></path></svg> Moved to a stronger flight</span>
+  <span><svg width="12" height="12" aria-hidden="true"><path d="M6 11L11 1H1Z" fill="var(--widget-2)"></path></svg> Moved to a weaker flight</span>
+  <span><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="var(--widget-gray)"></circle></svg> Same flight</span>
+</div>
+<div data-chart></div>
+<p class="small text-body-secondary mb-0" data-out="detail">Hover over or tap a vaulter to see their season.</p>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('widget-flights');
+  const root = document.getElementById('widget-flight-seeding');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
   const chart = root.querySelector('[data-chart]');
   const FLIGHT_SIZE = 10;
@@ -980,7 +971,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let width = 0;
 
   const draw = (animate) => {
-    const method = root.querySelector('input[name="flights-method"]:checked').value;
+    const method = root.querySelector('input[name="widget-flight-seeding-method"]:checked').value;
     const calm = !animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const x = d3.scaleBand().domain(d3.range(flightCount)).range([0, width]).paddingInner(0.15);
     const change = (v) => Math.sign(v.flights[method] - v.flights.average);
@@ -991,7 +982,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const shape = d3.symbol().size(200).type((v) => (change(v) ? d3.symbolTriangle : d3.symbolCircle));
     const vaulter = dots.selectAll('g').data(vaulters, (v) => v.id).join((enter) => {
       const g = enter.append('g').on('pointerenter click', (event, v) => {
-        const now = root.querySelector('input[name="flights-method"]:checked').value;
+        const now = root.querySelector('input[name="widget-flight-seeding-method"]:checked').value;
         out('detail').textContent = `Vaulter ${v.id + 1}: ${v.marks.map((m) => `${m.height.toFixed(2)}m (week ${m.day / 7 + 1})`).join(', ')}. ` +
           `Estimate ${v.estimates[now].toFixed(2)}m, flight ${v.flights[now] + 1}` + (v.flights[now] === v.flights.average ? '.' : `; flight ${v.flights.average + 1} by plain average.`);
       });
@@ -1000,7 +991,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return g;
     });
     vaulter.select('path').attr('d', shape).attr('transform', (v) => (change(v) < 0 ? 'rotate(180)' : null))
-      .attr('fill', (v) => (change(v) > 0 ? 'var(--w-up)' : change(v) < 0 ? 'var(--w-down)' : '#8a929a'));
+      .attr('fill', (v) => (change(v) > 0 ? 'var(--widget-1)' : change(v) < 0 ? 'var(--widget-2)' : 'var(--widget-gray)'));
     vaulter.transition().duration(calm ? 0 : 700).attr('transform', (v) => `translate(${x(v.flights[method]) + x.bandwidth() / 2},${y(v.seeds[method])})`);
 
     const moved = vaulters.filter(change).length;
@@ -1009,13 +1000,14 @@ document.addEventListener('DOMContentLoaded', () => {
       : `Seeded by ${NAMES[method]}, <strong>${moved} of ${vaulters.length}</strong> vaulters land in a different flight.`;
   };
 
-  root.querySelectorAll('input[name="flights-method"]').forEach((input) => input.addEventListener('change', () => draw(true)));
+  root.querySelectorAll('input[name="widget-flight-seeding-method"]').forEach((input) => input.addEventListener('change', () => draw(true)));
   new ResizeObserver(() => {
     if (chart.clientWidth && chart.clientWidth !== width) { width = chart.clientWidth; draw(false); }
   }).observe(chart);
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 But, it does come with a different set of potential issues.
 
@@ -1032,29 +1024,25 @@ If the automated trust management approach is used, the trust of the submitter o
 
 If using the auto-generated approach, the model/equation used to estimate the performance for that individual would be updated.  In the case of distance running, specifically the Riegel model, the exponent coefficient could be adjusted based on the magnitude of the inaccuracy of the current coefficient used for Jill.
 
+{% include components/widget.html name='performance-list-score' title='Try it: score the performance list' %}
 {% raw %}
-<div class="card my-4" id="widget-score" style="--w-blue:#2a78d6">
-  <div class="card-header fw-semibold">Try it: score the performance list</div>
-  <div class="card-body">
-    <p class="small text-body-secondary mb-3">30 simulated vaulters, many of them improving, and some coaches who inflate. Run the meet, then pick a method to compare its predictions with what happened. Dots on the diagonal were predicted exactly.</p>
-    <button type="button" class="btn btn-sm btn-primary mb-3" data-action="run">Run another meet</button>
-    <div class="row g-3">
-      <div class="col-md-6"><div data-chart></div></div>
-      <div class="col-md-6">
-        <table class="table table-sm align-middle small mb-2">
-          <thead><tr><th scope="col">Method</th><th scope="col" class="text-end">Average miss</th><th scope="col" class="text-end">Order match</th></tr></thead>
-          <tbody data-out="table" aria-live="polite"></tbody>
-        </table>
-        <p class="small text-body-secondary mb-2">Order match is the Spearman rank correlation: 1 means the list had everyone in exactly the right order.</p>
-        <p class="small mb-0" data-out="detail">Hover over or tap a dot for that vaulter.</p>
-      </div>
-    </div>
-    <p class="small text-body-secondary mt-3 mb-0">These athletes are simulated, so this shows how the scoring works, not which method would win on real results.</p>
+<p class="card-text">30 simulated vaulters, many of them improving, and some coaches who inflate. Run the meet, then pick a method to compare its predictions with what happened. Dots on the diagonal were predicted exactly.</p>
+<button type="button" class="btn btn-sm btn-primary mb-3" data-action="run">Run another meet</button>
+<div class="row g-3">
+  <div class="col-md-6"><div data-chart></div></div>
+  <div class="col-md-6">
+    <table class="table table-sm align-middle small mb-2">
+      <thead><tr><th scope="col">Method</th><th scope="col" class="text-end">Average miss</th><th scope="col" class="text-end">Order match</th></tr></thead>
+      <tbody data-out="table" aria-live="polite"></tbody>
+    </table>
+    <p class="small text-body-secondary mb-2">Order match is the Spearman rank correlation: 1 means the list had everyone in exactly the right order.</p>
+    <p class="small mb-0" data-out="detail">Hover over or tap a dot for that vaulter.</p>
   </div>
 </div>
+<p class="small text-body-secondary mt-3 mb-0">These athletes are simulated, so this shows how the scoring works, not which method would win on real results.</p>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('widget-score');
+  const root = document.getElementById('widget-performance-list-score');
   const out = (name) => root.querySelector(`[data-out="${name}"]`);
   const chart = root.querySelector('[data-chart]');
   const random = d3.randomLcg(0.1600);
@@ -1109,9 +1097,9 @@ document.addEventListener('DOMContentLoaded', () => {
     d3.select(out('table')).selectAll('tr').data(METHODS).join((enter) => {
       const row = enter.append('tr');
       const cell = row.append('td').append('div').attr('class', 'form-check mb-0');
-      cell.append('input').attr('class', 'form-check-input').attr('type', 'radio').attr('name', 'score-method').attr('id', ([key]) => `score-${key}`)
+      cell.append('input').attr('class', 'form-check-input').attr('type', 'radio').attr('value', ([key]) => key).attr('name', 'widget-performance-list-score-method').attr('id', ([key]) => `widget-performance-list-score-${key}`)
         .property('checked', ([key]) => key === method).on('change', (event, [key]) => { method = key; draw(true); });
-      cell.append('label').attr('class', 'form-check-label').attr('for', ([key]) => `score-${key}`).text(([, name]) => name);
+      cell.append('label').attr('class', 'form-check-label').attr('for', ([key]) => `widget-performance-list-score-${key}`).text(([, name]) => name);
       row.append('td').attr('class', 'text-end miss');
       row.append('td').attr('class', 'text-end match');
       return row;
@@ -1133,7 +1121,7 @@ document.addEventListener('DOMContentLoaded', () => {
     xLabel.attr('x', (size.left + width - size.right) / 2).attr('y', size.height - 4);
     yLabel.attr('transform', `translate(11,${(size.height - size.bottom) / 2}) rotate(-90)`);
     dots.selectAll('circle').data(vaulters, (v) => v.id).join((enter) => enter.append('circle').attr('r', 6).attr('cx', (v) => x(v.predictions[method])).attr('cy', (v) => y(v.actual)))
-      .attr('fill', 'var(--w-blue)').attr('fill-opacity', 0.8).attr('stroke', 'var(--bs-body-bg)')
+      .attr('fill', 'var(--widget-1)').attr('fill-opacity', 0.8).attr('stroke', 'var(--bs-body-bg)')
       .on('pointerenter click', (event, v) => {
         const miss = Math.round(100 * v.predictions[method]) - Math.round(100 * v.actual);
         out('detail').textContent = `Vaulter ${v.id + 1}: predicted ${v.predictions[method].toFixed(2)}m, cleared ${v.actual.toFixed(2)}m (${miss === 0 ? 'spot on' : `${Math.abs(miss)}cm too ${miss > 0 ? 'high' : 'low'}`}).` +
@@ -1155,6 +1143,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 {% include components/heading.html heading='Conclusion' level=2 %}
 This was a thought experiment that I came up with while watching the IAAF meet on the internet. 

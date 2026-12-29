@@ -332,41 +332,35 @@ class EDivisiveMeans:
 {% endraw %}
 {% endhighlight %}
 
+{% include components/widget.html name='change-points' title='Try it: split a run into segments' %}
 {% raw %}
-<div id="widget-change-points" class="card my-4">
 <style>
-#widget-change-points { --w-line: #257de0; --w-mark: #f47230; }
-[data-bs-theme="dark"] #widget-change-points { --w-line: #338ced; --w-mark: #e76624; }
 #widget-change-points svg { display: block; width: 100%; }
 #widget-change-points svg text { fill: var(--bs-secondary-color); font-size: 12px; pointer-events: none; }
 #widget-change-points svg { touch-action: pan-y; cursor: crosshair; }
 </style>
-<div class="card-body">
-<p class="h5 card-title">Try it: split a run into segments</p>
 <p class="card-text">These are simulated speeds from a run with three real pace changes. Each step tests every possible split of one segment and keeps the best one only if it beats the shuffled data.</p>
 <p class="card-text"><strong>Energy</strong> scores a split by how different its two sides are. It is high when the average speeds before and after are far apart and both sides have plenty of points. To rule out luck, the same speeds are shuffled into random order and scored again. Move across the chart to try any split yourself.</p>
 <div class="row g-3 mb-2">
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-size">Size of pace changes: <output data-out="size"></output></label><input type="range" class="form-range" id="cp-size" min="0" max="1.5" step="0.05" value="0.8"></div>
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-alpha">Significance level (alpha): <output data-out="alpha"></output></label><input type="range" class="form-range" id="cp-alpha" min="0.01" max="0.2" step="0.01" value="0.05"></div>
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="cp-min">Minimum segment size: <output data-out="min"></output></label><input type="range" class="form-range" id="cp-min" min="5" max="40" step="1" value="8"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-change-points-size">Size of pace changes: <output data-out="size"></output></label><input type="range" class="form-range" id="widget-change-points-size" min="0" max="1.5" step="0.05" value="0.8"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-change-points-alpha">Significance level (alpha): <output data-out="alpha"></output></label><input type="range" class="form-range" id="widget-change-points-alpha" min="0.01" max="0.2" step="0.01" value="0.05"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-change-points-min">Minimum segment size: <output data-out="min"></output></label><input type="range" class="form-range" id="widget-change-points-min" min="5" max="40" step="1" value="8"></div>
 </div>
 <div class="d-flex flex-wrap gap-2 mb-2">
-<button type="button" class="btn btn-sm btn-primary" data-action="next">Next split</button>
-<button type="button" class="btn btn-sm btn-outline-primary" data-action="all">Run all</button>
-<button type="button" class="btn btn-sm btn-outline-secondary" data-action="reset">Start over</button>
+<button type="button" class="btn btn-sm btn-outline-primary" data-action="previous">Previous test</button>
+<button type="button" class="btn btn-sm btn-primary" data-action="next">Next test</button>
+<button type="button" class="btn btn-sm btn-outline-secondary" data-action="result">Skip to result</button>
 </div>
-<p class="mb-2" data-status aria-live="polite"></p>
+<p class="mb-2" data-out="status" aria-live="polite"></p>
 <div data-chart></div>
-<p class="mt-2 mb-0" data-detail style="min-height: 3em"></p>
-</div>
-</div>
+<p class="mt-2 mb-0" data-out="detail" style="min-height: 3em"></p>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('widget-change-points');
   const chart = root.querySelector('[data-chart]');
-  const status = root.querySelector('[data-status]');
-  const detail = root.querySelector('[data-detail]');
-  const inputs = { size: root.querySelector('#cp-size'), alpha: root.querySelector('#cp-alpha'), min: root.querySelector('#cp-min') };
+  const status = root.querySelector('[data-out="status"]');
+  const detail = root.querySelector('[data-out="detail"]');
+  const inputs = { size: root.querySelector('#widget-change-points-size'), alpha: root.querySelector('#widget-change-points-alpha'), min: root.querySelector('#widget-change-points-min') };
   const N = 120;
   const PERMUTATIONS = 199;
   const svg = d3.select(chart).append('svg').attr('role', 'group').attr('tabindex', 0)
@@ -431,7 +425,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const size = +inputs.size.value;
     data = noise.map((e, i) => 3.5 + size * levelAt(i) + e);
     steps = run(data, +inputs.alpha.value, +inputs.min.value);
-    view = wasFinished ? steps.length : Math.min(view, steps.length - 1);
+    view = wasFinished ? steps.length : 0;
     pointer = null;
     draw();
   }
@@ -474,15 +468,15 @@ document.addEventListener('DOMContentLoaded', () => {
     /* Upper chart: the speeds */
     if (test) {
       svg.append('rect').attr('x', x(test.start)).attr('width', x(test.end) - x(test.start)).attr('y', top.y0).attr('height', top.y1 - top.y0)
-        .attr('fill', 'var(--w-line)').attr('fill-opacity', 0.09);
+        .attr('fill', 'var(--widget-1)').attr('fill-opacity', 0.09);
     }
     svg.append('g').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(y).ticks(4).tickSize(-(width - m.left - m.right))).call(axis);
     svg.append('text').attr('x', 0).attr('y', 12).text('Speed (m/s)');
     svg.selectAll('.point').data(data).join('circle').attr('class', 'point')
       .attr('cx', (d, i) => x(i + 0.5)).attr('cy', (d) => y(d)).attr('r', 2.5).attr('fill', muted).attr('fill-opacity', 0.65);
-    const average = (a, b, value) => svg.append('line').attr('x1', x(a) + 1).attr('x2', x(b) - 1).attr('y1', y(value)).attr('y2', y(value)).attr('stroke', 'var(--w-line)').attr('stroke-width', 3);
+    const average = (a, b, value) => svg.append('line').attr('x1', x(a) + 1).attr('x2', x(b) - 1).attr('y1', y(value)).attr('y2', y(value)).attr('stroke', 'var(--widget-1)').attr('stroke-width', 3);
     segments.filter(([a, b]) => !test || b <= test.start || a >= test.end).forEach(([a, b]) => average(a, b, d3.mean(data.slice(a, b))));
-    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', top.y0).attr('y2', top.y1).attr('stroke', 'var(--w-mark)').attr('stroke-width', 2));
+    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', top.y0).attr('y2', top.y1).attr('stroke', 'var(--widget-2)').attr('stroke-width', 2));
     if (spot) {
       /* The two averages being compared, joined by the gap that drives the energy */
       average(test.start, spot.x, spot.before);
@@ -496,23 +490,23 @@ document.addEventListener('DOMContentLoaded', () => {
     svg.append('g').attr('transform', `translate(${m.left},0)`).call(d3.axisLeft(e).ticks(4).tickFormat((d) => d + '×').tickSize(-(width - m.left - m.right))).call(axis);
     svg.append('g').attr('transform', `translate(0,${bottom.y1})`).call(d3.axisBottom(x).ticks(6).tickSize(4)).call(axis);
     svg.append('text').attr('x', width - m.right).attr('y', bottom.y1 + 34).attr('text-anchor', 'end').text('Split at data point');
-    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', bottom.y0).attr('y2', bottom.y1).attr('stroke', 'var(--w-mark)').attr('stroke-opacity', 0.45));
+    splits.forEach((s) => svg.append('line').attr('x1', x(s)).attr('x2', x(s)).attr('y1', bottom.y0).attr('y2', bottom.y1).attr('stroke', 'var(--widget-2)').attr('stroke-opacity', 0.45));
     const line = d3.line((d) => x(d.x), (d) => e(d.y));
     tests.forEach((s) => {
       const strong = s === current || (finished && !s.accepted);
       const allowed = s.curve.filter((d) => d.allowed);
-      const path = (points) => svg.append('path').attr('d', line(points)).attr('fill', 'none').attr('stroke', 'var(--w-line)');
-      if (strong) svg.append('path').attr('d', d3.area((d) => x(d.x), e(0), (d) => e(d.y))(allowed)).attr('fill', 'var(--w-line)').attr('fill-opacity', 0.16);
+      const path = (points) => svg.append('path').attr('d', line(points)).attr('fill', 'none').attr('stroke', 'var(--widget-1)');
+      if (strong) svg.append('path').attr('d', d3.area((d) => x(d.x), e(0), (d) => e(d.y))(allowed)).attr('fill', 'var(--widget-1)').attr('fill-opacity', 0.16);
       if (strong) path(s.curve).attr('stroke-width', 1).attr('stroke-opacity', 0.7).attr('stroke-dasharray', '2 3');
       path(allowed).attr('stroke-width', strong ? 2 : 1.5).attr('stroke-opacity', strong ? 1 : 0.4);
     });
     tests.filter((s) => s.accepted).forEach((s) => svg.append('circle').attr('cx', x(s.split)).attr('cy', e(s.curve.find((d) => d.x === s.split).y)).attr('r', 5)
-      .attr('fill', 'var(--w-mark)').attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 1.5));
+      .attr('fill', 'var(--widget-2)').attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 1.5));
     svg.append('line').attr('x1', m.left).attr('x2', width - m.right).attr('y1', e(1)).attr('y2', e(1)).attr('stroke', 'var(--bs-body-color)').attr('stroke-dasharray', '5 4');
     svg.append('text').attr('x', width - m.right).attr('y', e(1) - 5).attr('text-anchor', 'end').call(halo).text(`Only ${Math.round(alpha * 100)}% of shuffles score this high`);
     if (spot) {
       const kept = pointer === null && test.accepted;
-      svg.append('circle').attr('cx', x(spot.x)).attr('cy', e(spot.y)).attr('r', 5).attr('fill', kept ? 'var(--w-mark)' : 'var(--bs-body-bg)').attr('stroke', 'var(--w-mark)').attr('stroke-width', 2);
+      svg.append('circle').attr('cx', x(spot.x)).attr('cy', e(spot.y)).attr('r', 5).attr('fill', kept ? 'var(--widget-2)' : 'var(--bs-body-bg)').attr('stroke', 'var(--widget-2)').attr('stroke-width', 2);
     }
 
     if (finished) {
@@ -528,8 +522,12 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       detail.textContent = splits.length ? 'Each orange dot is a split that won its test. The darker curves near the bottom are the segments left at the end. None of their splits reach the dashed line.' : 'No split reached the dashed line, so the run stays in one piece.';
     }
-    root.querySelector('[data-action="next"]').disabled = finished;
-    root.querySelector('[data-action="all"]').disabled = finished;
+    const last = view === steps.length - 1;
+    const next = root.querySelector('[data-action="next"]');
+    next.textContent = last ? 'Show result' : 'Next test';
+    next.disabled = finished;
+    root.querySelector('[data-action="previous"]').disabled = view === 0;
+    root.querySelector('[data-action="result"]').disabled = finished || last;
   }
 
   function pointAt(value) {
@@ -552,8 +550,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     if (button.dataset.action === 'next') view = Math.min(view + 1, steps.length);
-    if (button.dataset.action === 'all') view = steps.length;
-    if (button.dataset.action === 'reset') view = 0;
+    if (button.dataset.action === 'result') view = steps.length;
+    if (button.dataset.action === 'previous') view = Math.max(view - 1, 0);
     pointer = null;
     draw();
   });
@@ -563,6 +561,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 The E-Divisive Means (EDM) algorithm offers several distinct advantages over other change point detection methods, particularly in the context of trajectory segmentation. One of its primary strengths is its non-parametric nature, which allows it to operate effectively without making strong assumptions about the underlying distribution of the data. This flexibility makes EDM well-suited for real-world trajectory data, which often exhibits complex, non-Gaussian behaviors. Additionally, EDM's ability to handle multivariate time series is crucial for trajectory analysis, where multiple parameters (such as position, velocity, and acceleration) may change simultaneously. Unlike some traditional methods that struggle with high-dimensional data, EDM maintains its effectiveness as the number of variables increases. The algorithm's divisive approach, which recursively splits the time series, allows it to detect multiple change points with high accuracy, even when the number of change points is unknown a priori. This feature is particularly valuable in trajectory segmentation, where the number of behavioral changes or environmental transitions is often not known in advance. Furthermore, EDM has shown robustness to noise and outliers, a common challenge in real-world trajectory data. Its computational efficiency, especially when implemented with optimizations, makes it suitable for large-scale trajectory datasets, enabling practical applications in fields ranging from urban planning to wildlife ecology.
 
@@ -778,45 +777,39 @@ Start Index: 11(6, 6), End Index: 12(8, 9), segment type: 'MOVE'</pre>
 
 It appears that based on these points and configuration of the T-DBSCAN algorithm, there are a 3 duplicate points (number 6,7 and 8) where the object is at-rest, and can be deleted without losing any information.
 
+{% include components/widget.html name='stop-detection' title='Try it: stopped or moving?' %}
 {% raw %}
-<div id="widget-stops" class="card my-4">
 <style>
-#widget-stops { --w-move: #257de0; --w-stop: #f47230; }
-[data-bs-theme="dark"] #widget-stops { --w-move: #338ced; --w-stop: #e76624; }
-#widget-stops svg { display: block; width: 100%; }
-#widget-stops svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; }
-#widget-stops .handle { cursor: grab; touch-action: none; }
-#widget-stops .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
-#widget-stops .key { display: inline-block; width: 1.25rem; height: .25rem; vertical-align: middle; }
+#widget-stop-detection svg { display: block; width: 100%; }
+#widget-stop-detection svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; }
+#widget-stop-detection .handle { cursor: grab; touch-action: none; }
+#widget-stop-detection .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
+#widget-stop-detection .key { display: inline-block; width: 1.25rem; height: .25rem; vertical-align: middle; }
 </style>
-<div class="card-body">
-<p class="h5 card-title">Try it: stopped or moving?</p>
 <p class="card-text">Drag the points, or select one and use the arrow keys. The path passes back through the first stop near the end. Raise <code>c_eps</code> until both visits become one stop, and the stop in between disappears.</p>
 <div class="row g-3 mb-2">
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-eps"><code>eps</code>: <output data-out="eps"></output></label><input type="range" class="form-range" id="stop-eps" min="1" max="20" step="0.5" value="6"></div>
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-ceps"><code>c_eps</code>: <output data-out="ceps"></output></label><input type="range" class="form-range" id="stop-ceps" min="1" max="80" step="1" value="15"></div>
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="stop-min"><code>min_points</code>: <output data-out="min"></output></label><input type="range" class="form-range" id="stop-min" min="1" max="5" step="1" value="2"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-stop-detection-eps"><code>eps</code>: <output data-out="eps"></output></label><input type="range" class="form-range" id="widget-stop-detection-eps" min="1" max="20" step="0.5" value="6"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-stop-detection-ceps"><code>c_eps</code>: <output data-out="ceps"></output></label><input type="range" class="form-range" id="widget-stop-detection-ceps" min="1" max="80" step="1" value="15"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-stop-detection-min"><code>min_points</code>: <output data-out="min"></output></label><input type="range" class="form-range" id="widget-stop-detection-min" min="1" max="5" step="1" value="2"></div>
 </div>
 <div class="d-flex flex-wrap align-items-center gap-3 small mb-2">
-<span><span class="key" style="background:var(--w-move)"></span> Moving</span>
-<span><span class="key" style="background:var(--w-stop)"></span> Stopped</span>
+<span><span class="key" style="background:var(--widget-1)"></span> Moving</span>
+<span><span class="key" style="background:var(--widget-2)"></span> Stopped</span>
 <span>Circles around the selected point: solid <code>eps</code>, dashed <code>c_eps</code></span>
 <button type="button" class="btn btn-sm btn-outline-secondary ms-md-auto" data-action="reset">Reset</button>
 </div>
 <div data-chart></div>
-<p class="mt-2 mb-0" data-status aria-live="polite"></p>
-</div>
-</div>
+<p class="mt-2 mb-0" data-out="status" aria-live="polite"></p>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
-  const root = document.getElementById('widget-stops');
+  const root = document.getElementById('widget-stop-detection');
   const chart = root.querySelector('[data-chart]');
-  const inputs = { eps: root.querySelector('#stop-eps'), ceps: root.querySelector('#stop-ceps'), min: root.querySelector('#stop-min') };
+  const inputs = { eps: root.querySelector('#widget-stop-detection-eps'), ceps: root.querySelector('#widget-stop-detection-ceps'), min: root.querySelector('#widget-stop-detection-min') };
   const defaults = { eps: 6, ceps: 15, min: 2 };
   const W = 100;
   const H = 56;
   const START = [[17, 17], [20, 20], [16, 21], [19, 17], [30, 24], [42, 29], [54, 34], [66, 39], [77, 43], [80, 41], [78, 45], [81, 44], [77, 41], [66, 28], [52, 20], [37, 17], [21, 18], [9, 8]];
-  const clip = 'widget-stops-clip';
+  const clip = 'widget-stop-detection-clip';
   let points = START.map((p) => p.slice());
   let active = 0;
 
@@ -886,7 +879,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .attr('fill', 'none').attr('stroke', 'var(--bs-secondary-color)').attr('stroke-dasharray', (d) => d[1]);
     back.selectAll('.segment').data(segments).join('line').attr('class', 'segment')
       .attr('x1', (d) => X(d.a)).attr('y1', (d) => Y(d.a)).attr('x2', (d) => X(d.b)).attr('y2', (d) => Y(d.b))
-      .attr('stroke', (d) => (d.stop ? 'var(--w-stop)' : 'var(--w-move)')).attr('stroke-width', (d) => (d.stop ? 5 : 2)).attr('stroke-linecap', 'round');
+      .attr('stroke', (d) => (d.stop ? 'var(--widget-2)' : 'var(--widget-1)')).attr('stroke-width', (d) => (d.stop ? 5 : 2)).attr('stroke-linecap', 'round');
 
     front.selectAll('.handle').data(points).join((enter) => enter.append('circle').attr('class', 'handle').attr('tabindex', 0).attr('role', 'button')
       .on('focus pointerenter', (event, d) => { active = points.indexOf(d); draw(); })
@@ -900,14 +893,14 @@ document.addEventListener('DOMContentLoaded', () => {
         .on('start', (event, d) => { active = points.indexOf(d); })
         .on('drag', (event, d) => place(d, event.x * W / chart.clientWidth, H - event.y * W / chart.clientWidth))))
       .attr('aria-label', (d, i) => `Point ${i + 1}, ${clusters[i] > 0 ? 'in stop ' + clusters[i] : 'moving'}`)
-      .attr('cx', X).attr('cy', Y).attr('r', 7).attr('fill', (d, i) => (clusters[i] > 0 ? 'var(--w-stop)' : 'var(--w-move)'))
+      .attr('cx', X).attr('cy', Y).attr('r', 7).attr('fill', (d, i) => (clusters[i] > 0 ? 'var(--widget-2)' : 'var(--widget-1)'))
       .attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 2);
     const ends = [{ p: points[0], text: 'Start' }, { p: points[points.length - 1], text: 'End' }];
     front.selectAll('.end').data(ends).join('text').attr('class', 'end').attr('x', (d) => X(d.p)).attr('y', (d) => Y(d.p) + 22).attr('text-anchor', 'middle').text((d) => d.text);
 
     const stops = new Set(clusters.filter((c) => c > 0)).size;
     const removable = clusters.filter((c, i) => c > 0 && clusters[i - 1] === c && clusters[i + 1] === c).length;
-    root.querySelector('[data-status]').textContent = `${stops} stop${stops === 1 ? '' : 's'} found. Keeping only the first and last point of each visit would store ${points.length - removable} of the ${points.length} points.`;
+    root.querySelector('[data-out="status"]').textContent = `${stops} stop${stops === 1 ? '' : 's'} found. Keeping only the first and last point of each visit would store ${points.length - removable} of the ${points.length} points.`;
   }
 
   function place(point, px, py) {
@@ -931,6 +924,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 {% include components/heading.html heading='Clustering' level=2 %}
 
@@ -962,46 +956,40 @@ While all distance-based metrics (ex. Euclidean distance, Great Circle Distance,
     </dd>
 </dl>
 
+{% include components/widget.html name='trajectory-distances' title='Try it: four ways to compare two trajectories' %}
 {% raw %}
-<div id="widget-distances" class="card my-4">
 <style>
-#widget-distances { --w-a: #257de0; --w-b: #f47230; }
-[data-bs-theme="dark"] #widget-distances { --w-a: #338ced; --w-b: #e76624; }
-#widget-distances svg { display: block; width: 100%; }
-#widget-distances svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--bs-body-bg); stroke-width: 3px; }
-#widget-distances .handle { cursor: grab; touch-action: none; }
-#widget-distances .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
+#widget-trajectory-distances svg { display: block; width: 100%; }
+#widget-trajectory-distances svg text { fill: var(--bs-body-color); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--bs-body-bg); stroke-width: 3px; }
+#widget-trajectory-distances .handle { cursor: grab; touch-action: none; }
+#widget-trajectory-distances .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
 </style>
-<div class="card-body">
-<p class="h5 card-title">Try it: four ways to compare two trajectories</p>
 <p class="card-text">Pick a metric to see which points it compares. Then reverse B: its shape stays the same, so only the metrics that care about order change. Drag any large point to reshape a path.</p>
 <div class="btn-group btn-group-sm flex-wrap mb-2" role="group" aria-label="Distance metric">
-<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-metric="hausdorff">Hausdorff</button>
-<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="emd">Earth mover's</button>
-<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="dtw">Time warping</button>
-<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-metric="lcss">Common subsequence</button>
+<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-action="metric" data-value="hausdorff">Hausdorff</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-action="metric" data-value="emd">Earth mover's</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-action="metric" data-value="dtw">Time warping</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-action="metric" data-value="lcss">Common subsequence</button>
 </div>
 <div class="d-flex flex-wrap gap-3 mb-2">
-<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="dist-reverse"><label class="form-check-label" for="dist-reverse">Reverse B</label></div>
-<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="dist-pause"><label class="form-check-label" for="dist-pause">Make B pause halfway</label></div>
+<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="widget-trajectory-distances-reverse"><label class="form-check-label" for="widget-trajectory-distances-reverse">Reverse B</label></div>
+<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="widget-trajectory-distances-pause"><label class="form-check-label" for="widget-trajectory-distances-pause">Make B pause halfway</label></div>
 <button type="button" class="btn btn-sm btn-outline-secondary ms-md-auto" data-action="reset">Reset</button>
 </div>
 <div data-chart></div>
-<p class="my-2" data-status aria-live="polite"></p>
-<div data-lcss hidden><label class="form-label mb-0" for="dist-match">Points match within: <output data-out="match"></output></label><input type="range" class="form-range" id="dist-match" min="1" max="30" step="1" value="13"></div>
+<p class="my-2" data-out="status" aria-live="polite"></p>
+<div data-for="lcss" hidden><label class="form-label mb-0" for="widget-trajectory-distances-match">Points match within: <output data-out="match"></output></label><input type="range" class="form-range" id="widget-trajectory-distances-match" min="1" max="30" step="1" value="13"></div>
 <div class="table-responsive"><table class="table table-sm mb-0">
 <thead><tr><th scope="col">Metric</th><th scope="col" class="text-end">B as drawn</th><th scope="col" class="text-end">B with changes</th></tr></thead>
-<tbody data-rows></tbody>
+<tbody data-out="rows"></tbody>
 </table></div>
-</div>
-</div>
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  const root = document.getElementById('widget-distances');
+  const root = document.getElementById('widget-trajectory-distances');
   const chart = root.querySelector('[data-chart]');
-  const reverse = root.querySelector('#dist-reverse');
-  const pause = root.querySelector('#dist-pause');
-  const match = root.querySelector('#dist-match');
+  const reverse = root.querySelector('#widget-trajectory-distances-reverse');
+  const pause = root.querySelector('#widget-trajectory-distances-pause');
+  const match = root.querySelector('#widget-trajectory-distances-match');
   const W = 100;
   const H = 42;
   const START = {
@@ -1009,6 +997,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     b: [[8, 4], [21, 13], [34, 21], [48, 24], [62, 17], [76, 14], [91, 22]]
   };
   const paths = { a: START.a.map((p) => p.slice()), b: START.b.map((p) => p.slice()) };
+  const COLORS = { a: 'var(--widget-1)', b: 'var(--widget-2)' };
   let metric = 'hausdorff';
   let Petgraph = null;
   let petgraphState = 'loading';
@@ -1142,7 +1131,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       const missing = petgraphState === 'loading' ? 'Loading…' : 'Unavailable';
       return { key, name: spec.name, drawn: drawn ? spec.format(drawn.value) : missing, changed: now[key] ? spec.format(now[key].value) : missing };
     });
-    const row = d3.select(root).select('[data-rows]').selectAll('tr').data(rows, (d) => d.key).join('tr').classed('table-active', (d) => d.key === metric);
+    const row = d3.select(root).select('[data-out="rows"]').selectAll('tr').data(rows, (d) => d.key).join('tr').classed('table-active', (d) => d.key === metric);
     row.selectAll('td').data((d) => [d.name, d.drawn, d.changed]).join('td').classed('text-end', (d, i) => i > 0).text((d) => d);
 
     const pairs = now[metric] ? now[metric].pairs : [];
@@ -1150,8 +1139,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       .attr('x1', (d) => X(a[d.i])).attr('y1', (d) => Y(a[d.i])).attr('x2', (d) => X(b[d.j])).attr('y2', (d) => Y(b[d.j]))
       .attr('stroke', 'var(--bs-secondary-color)').attr('stroke-width', (d) => d.weight).attr('stroke-opacity', 0.75);
     layers.paths.selectAll('path').data([['a', a], ['b', b]]).join('path').attr('d', (d) => d3.line(X, Y)(d[1]))
-      .attr('fill', 'none').attr('stroke', (d) => `var(--w-${d[0]})`).attr('stroke-width', 2);
-    layers.pauses.selectAll('circle').data(b.filter((p) => !paths.b.includes(p))).join('circle').attr('cx', X).attr('cy', Y).attr('r', 3).attr('fill', 'var(--w-b)');
+      .attr('fill', 'none').attr('stroke', (d) => COLORS[d[0]]).attr('stroke-width', 2);
+    layers.pauses.selectAll('circle').data(b.filter((p) => !paths.b.includes(p))).join('circle').attr('cx', X).attr('cy', Y).attr('r', 3).attr('fill', 'var(--widget-2)');
 
     const handles = ['a', 'b'].flatMap((name) => paths[name].map((p, i) => ({ name, p, i })));
     layers.handles.selectAll('.handle').data(handles, (d) => d.name + d.i).join((enter) => enter.append('circle').attr('class', 'handle').attr('tabindex', 0).attr('role', 'button')
@@ -1164,13 +1153,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       })
       .call(d3.drag().container(() => svg.node()).subject((event, d) => ({ x: d.p[0] * chart.clientWidth / W, y: (H - d.p[1]) * chart.clientWidth / W }))
         .on('drag', (event, d) => place(d.p, event.x * W / chart.clientWidth, H - event.y * W / chart.clientWidth))))
-      .attr('cx', (d) => X(d.p)).attr('cy', (d) => Y(d.p)).attr('r', 7).attr('fill', (d) => `var(--w-${d.name})`)
+      .attr('cx', (d) => X(d.p)).attr('cy', (d) => Y(d.p)).attr('r', 7).attr('fill', (d) => COLORS[d.name])
       .attr('stroke', 'var(--bs-body-bg)').attr('stroke-width', 2);
     layers.labels.selectAll('text').data([{ p: a[0], text: 'A starts', dy: -13 }, { p: b[0], text: 'B starts', dy: 23 }]).join('text')
       .attr('x', (d) => Math.max(26, Math.min(width - 26, X(d.p)))).attr('y', (d) => Math.max(12, Math.min(H * k - 3, Y(d.p) + d.dy))).attr('text-anchor', 'middle').text((d) => d.text);
 
-    root.querySelector('[data-status]').textContent = metrics[metric].describe;
-    root.querySelector('[data-lcss]').hidden = metric !== 'lcss';
+    root.querySelector('[data-out="status"]').textContent = metrics[metric].describe;
+    root.querySelector('[data-for="lcss"]').hidden = metric !== 'lcss';
     root.querySelector('[data-out="match"]').textContent = match.value + ' m';
   }
 
@@ -1180,9 +1169,9 @@ document.addEventListener('DOMContentLoaded', async () => {
     draw();
   }
 
-  root.querySelectorAll('[data-metric]').forEach((button) => button.addEventListener('click', () => {
-    metric = button.dataset.metric;
-    root.querySelectorAll('[data-metric]').forEach((other) => {
+  root.querySelectorAll('[data-action="metric"]').forEach((button) => button.addEventListener('click', () => {
+    metric = button.dataset.value;
+    root.querySelectorAll('[data-action="metric"]').forEach((other) => {
       other.classList.toggle('active', other === button);
       other.setAttribute('aria-pressed', other === button);
     });
@@ -1210,6 +1199,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 While these metrics are very effective for clustering trajectories, they do not yield any information about the relationships between clusters identified at snapshots throughout trajectories.  The following algorithm can be used to identify clusters over multiple snapshots and accounts for varying memberships of clusters over time.  When the algorithm identifies a cluster that is similar to a cluster in a previous timestamp, the cluster is assigned the same identifier as that previous cluster.
 
@@ -1414,11 +1404,9 @@ for convoy in convoys:
     for i in convoy.indices:
         print('%i: %r - Start Time: %r, End Time: %r' % (i, data[i], convoy.start_time, convoy.end_time){% endraw %}{% endhighlight %}
 
+{% include components/widget.html name='convoys' title='Try it: moving cluster or convoy?' %}
 {% raw %}
-<div id="widget-convoys" class="card my-4">
 <style>
-#widget-convoys { --w-0: #257de0; --w-1: #f47230; --w-2: #00b894; --w-3: #f2a600; --w-4: #ee7fac; --w-5: #008a17; --w-6: #6a4ce2; --w-7: #ec4647; }
-[data-bs-theme="dark"] #widget-convoys { --w-0: #338ced; --w-1: #e76624; --w-2: #00a888; --w-3: #d28e05; --w-4: #e24d8b; --w-5: #0aac23; --w-6: #9887ef; --w-7: #eb6263; }
 #widget-convoys svg { display: block; width: 100%; }
 #widget-convoys svg text { fill: var(--bs-secondary-color); font-size: 12px; pointer-events: none; }
 #widget-convoys svg .name { fill: var(--bs-body-color); font-weight: 600; paint-order: stroke; stroke: var(--bs-body-bg); stroke-width: 3px; }
@@ -1426,31 +1414,27 @@ for convoy in convoys:
 #widget-convoys .handle:focus { outline: none; stroke: var(--bs-body-color); stroke-width: 3; }
 #widget-convoys .key { display: inline-block; width: .75rem; height: .75rem; border-radius: 2px; }
 </style>
-<div class="card-body">
-<p class="h5 card-title">Try it: moving cluster or convoy?</p>
 <p class="card-text">Nine simulated runners, A to I, over ten snapshots. The upper group swaps members until nobody from the start is left. It is still one moving cluster, but is it a convoy? Drag any point up or down to change the race.</p>
 <div class="btn-group btn-group-sm mb-2" role="group" aria-label="What to detect">
-<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-mode="moving">Moving clusters</button>
-<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-mode="convoy">Convoys</button>
+<button type="button" class="btn btn-outline-primary active" aria-pressed="true" data-action="mode" data-value="moving">Moving clusters</button>
+<button type="button" class="btn btn-outline-primary" aria-pressed="false" data-action="mode" data-value="convoy">Convoys</button>
 </div>
 <div class="row g-3 mb-2">
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="convoy-eps">Maximum gap (<code>eps</code>): <output data-out="eps"></output></label><input type="range" class="form-range" id="convoy-eps" min="1" max="15" step="0.5" value="5"></div>
-<div class="col-12 col-md-4"><label class="form-label mb-0" for="convoy-m">Minimum members (<code>m</code>): <output data-out="m"></output></label><input type="range" class="form-range" id="convoy-m" min="2" max="5" step="1" value="3"></div>
-<div class="col-12 col-md-4" data-for="moving"><label class="form-label mb-0" for="convoy-threshold"><code>integrity_threshold</code>: <output data-out="threshold"></output></label><input type="range" class="form-range" id="convoy-threshold" min="0.1" max="1" step="0.05" value="0.5"></div>
-<div class="col-12 col-md-4" data-for="convoy" hidden><label class="form-label mb-0" for="convoy-k">Minimum snapshots (<code>k</code>): <output data-out="k"></output></label><input type="range" class="form-range" id="convoy-k" min="2" max="10" step="1" value="4"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-convoys-eps">Maximum gap (<code>eps</code>): <output data-out="eps"></output></label><input type="range" class="form-range" id="widget-convoys-eps" min="1" max="15" step="0.5" value="5"></div>
+<div class="col-12 col-md-4"><label class="form-label mb-0" for="widget-convoys-m">Minimum members (<code>m</code>): <output data-out="m"></output></label><input type="range" class="form-range" id="widget-convoys-m" min="2" max="5" step="1" value="3"></div>
+<div class="col-12 col-md-4" data-for="moving"><label class="form-label mb-0" for="widget-convoys-threshold"><code>integrity_threshold</code>: <output data-out="threshold"></output></label><input type="range" class="form-range" id="widget-convoys-threshold" min="0.1" max="1" step="0.05" value="0.5"></div>
+<div class="col-12 col-md-4" data-for="convoy" hidden><label class="form-label mb-0" for="widget-convoys-k">Minimum snapshots (<code>k</code>): <output data-out="k"></output></label><input type="range" class="form-range" id="widget-convoys-k" min="2" max="10" step="1" value="4"></div>
 </div>
 <div data-chart></div>
 <div class="d-flex align-items-start gap-3 mt-2">
-<ul class="list-unstyled mb-0" data-list aria-live="polite"></ul>
+<ul class="list-unstyled mb-0" data-out="list" aria-live="polite"></ul>
 <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" data-action="reset">Reset</button>
-</div>
-</div>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const root = document.getElementById('widget-convoys');
   const chart = root.querySelector('[data-chart]');
-  const inputs = { eps: root.querySelector('#convoy-eps'), m: root.querySelector('#convoy-m'), k: root.querySelector('#convoy-k'), threshold: root.querySelector('#convoy-threshold') };
+  const inputs = { eps: root.querySelector('#widget-convoys-eps'), m: root.querySelector('#widget-convoys-m'), k: root.querySelector('#widget-convoys-k'), threshold: root.querySelector('#widget-convoys-threshold') };
   const defaults = { eps: 5, m: 3, k: 4, threshold: 0.5 };
   const names = 'ABCDEFGHI'.split('');
   /* One row per runner: meters ahead of (or behind) the average pace at each snapshot */
@@ -1558,7 +1542,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const list = (members) => [...members].sort(d3.ascending).map((i) => names[i]).join(', ');
-  const color = (i) => (i < 8 ? `var(--w-${i})` : 'var(--bs-secondary-color)');
+  const color = (i) => (i < 8 ? `var(--widget-${i + 1})` : 'var(--bs-secondary-color)');
 
   function draw() {
     const eps = +inputs.eps.value;
@@ -1637,7 +1621,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const last = list(group[group.length - 1].members);
       return `Cluster ${i + 1}: ${first}${first === last ? '' : ' at first, ' + last + ' at the end'}, ${when}`;
     });
-    const items = d3.select(root).select('[data-list]').selectAll('li').data(text.length ? text : [mode === 'convoy' ? 'No convoys with these settings.' : 'No clusters with these settings.']).join('li');
+    const items = d3.select(root).select('[data-out="list"]').selectAll('li').data(text.length ? text : [mode === 'convoy' ? 'No convoys with these settings.' : 'No clusters with these settings.']).join('li');
     items.html('');
     if (text.length) items.append('span').attr('class', 'key me-2').style('background', (d, i) => color(i));
     items.append('span').text((d) => d);
@@ -1649,9 +1633,9 @@ document.addEventListener('DOMContentLoaded', () => {
     draw();
   }
 
-  root.querySelectorAll('[data-mode]').forEach((button) => button.addEventListener('click', () => {
-    mode = button.dataset.mode;
-    root.querySelectorAll('[data-mode]').forEach((other) => {
+  root.querySelectorAll('[data-action="mode"]').forEach((button) => button.addEventListener('click', () => {
+    mode = button.dataset.value;
+    root.querySelectorAll('[data-action="mode"]').forEach((other) => {
       other.classList.toggle('active', other === button);
       other.setAttribute('aria-pressed', other === button);
     });
@@ -1668,6 +1652,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 {% include components/heading.html heading='Other Applications of Trajectory Analysis' level=2 %}
 

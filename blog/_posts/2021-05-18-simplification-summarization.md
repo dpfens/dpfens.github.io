@@ -91,36 +91,32 @@ if __name__ == '__main__':
     new_points = ramer_douglas_peucker(points, epsilon)
     print(new_points){% endraw %}{% endhighlight %}
 
+{% include components/widget.html name='ramer-douglas-peucker' title='Try it: Ramer-Douglas-Peucker' %}
 {% raw %}
-<div class="card my-4" id="rdp-widget">
-  <div class="card-body">
-    <p class="fw-bold mb-1">Try it: Ramer-Douglas-Peucker</p>
-    <p class="small mb-2">Drag any point, or change the tolerance. The shaded band is the tolerance: a point is only kept when it is the farthest one from the dashed line and falls outside the band.</p>
-    <svg class="d-block w-100" height="320" role="group" aria-label="Polyline being simplified with Ramer-Douglas-Peucker"></svg>
-    <p class="small my-2" data-role="message" aria-live="polite" style="min-height: 3em"></p>
-    <label class="form-label small mb-0" for="rdp-epsilon">Tolerance (epsilon): <strong data-role="epsilon"></strong></label>
-    <input type="range" class="form-range" id="rdp-epsilon" min="0.1" max="4" step="0.1" value="1">
-    <div class="d-flex flex-wrap gap-2">
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="start">Step from start</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="back">Back</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="next">Next</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="result">Show result</button>
-      <button type="button" class="btn btn-sm btn-link" data-step="reset">Reset points</button>
-    </div>
-  </div>
+<p class="card-text">Drag any point, or change the tolerance. The shaded band is the tolerance: a point is only kept when it is the farthest one from the dashed line and falls outside the band.</p>
+<svg class="d-block w-100" height="320" role="group" aria-label="Polyline being simplified with Ramer-Douglas-Peucker"></svg>
+<p class="small my-2" data-out="message" aria-live="polite" style="min-height: 3em"></p>
+<label class="form-label small mb-0" for="widget-ramer-douglas-peucker-epsilon">Tolerance (epsilon): <strong data-out="epsilon"></strong></label>
+<input type="range" class="form-range" id="widget-ramer-douglas-peucker-epsilon" min="0.1" max="4" step="0.1" value="1">
+<div class="d-flex flex-wrap gap-2">
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="start">Step from start</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="previous">Back</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="next">Next</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="result">Show result</button>
+  <button type="button" class="btn btn-sm btn-link" data-action="reset">Reset points</button>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const EXAMPLE = [[0,0],[1,0.1],[2,-0.1],[3,5],[4,6],[5,7],[6,8.1],[7,9],[8,9],[9,9]];
-  const COLOR = '#257de0';
-  const INK = 'var(--bs-body-color, #212529)';
-  const MUTED = 'var(--bs-secondary-color, #6c757d)';
-  const SURFACE = 'var(--bs-body-bg, #fff)';
+  const COLOR = 'var(--widget-1)';
+  const INK = 'var(--bs-body-color)';
+  const MUTED = 'var(--bs-secondary-color)';
+  const SURFACE = 'var(--bs-body-bg)';
   const HEIGHT = 320;
 
-  const root = d3.select('#rdp-widget');
+  const root = d3.select('#widget-ramer-douglas-peucker');
   const svg = root.select('svg');
-  const message = root.select('[data-role=message]');
+  const message = root.select('[data-out=message]');
   const slider = root.select('input');
   const layers = ['band', 'original', 'result', 'baseline', 'offset', 'points'].map(() => svg.append('g'));
   const [bandLayer, originalLayer, resultLayer, baselineLayer, offsetLayer, pointLayer] = layers;
@@ -231,10 +227,10 @@ document.addEventListener('DOMContentLoaded', () => {
       .style('fill', (p, i) => kept.has(i) ? COLOR : SURFACE)
       .style('stroke', (p, i) => step && i === step.index ? INK : kept.has(i) ? COLOR : MUTED);
 
-    root.select('[data-role=epsilon]').text(epsilon.toFixed(1));
-    root.select('[data-step=back]').property('disabled', position === 0);
-    root.select('[data-step=next]').property('disabled', !step);
-    root.select('[data-step=result]').property('disabled', !step);
+    root.select('[data-out=epsilon]').text(epsilon.toFixed(1));
+    root.select('[data-action=previous]').property('disabled', position === 0);
+    root.select('[data-action=next]').property('disabled', !step);
+    root.select('[data-action=result]').property('disabled', !step);
     if (step) {
       message.text('Step ' + (position + 1) + ' of ' + steps.length + ': between ' + label(points[step.first]) + ' and ' + label(points[step.last]) +
         ', the farthest point is ' + label(points[step.index]) + ', ' + step.distance.toFixed(2) + ' away. ' +
@@ -251,15 +247,15 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   slider.on('input', () => recompute(true));
-  root.selectAll('[data-step]').on('click', event => {
-    const action = event.currentTarget.dataset.step;
+  root.selectAll('[data-action]').on('click', event => {
+    const action = event.currentTarget.dataset.action;
     if (action === 'reset') {
       points = EXAMPLE.map(p => p.slice());
       slider.property('value', 1);
       recompute(true);
       return;
     }
-    position = { start: 0, back: position - 1, next: position + 1, result: steps.length }[action];
+    position = { start: 0, previous: position - 1, next: position + 1, result: steps.length }[action];
     render();
   });
   recompute(true);
@@ -267,6 +263,7 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 
 Visvalingam-Whyatt has a fairly intuitive approach.  This approach finds the area of triangles made up between each point and its two neighbors.  The point with the smallest area triangle is removed, then the triangles of it's neighbors are re-calculated, and the point with the smallest area triangle is removed.  This process is performed repeatedly until a user-specified number of minimum points remain in the polyline, or until only the start and end point of the polyline remain.  Unlike Ramer-Douglas-Peucker this approach accounts for both the distance between the point and it's neighbors and the distance between the two neighbors themselves.  This ensures  that when two neighbors of a point are near to each other, the point is more likely to be removed, and less likely to be removed when they are far from each other. The implementation below runs in O(n<sup>2</sup>) time, because it searches every remaining triangle each time it removes a point.  Keeping the triangles in a priority queue would bring that down to O(n log n).
@@ -341,32 +338,28 @@ if __name__ == '__main__':
     print(points)
     print(new_points){% endraw %}{% endhighlight %}
 
+{% include components/widget.html name='visvalingam-whyatt' title='Try it: Visvalingam-Whyatt' %}
 {% raw %}
-<div class="card my-4" id="vw-widget">
-  <div class="card-body">
-    <p class="fw-bold mb-1">Try it: Visvalingam-Whyatt</p>
-    <p class="small mb-2">Each remaining point forms a triangle with its two neighbors. The solid orange triangle is the smallest, so its point goes next. Drag any point to change the triangles.</p>
-    <svg class="d-block w-100" height="320" role="group" aria-label="Polyline being simplified with Visvalingam-Whyatt"></svg>
-    <p class="small my-2" data-role="message" aria-live="polite" style="min-height: 3em"></p>
-    <label class="form-label small mb-0" for="vw-kept">Points to keep: <strong data-role="kept"></strong></label>
-    <input type="range" class="form-range" id="vw-kept" min="2" max="10" step="1" value="8">
-    <div class="d-flex flex-wrap gap-2">
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="back">Put last point back</button>
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-step="next">Remove next point</button>
-      <button type="button" class="btn btn-sm btn-link" data-step="reset">Reset points</button>
-    </div>
-  </div>
+<p class="card-text">Each remaining point forms a triangle with its two neighbors. The solid orange triangle is the smallest, so its point goes next. Drag any point to change the triangles.</p>
+<svg class="d-block w-100" height="320" role="group" aria-label="Polyline being simplified with Visvalingam-Whyatt"></svg>
+<p class="small my-2" data-out="message" aria-live="polite" style="min-height: 3em"></p>
+<label class="form-label small mb-0" for="widget-visvalingam-whyatt-kept">Points to keep: <strong data-out="kept"></strong></label>
+<input type="range" class="form-range" id="widget-visvalingam-whyatt-kept" min="2" max="10" step="1" value="8">
+<div class="d-flex flex-wrap gap-2">
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="previous">Put last point back</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="next">Remove next point</button>
+  <button type="button" class="btn btn-sm btn-link" data-action="reset">Reset points</button>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const EXAMPLE = [[0,0],[1,0.1],[2,-0.1],[3,5],[4,6],[5,7],[6,8.1],[7,9],[8,9],[9,9]];
-  const COLOR = '#e76624';
-  const INK = 'var(--bs-body-color, #212529)';
-  const MUTED = 'var(--bs-secondary-color, #6c757d)';
-  const SURFACE = 'var(--bs-body-bg, #fff)';
+  const COLOR = 'var(--widget-2)';
+  const INK = 'var(--bs-body-color)';
+  const MUTED = 'var(--bs-secondary-color)';
+  const SURFACE = 'var(--bs-body-bg)';
   const HEIGHT = 320;
 
-  const root = d3.select('#vw-widget');
+  const root = d3.select('#widget-visvalingam-whyatt');
   const svg = root.select('svg');
   const slider = root.select('input');
   const [originalLayer, triangleLayer, resultLayer, pointLayer] = [0, 1, 2, 3].map(() => svg.append('g'));
@@ -435,10 +428,10 @@ document.addEventListener('DOMContentLoaded', () => {
       .style('fill', (p, i) => keptSet.has(i) ? COLOR : SURFACE)
       .style('stroke', (p, i) => next && i === next.index ? INK : keptSet.has(i) ? COLOR : MUTED);
 
-    root.select('[data-role=kept]').text(kept.length + ' of ' + points.length);
-    root.select('[data-step=back]').property('disabled', !last);
-    root.select('[data-step=next]').property('disabled', !next);
-    root.select('[data-role=message]').text(
+    root.select('[data-out=kept]').text(kept.length + ' of ' + points.length);
+    root.select('[data-action=previous]').property('disabled', !last);
+    root.select('[data-action=next]').property('disabled', !next);
+    root.select('[data-out=message]').text(
       (last ? 'Just removed ' + label(points[last.index]) + ', with an area of ' + last.area.toFixed(2) + '. ' : 'Nothing removed yet. ') +
       (next ? 'Next to go is ' + label(points[next.index]) + ', with an area of ' + next.area.toFixed(2) + '.' : 'Only the start and end points are left.'));
   }
@@ -450,13 +443,13 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   slider.on('input', render);
-  root.selectAll('[data-step]').on('click', event => {
-    const action = event.currentTarget.dataset.step;
+  root.selectAll('[data-action]').on('click', event => {
+    const action = event.currentTarget.dataset.action;
     if (action === 'reset') {
       points = EXAMPLE.map(p => p.slice());
       slider.property('value', 8);
     } else {
-      slider.property('value', +slider.property('value') + (action === 'back' ? 1 : -1));
+      slider.property('value', +slider.property('value') + (action === 'previous' ? 1 : -1));
     }
     render();
   });
@@ -465,41 +458,38 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
+{% include components/widget.html name='simplification-comparison' title='Compare them on your own line' %}
 {% raw %}
-<div class="card my-4" id="simplify-compare">
-  <div class="card-body">
-    <p class="fw-bold mb-1">Compare them on your own line</p>
-    <p class="small mb-2">Draw in either box. Both algorithms simplify the same line down to the same number of points. Then add a GPS glitch and see which one keeps it.</p>
-    <div class="row g-3">
-      <div class="col-sm-6" data-method="rdp">
-        <p class="small fw-bold mb-1">Ramer-Douglas-Peucker</p>
-        <svg class="d-block w-100 border rounded" viewBox="0 0 300 200" role="img" aria-label="Line simplified with Ramer-Douglas-Peucker"></svg>
-        <p class="small mb-0" data-role="gap"></p>
-      </div>
-      <div class="col-sm-6" data-method="vw">
-        <p class="small fw-bold mb-1">Visvalingam-Whyatt</p>
-        <svg class="d-block w-100 border rounded" viewBox="0 0 300 200" role="img" aria-label="Line simplified with Visvalingam-Whyatt"></svg>
-        <p class="small mb-0" data-role="gap"></p>
-      </div>
-    </div>
-    <label class="form-label small mt-3 mb-0" for="compare-kept">Points to keep: <strong data-role="kept"></strong></label>
-    <input type="range" class="form-range" id="compare-kept" min="2" max="60" step="1" value="10">
-    <div class="d-flex flex-wrap gap-2">
-      <button type="button" class="btn btn-sm btn-outline-secondary" data-action="spike">Add a GPS glitch</button>
-      <button type="button" class="btn btn-sm btn-link" data-action="reset">Reset line</button>
-    </div>
+<p class="card-text">Draw in either box. Both algorithms simplify the same line down to the same number of points. Then add a GPS glitch and see which one keeps it.</p>
+<div class="row g-3">
+  <div class="col-sm-6" data-method="rdp">
+    <p class="small fw-bold mb-1">Ramer-Douglas-Peucker</p>
+    <svg class="d-block w-100 border rounded" viewBox="0 0 300 200" role="img" aria-label="Line simplified with Ramer-Douglas-Peucker"></svg>
+    <p class="small mb-0" data-out="gap"></p>
   </div>
+  <div class="col-sm-6" data-method="vw">
+    <p class="small fw-bold mb-1">Visvalingam-Whyatt</p>
+    <svg class="d-block w-100 border rounded" viewBox="0 0 300 200" role="img" aria-label="Line simplified with Visvalingam-Whyatt"></svg>
+    <p class="small mb-0" data-out="gap"></p>
+  </div>
+</div>
+<label class="form-label small mt-3 mb-0" for="widget-simplification-comparison-kept">Points to keep: <strong data-out="kept"></strong></label>
+<input type="range" class="form-range" id="widget-simplification-comparison-kept" min="2" max="60" step="1" value="10">
+<div class="d-flex flex-wrap gap-2">
+  <button type="button" class="btn btn-sm btn-outline-secondary" data-action="add-glitch">Add a GPS glitch</button>
+  <button type="button" class="btn btn-sm btn-link" data-action="reset">Reset line</button>
 </div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const WIDTH = 300, HEIGHT = 200;
-  const COLORS = { rdp: '#257de0', vw: '#e76624' };
-  const root = d3.select('#simplify-compare');
+  const COLORS = { rdp: 'var(--widget-1)', vw: 'var(--widget-2)' };
+  const root = d3.select('#widget-simplification-comparison');
   const slider = root.select('input');
   const svgs = root.selectAll('svg').style('cursor', 'crosshair').style('touch-action', 'none');
   svgs.append('path').attr('class', 'original').attr('fill', 'none')
-    .style('stroke', 'var(--bs-secondary-color, #6c757d)').attr('stroke-width', 1).attr('opacity', 0.7);
+    .style('stroke', 'var(--bs-secondary-color)').attr('stroke-width', 1).attr('opacity', 0.7);
   svgs.append('path').attr('class', 'simplified').attr('fill', 'none').attr('stroke-width', 2);
 
   /* A wandering track with a little jitter, the same on every visit */
@@ -574,7 +564,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function render() {
     const count = +slider.property('value');
     const line = d3.line();
-    root.select('[data-role=kept]').text(count + ' of ' + points.length);
+    root.select('[data-out=kept]').text(count + ' of ' + points.length);
     root.selectAll('[data-method]').each(function () {
       const panel = d3.select(this);
       const method = this.dataset.method;
@@ -590,7 +580,7 @@ document.addEventListener('DOMContentLoaded', () => {
       panel.select('.simplified').attr('d', line(kept.map(i => points[i]))).attr('stroke', COLORS[method]);
       panel.select('svg').selectAll('circle').data(kept).join('circle')
         .attr('cx', i => points[i][0]).attr('cy', i => points[i][1]).attr('r', 2.5).attr('fill', COLORS[method]);
-      panel.select('[data-role=gap]').text('Largest gap from your line: ' + (100 * gap / WIDTH).toFixed(1) + '% of the box width');
+      panel.select('[data-out=gap]').text('Largest gap from your line: ' + (100 * gap / WIDTH).toFixed(1) + '% of the box width');
     });
   }
 
@@ -620,7 +610,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   slider.on('input', render);
   root.select('[data-action=reset]').on('click', () => setLine(example()));
-  root.select('[data-action=spike]').on('click', () => {
+  root.select('[data-action=add-glitch]').on('click', () => {
     /* Knock one point out of place, as a bad GPS reading would */
     const index = 1 + Math.floor(Math.random() * (points.length - 2));
     const [px, py] = points[index];
@@ -630,46 +620,43 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 
 Graph summarization has relatively few algorithms.  Graphs can contain many nodes, each of which can have one or more edge to any of the other nodes in the graph.   This greatly increases the amount of computation needed to process the graph, and the computational efficiency needed to reasonably process large graphs only became available in the last 20 years.  However, not all algorithms can be used on all types of graphs (static, attributed, temporal, etc.), and many algorithms have different summarization objectives (query time, pattern recognition, visualization, etc).
 
 One approach to graph summarization is removing edges from a graph such that the overall structure of the original graph is preserved.  Dedensification is a process that does this by replacing edges around high-degree nodes and with a compressor node that shares edges between the original sources and targets of the original edges.  For example, let's say we have 10 low-degree nodes with edges to 10 high-degree nodes represented by 100 edges.  Dedensification would replace those 100 edges with a 10 edges connecting to a compressor node, and 10 edges connecting the compressor node to the original high-degree node.  This reduces the number of edges between those nodes by 80%, speeds up algorithm performance on the updated graph and make it easier for viewers to process the number of nodes in the updated graph.
 
+{% include components/widget.html name='dedensification' title='Try it: dedensification' %}
 {% raw %}
-<div class="card my-4" id="dedensify-widget">
-  <div class="card-body">
-    <p class="fw-bold mb-1">Try it: dedensification</p>
-    <p class="small mb-2">Sources on the left point to targets on the right. A target with more incoming edges than the threshold counts as high-degree. Tap a source to trace what it reaches.</p>
-    <div class="d-flex flex-wrap gap-3 align-items-center mb-2">
-      <div>
-        <label class="visually-hidden" for="dedensify-example">Example graph</label>
-        <select class="form-select form-select-sm" id="dedensify-example">
-          <option value="dense">10 sources, 10 targets</option>
-          <option value="mixed">A messier graph</option>
-        </select>
-      </div>
-      <div class="form-check form-switch mb-0">
-        <input class="form-check-input" type="checkbox" role="switch" id="dedensify-toggle">
-        <label class="form-check-label small" for="dedensify-toggle">Dedensify</label>
-      </div>
-    </div>
-    <div data-role="graph" style="height: 340px" role="img" aria-label="Directed graph of sources and targets"></div>
-    <p class="small my-2"><span style="color: #257de0" aria-hidden="true">&#9679;</span> High-degree target &nbsp; <span style="color: #e76624" aria-hidden="true">&#9670;</span> Compressor node</p>
-    <p class="small my-2" data-role="message" aria-live="polite" style="min-height: 3em">Loading the graph&hellip;</p>
-    <label class="form-label small mb-0" for="dedensify-threshold">High-degree threshold: more than <strong data-role="threshold"></strong> incoming edges</label>
-    <input type="range" class="form-range" id="dedensify-threshold" min="0" max="10" step="1" value="5">
+<p class="card-text">Sources on the left point to targets on the right. A target with more incoming edges than the threshold counts as high-degree. Tap a source to trace what it reaches.</p>
+<div class="d-flex flex-wrap gap-3 align-items-center mb-2">
+  <div>
+    <label class="visually-hidden" for="widget-dedensification-example">Example graph</label>
+    <select class="form-select form-select-sm" id="widget-dedensification-example">
+      <option value="dense">10 sources, 10 targets</option>
+      <option value="mixed">A messier graph</option>
+    </select>
+  </div>
+  <div class="form-check form-switch mb-0">
+    <input class="form-check-input" type="checkbox" role="switch" id="widget-dedensification-toggle">
+    <label class="form-check-label small" for="widget-dedensification-toggle">Dedensify</label>
   </div>
 </div>
+<div data-chart style="height: 340px" role="img" aria-label="Directed graph of sources and targets"></div>
+<p class="small my-2"><span style="color: var(--widget-1)" aria-hidden="true">&#9679;</span> High-degree target &nbsp; <span style="color: var(--widget-2)" aria-hidden="true">&#9670;</span> Compressor node</p>
+<p class="small my-2" data-out="message" aria-live="polite" style="min-height: 3em">Loading the graph&hellip;</p>
+<label class="form-label small mb-0" for="widget-dedensification-threshold">High-degree threshold: more than <strong data-out="threshold"></strong> incoming edges</label>
+<input type="range" class="form-range" id="widget-dedensification-threshold" min="0" max="10" step="1" value="5">
 <script>
 document.addEventListener('DOMContentLoaded', async () => {
-  const root = document.getElementById('dedensify-widget');
+  const root = document.getElementById('widget-dedensification');
   const find = selector => root.querySelector(selector);
-  const message = find('[data-role=message]');
-  const container = find('[data-role=graph]');
-  const example = find('#dedensify-example');
-  const toggle = find('#dedensify-toggle');
-  const slider = find('#dedensify-threshold');
+  const message = find('[data-out=message]');
+  const container = find('[data-chart]');
+  const example = find('#widget-dedensification-example');
+  const toggle = find('#widget-dedensification-toggle');
+  const slider = find('#widget-dedensification-threshold');
 
   let Petgraph;
   try {
@@ -734,10 +721,12 @@ document.addEventListener('DOMContentLoaded', async () => {
   function applyStyle() {
     const css = getComputedStyle(root);
     const ink = css.color;
+    const color1 = css.getPropertyValue('--widget-1').trim();
+    const color2 = css.getPropertyValue('--widget-2').trim();
     cy.style([
       { selector: 'node', style: { width: 16, height: 16, 'background-color': ink, 'background-opacity': 0.55, 'overlay-opacity': 0 } },
-      { selector: 'node.high', style: { 'background-color': '#257de0', 'background-opacity': 1 } },
-      { selector: 'node.compressor', style: { shape: 'diamond', width: 24, height: 24, 'background-color': '#e76624', 'background-opacity': 1 } },
+      { selector: 'node.high', style: { 'background-color': color1, 'background-opacity': 1 } },
+      { selector: 'node.compressor', style: { shape: 'diamond', width: 24, height: 24, 'background-color': color2, 'background-opacity': 1 } },
       { selector: 'edge', style: { width: 1.5, 'line-color': ink, 'target-arrow-color': ink, 'target-arrow-shape': 'triangle', 'arrow-scale': 0.7, 'curve-style': 'straight', opacity: 0.3, 'overlay-opacity': 0 } },
       { selector: '.faded', style: { opacity: 0.08 } },
       { selector: 'edge.traced', style: { width: 2.5, opacity: 0.9 } }
@@ -789,7 +778,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     cy.add(nodes.concat(shown.edges.map(([s, t]) => ({ data: { id: 'e' + s + '-' + t, source: 'n' + s, target: 'n' + t } }))));
     cy.fit(undefined, 16);
 
-    find('[data-role=threshold]').textContent = threshold;
+    find('[data-out=threshold]').textContent = threshold;
     if (!summary.compressors.length) {
       message.textContent = before + ' edges. At this threshold there is nothing worth compressing. ' +
         (inDegrees.some((d, i) => isHigh(i)) ? 'No group of sources shares enough high-degree targets to save any edges.' : 'No target counts as high-degree.');
@@ -821,6 +810,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 </script>
 {% endraw %}
+{% include components/widget-end.html %}
 
 
 The [SNAP and KSNAP algorithms](http://pages.cs.wisc.edu/~jignesh/publ/summarization.pdf) make graphs easier to interpret by creating a summary graph of supernodes that represent sets of nodes with the same user-specified node attributes and have similar edge connectivity with other supernodes in the graph.  The SNAP algorithm creates a summary graph of supernodes that represent nodes that share node attribute values and share edges of the same type with the same other supernodes.  That way, viewers of the summary graph can assume that the supernodes in the summary graph represent the exact node attributes and edge types from the original graph.

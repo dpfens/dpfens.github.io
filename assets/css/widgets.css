@@ -1,0 +1,19 @@
+/* Shared by every widget opened with _includes/components/widget.html.
+   Colors come from the site palette in variables.scss. On a light background most of
+   that palette is too pale for thin lines, so colors 1, 7 and 8 differ between themes. */
+.widget {
+  --widget-1: var(--purple-4);
+  --widget-2: var(--orange-4);
+  --widget-3: var(--green-4);
+  --widget-4: var(--pink-4);
+  --widget-5: var(--blue-4);
+  --widget-6: var(--red-4);
+  --widget-7: var(--purple-5);
+  --widget-8: var(--purple-3);
+  --widget-gray: var(--bs-secondary);
+}
+[data-bs-theme="dark"] .widget {
+  --widget-1: var(--purple-3);
+  --widget-7: var(--green-2);
+  --widget-8: var(--orange-1);
+}
