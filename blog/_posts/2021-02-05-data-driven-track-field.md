@@ -284,7 +284,7 @@ We could go about creating our own custom metrics for distance running, which wo
 
 The metrics quantify a specific aspect of a competitor's performance, and describe their behavior throughout the race in terms of time and position.  For example, If a competitor has an opening position of 1, and a net position change of 0, and a total position change of 0, then the competitor was the leader of the entire race.  If the competitor had a high (worse) opening position and an above-zero early/middle/closing position improvement then the competitor had a bad start but made up for it throughout the race.  Competitors can be evaluated in terms of tactical behavior using these metrics, and further quantify the nature of racing.
 
-<div id="race-replay" class="nw"></div>
+<div id="race-replay" class="nw" data-widget="race_replay"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -301,12 +301,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const line = root.append('div').attr('class', 'row').append('div').attr('class', 'fields');
     line.append('span').text(name);
     return line.append('input').attr('type', 'text').property('value', value)
-      .attr('aria-label', `${name} 1K splits`).on('input', () => load());
+      .attr('aria-label', `${name} 1K splits`).attr('data-control', 'splits').on('input', () => load());
   });
   const controls = root.append('div').attr('class', 'row').append('div').attr('class', 'fields');
-  const play = controls.append('button').attr('type', 'button').text('Play');
+  const play = controls.append('button').attr('type', 'button').attr('data-control', 'playback').text('Play');
   const slider = controls.append('input').attr('type', 'range').attr('min', 0).attr('step', 1)
-    .attr('aria-label', 'Race clock').on('input', () => { stop(); draw(); });
+    .attr('aria-label', 'Race clock').attr('data-control', 'race_clock').on('input', () => { stop(); draw(); });
   const clock = controls.append('span');
   const track = root.append('svg').attr('viewBox', '0 0 600 100').attr('fill', 'currentColor')
     .style('width', '100%').style('max-width', '600px').style('display', 'block').style('font-size', '13px');
@@ -369,6 +369,7 @@ document.addEventListener('DOMContentLoaded', () => {
     draw();
   };
   play.on('click', () => {
+    play.attr('data-control-value', timer ? 'pause' : 'play');
     if (timer) return stop();
     if (!inputs.every((input) => parseSplits(input.property('value')))) return;
     const end = +slider.attr('max');
@@ -438,7 +439,7 @@ For instance, if you're comparing split times across different races, min-max sc
   .nw .verdict { margin: 0.4rem 0 0; }
 </style>
 
-<div id="norm-minmax" class="nw"></div>
+<div id="norm-minmax" class="nw" data-widget="min_max_normalization"></div>
 
 <script>
 // Shared by the normalization widgets in this post.  Requires D3 v7.
@@ -495,7 +496,7 @@ window.NormWidgets = (() => {
       const inputs = row.fields.map((field) => {
         if (field.before) fields.append('span').text(field.before);
         return fields.append('input').attr('type', 'text').property('value', field.value)
-          .attr('aria-label', `${row.name} ${field.label}`).on('input', () => update());
+          .attr('aria-label', `${row.name} ${field.label}`).attr('data-control', field.control).on('input', () => update());
       });
       return { inputs, svg: line.append('svg').attr('fill', 'currentColor') };
     });
@@ -518,7 +519,7 @@ window.NormWidgets = (() => {
   // compare() for two lists of splits.
   const splits = (selector, { question, initial, transform, domain, format, verdict }) => compare(selector, {
     question,
-    rows: initial.map(([name, value]) => ({ name, fields: [{ value, label: 'splits, comma separated' }] })),
+    rows: initial.map(([name, value]) => ({ name, fields: [{ value, label: 'splits, comma separated', control: 'splits' }] })),
     compute: (texts) => {
       const races = texts.map(([text]) => parseSplits(text));
       if (races.includes(null)) return null;
@@ -556,7 +557,7 @@ Age/Gender/Regional Normalization involves adjusting raw running times based on 
 
 The mathematics behind normalization can vary, but a common approach is to calculate a percentage of the age/gender-group world record or to use a performance coefficient. This results in a score that represents how close a runner's performance is to the theoretical best for their age and gender. For example, a normalized score of 80% would indicate that the runner's performance is 80% as good as the world's best for their age and gender in that particular event. This approach not only facilitates fairer comparisons but also provides individual runners with a consistent metric to track their own progress over time, regardless of the natural effects of aging on raw performance.
 
-<div id="norm-record" class="nw"></div>
+<div id="norm-record" class="nw" data-widget="record_normalization"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -573,8 +574,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const widget = compare('#norm-record', {
     question: 'Who ran the better race?',
     rows: names.map((name, i) => ({ name, fields: [
-      { value: events['5000m'].times[i], label: 'time' },
-      { value: events['5000m'].records[i], label: 'record', before: 'record' },
+      { value: events['5000m'].times[i], label: 'time', control: 'time' },
+      { value: events['5000m'].records[i], label: 'record', before: 'record', control: 'record' },
     ] })),
     compute: (texts) => {
       const rows = texts.map(([time, record]) => ({ time: parseTime(time), record: parseTime(record) }));
@@ -599,7 +600,7 @@ document.addEventListener('DOMContentLoaded', () => {
       };
     },
   });
-  const select = widget.head.append('select').attr('aria-label', 'Event')
+  const select = widget.head.append('select').attr('aria-label', 'Event').attr('data-control', 'race_event')
     .on('change', function () { widget.setValues(values(this.value)); });
   select.selectAll('option').data(Object.keys(events)).join('option').text((d) => d);
 });
@@ -611,7 +612,7 @@ Relative normalization is a particularly useful technique in this context. This 
 
 This relative normalization allows us to identify patterns in pacing strategies across different runners, races, or even an individual's performance over time. When the splits cover equal distances, we can easily see if a runner tends to start strong and fade (resulting in lower normalized values for earlier splits) or if they employ a negative split strategy (with lower normalized values for later splits). This information can be invaluable for coaches and athletes looking to optimize race strategies.
 
-<div id="norm-relative" class="nw"></div>
+<div id="norm-relative" class="nw" data-widget="relative_normalization"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -641,7 +642,7 @@ For those focused on pacing strategy, normalizing splits based on their distance
 
 For example, if your average pace in a marathon was 8:00/mile, and you ran the first mile in 7:45, it would be normalized to -0.25, indicating you ran 15 seconds faster than your average pace.
 
-<div id="norm-average" class="nw"></div>
+<div id="norm-average" class="nw" data-widget="average_pace_normalization"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -668,7 +669,7 @@ Z-score normalization takes this concept further by expressing each split as a n
 
 In the context of running splits, a z-score of 0 would represent the average split time, with positive scores indicating slower splits and negative scores faster ones. Z-score normalization is especially valuable when you want to understand how extreme a particular split is relative to the overall distribution of splits in a race or across multiple races.
 
-<div id="norm-zscore" class="nw"></div>
+<div id="norm-zscore" class="nw" data-widget="zscore_normalization"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -716,7 +717,7 @@ From a research perspective, the EMD could be used to study large datasets of ra
 
 It's important to note that while the EMD provides a powerful tool for quantifying and comparing race strategies, it doesn't inherently tell us which strategy is better. A large EMD between two runners' strategies doesn't necessarily mean one runner performed better than the other - it simply means their approaches were very different. The value of the EMD lies in its ability to objectively quantify these differences, providing a foundation for further analysis and decision-making.
 
-<div id="emd-strategy" class="nw"></div>
+<div id="emd-strategy" class="nw" data-widget="strategy_distance"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -730,7 +731,7 @@ document.addEventListener('DOMContentLoaded', () => {
       .style('flex', 'none').style('border-radius', '50%').style('background', colors[i]);
     line.append('span').text(name).style('min-width', '5.5em');
     return line.append('input').attr('type', 'text').property('value', value)
-      .attr('aria-label', `${name} splits, comma separated`).on('input', () => draw());
+      .attr('aria-label', `${name} splits, comma separated`).attr('data-control', 'splits').on('input', () => draw());
   });
   const svg = root.append('svg').attr('fill', 'currentColor')
     .style('display', 'block').style('width', '100%').style('font-size', '12px');
@@ -1396,7 +1397,7 @@ There are a couple common what-if scenarios:
 3. If I sustained a given pace from a given distance onward, how many places would I have gained in the results if all else stayed the same?
 
 
-<div id="what-if" class="nw"></div>
+<div id="what-if" class="nw" data-widget="what_if"></div>
 
 <script>
 document.addEventListener('DOMContentLoaded', () => {
@@ -1409,15 +1410,15 @@ document.addEventListener('DOMContentLoaded', () => {
   // Typing stays available for exact times.
   const details = root.append('details');
   details.append('summary').text('Type exact times');
-  const field = (label, value) => {
+  const field = (label, value, control) => {
     const line = details.append('div').attr('class', 'row').append('div').attr('class', 'fields');
     line.append('span').text(label);
-    return line.append('input').attr('type', 'text').property('value', value).attr('aria-label', label)
+    return line.append('input').attr('type', 'text').property('value', value).attr('aria-label', label).attr('data-control', control)
       .on('input', () => read());
   };
-  const othersField = field('Other finishers', '15:02, 15:05, 15:11, 15:14, 15:30');
-  const mineField = field('Your time', '15:18');
-  const lengthField = field('Race (m)', '5000');
+  const othersField = field('Other finishers', '15:02, 15:05, 15:11, 15:14, 15:30', 'finisher_times');
+  const mineField = field('Your time', '15:18', 'your_time');
+  const lengthField = field('Race (m)', '5000', 'race_length');
   // start: share of the race run before the change.  pace: new seconds per km.
   let others, mine, metres, start = 0.6, pace = 180, times, paces;
   const ordinal = (n) => n + ([, 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] || 'th');
@@ -1443,6 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
     start = clamp(s, x.domain());
     pace = clamp(p, y.domain());
     draw();
+    root.dispatch('widget:control', { bubbles: true, detail: { name: 'pace_change' } });
   }
   // Index 0 is you, the rest are the other finishers.
   const setTime = (i, value) => {
@@ -1451,6 +1453,7 @@ document.addEventListener('DOMContentLoaded', () => {
     mineField.property('value', formatTime(mine));
     othersField.property('value', others.map(formatTime).join(', '));
     draw();
+    root.dispatch('widget:control', { bubbles: true, detail: { name: i ? 'finisher_times' : 'your_time' } });
   };
   function read() {
     const o = othersField.property('value').split(',').map(parseTime);
