@@ -7,7 +7,7 @@ tags: graph-theory math python
 introduction: A Markov chain-based random-walk betweenness centrality for directed graphs using NetworkX
 ---
 
- I'm going through old code and publishing the pieces that seem generally useful, and this felt like one of them.  This started as a one-off piece of an evening of tinkering a few months back when I realized that NetworkX didn't offer a way to do random walk betweenness on directed graphs.  This eventually turned into tinkering with a single parameter that configures centrality from strictly-shortest-path (at zero) toward increasingly random walks as it grows, but the solution ended up being unrelated and is a post for another day.
+ I'm going through old code and publishing the pieces that seem generally useful, and this felt like one of them.  This started as a one-off piece of an evening of tinkering a few months back when I realized that NetworkX didn't offer a way to do random walk betweenness on directed graphs.  This eventually turned into tinkering with a single parameter that configures centrality from strictly-shortest-path (at zero) toward increasingly random walks as it grows, but the solution ended up being unrelated and is a post for another day. For related measures based on random walks and communication, see [Network Science: Node Strength, Centrality and Communicability]({% link blog/_posts/2020-12-27-network-science-node-strength-random-walk-centrality.md %}).
 
 {% include components/heading.html heading='Getting Started' level=2 %}
 

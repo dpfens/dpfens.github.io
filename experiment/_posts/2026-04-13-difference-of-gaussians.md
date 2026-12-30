@@ -16,9 +16,9 @@ Below is an interactive demo of X-DoG/F-DoG (without extensions) for you to use.
 If you want to read about the algorithm itself, you can read the original
 [XDoG: An eXtended difference-of-Gaussians compendium including advanced image stylization](https://users.cs.northwestern.edu/~sco590/winnemoeller-cag2012.pdf) paper.
 
-**UPDATE 2026-06-22**: I have converted this to use a Web Worker (run on a separate thread), after realizing FDoG can be a bit slower for larger images.
+**UPDATE 2026-06-22**: I have converted this to use a Web Worker (run on a separate thread), after realizing FDoG can be a bit slower for larger images. For another approach to speeding up browser-side image work, see my [WebAssembly K-means experiment]({% link experiment/_posts/2023-12-27-webassembly-emscripten-quantization.md %}).
 
-**UPDATE 2026-08-18**: I turned this into a [library](https://github.com/dpfens/dogpack) for better speed, stability, etc, and [an app](https://dougfenstermacher.com/dogpack/) since it runs entirely in the browser.  I wrote a little about it [in the projects section]({% post_url project/2026-07-27-dog-studio %}).
+**UPDATE 2026-08-18**: I turned this into a [library](https://github.com/dpfens/dogpack) for better speed, stability, etc, and [an app](https://dougfenstermacher.com/dogpack/) since it runs entirely in the browser.  I wrote a little about it [in the projects section]({% link project/_posts/2026-07-27-dog-studio.md %}).
 
 
 

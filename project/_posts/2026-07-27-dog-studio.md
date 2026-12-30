@@ -12,7 +12,7 @@ I've always wanted to learn to draw. Like a lot of people, I had scenes and idea
 
 I finally came back to it in my 30s, after realizing my growing ability to have ideas was outpacing my ability to convey them concisely. Shortly after I started practicing, I realized that your style of drawing matters as much as what you draw.  I started reading about technique, but also about the different visual movements: expressionism, pointillism, cubism, surrealism, fauvism, etc. I wanted to understand how style mattered to the beholder so I could decide how to represent something in multiple styles.  This lead to be atmospheric design, but that's a story for another day.
 
-That reading eventually led me to other developers' graphics experiments, and from there to trying my own hand at graphics coding. Two early results of that were [streamline hatching](https://dougfenstermacher.com/experiment/streamline-hatching) and an earlier [difference-of-Gaussians experiment](https://dougfenstermacher.com/experiment/difference-of-gaussians). Along the way I picked up how to use WebGPU for number-crunching in the browser, which, as an aside, has been extremely useful.
+That reading eventually led me to other developers' graphics experiments, and from there to trying my own hand at graphics coding. Two early results of that were [streamline hatching]({% link experiment/_posts/2025-12-26-streamline-hatching.md %}) and an earlier [difference-of-Gaussians experiment]({% link experiment/_posts/2026-04-13-difference-of-gaussians.md %}). Along the way I picked up how to use WebGPU for number-crunching in the browser, which, as an aside, has been extremely useful.
 
 ## From experiment to tool
 
@@ -168,4 +168,4 @@ If you're curious about the math underneath or want to use it for something your
 
 I still can't draw the scenes and ideas in my head half as well as I'd like by hand. But this tool was a nice detour, and I am glad I did it.
 
-*See also: [streamline hatching](https://dougfenstermacher.com/experiment/streamline-hatching), [the original difference-of-Gaussians experiment](https://dougfenstermacher.com/experiment/difference-of-gaussians)*
+*See also: [streamline hatching]({% link experiment/_posts/2025-12-26-streamline-hatching.md %}), [the original difference-of-Gaussians experiment]({% link experiment/_posts/2026-04-13-difference-of-gaussians.md %})*

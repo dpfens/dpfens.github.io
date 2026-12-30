@@ -100,7 +100,7 @@ These represent how the user intends on using the stopwatches in a group.  For e
 It is worth noting that timing behavior can be changed at any point, so a user can change them based on their given momentary task.
 
 {% include components/heading.html heading='Evaluation Behavior' level=3 %}
-These represent how the user intends on evaluating the stopwatches in a given group.  Stopwatches can be evaluated based on multiple behaviors concurrently, so a group of stopwatch can have multiple evaluation behaviors at the same time.  For these evaluation behaviors to be useful, the user must be setting laps, and/or adding distances to the splits they record.  
+These represent how the user intends on evaluating the stopwatches in a given group.  Stopwatches can be evaluated based on multiple behaviors concurrently, so a group of stopwatch can have multiple evaluation behaviors at the same time.  For these evaluation behaviors to be useful, the user must be setting laps, and/or adding distances to the splits they record.  For more metrics that can be derived from splits, see [Data-driven Track & Field/Cross Country]({% link blog/_posts/2021-02-05-data-driven-track-field.md %}).  
 
 * Comparative: Stopwatches in the group are to be compared against one another.  This results in rankings being shown at the group-level, with relative times between them
 * Cumululative: The aggregated elapsed stopwatch time of all the stopwatches is meaningful.  The group view will show the aggregated stopwatch time.
@@ -121,7 +121,7 @@ Rather than coming up with a unified formula for predicting each, I implemented 
 
 {% include components/heading.html heading='Time prediction' level=4 %}
 
-All five approaches share the same shape.  They work on segments rather than cumulative splits, since the fifth 400m tells you more about the sixth 400m than the total time through 2000m does.  Each approach fits some model of pace to those segments, projects it forward a segment at a time until it reaches the target distance, and accumulates the variance of each projected segment as it goes.  The output is never a bare number: it's a point estimate paired with a confidence interval, which is what makes the first question answerable at all.  The same machinery runs in reverse, so each can also answer where a runner will be at a given time rather than when they'll reach a given distance.
+All five approaches share the same shape.  They work on segments rather than cumulative splits, since the fifth 400m tells you more about the sixth 400m than the total time through 2000m does.  Each approach fits some model of pace to those segments, projects it forward a segment at a time until it reaches the target distance, and accumulates the variance of each projected segment as it goes.  The output is never a bare number: it's a point estimate paired with a confidence interval, which is what makes the first question answerable at all.  The same machinery runs in reverse, so each can also answer where a runner will be at a given time rather than when they'll reach a given distance.  To predict from a previous race at another distance instead, see the Riegel and Cameron models in [FitnessJS]({% link project/_posts/2021-06-21-fitnessjs.md %}).
 
 What separates them is the assumption each makes about how pace changes over a race, and how much data that assumption costs.
 
@@ -134,7 +134,7 @@ Those minimums are the practical answer to whether we can predict confidently: r
 * Exponentially Weighted Moving Average (EWMA)
   * Assumption: assumes nothing beyond "recent is more relevant"
   * Minimum splits: 2
-  * [Simple exponential smoothing](https://otexts.com/fpp3/ses.html) is applied to pace, which is a weighted average of segment paces with no trend term at all, where every prior split still counts but geometrically less.  It makes the fewest assumptions of the currrent approaches and will lag a runner who is steadily changing pace, which is exactly the trade for being the one approach that works on almost no data.
+  * [Simple exponential smoothing](https://otexts.com/fpp3/ses.html) is applied to pace, which is a weighted average of segment paces with no trend term at all, where every prior split still counts but geometrically less.  It makes the fewest assumptions of the currrent approaches and will lag a runner who is steadily changing pace, which is exactly the trade for being the one approach that works on almost no data. The seeding model in [my performance list post]({% link experiment/_posts/2021-07-12-trustworthy-alternatives-improving-performance-lists-track-field.md %}) uses the same kind of exponential weighting.
 * [Kalman Filter](https://www.cs.unc.edu/~welch/media/pdf/kalman_intro.pdf)
   * Assumption: assumes a true pace exists underneath the hand-timing noise 
   * Minimum splits: 2
@@ -150,7 +150,7 @@ Those minimums are the practical answer to whether we can predict confidently: r
   - [Geometric](https://mathworld.wolfram.com/GeometricProgression.html):  Splits are increasing/decreasing by a percentage (ex. Doug is slowing down by 5% every 400m)
   - [Harmonic](https://mathworld.wolfram.com/HarmonicProgression.html):  Speed is increasing/decreasing by a specific rate (ex. Doug's speed is dropping by exactly 0.5 meters per second every 400m).  The name is exact rather than loose: a harmonic progression is one whose reciprocals form an arithmetic progression, and speed is the reciprocal of pace.
 
-Since no single approach is right for every race, the predictions can also be combined.  An ensemble runs all of them and blends the results, weighting each by the tightness of its confidence interval, by its recent accuracy, or equally.  An adaptive selector instead scores the candidates against the last few segments and hands the race to whichever is currently performing best.
+Since no single approach is right for every race, the predictions can also be combined.  An ensemble runs all of them and blends the results, weighting each by the tightness of its confidence interval, by its recent accuracy, or equally.  An adaptive selector instead scores the candidates against the last few segments and hands the race to whichever is currently performing best.  Another option is to match early splits against historical races, as described in [Applications of Machine Learning for Running]({% link blog/_posts/2019-05-05-applications-machine-learning-racing.md %}#performance-similarity).
 
 Lastly, you may notice that many of these approaches are domain-agnotic mathematical approaches rather than running-specific.  I chose that approach because
 

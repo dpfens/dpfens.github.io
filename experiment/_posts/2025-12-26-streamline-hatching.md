@@ -233,13 +233,15 @@ Costs per stage (W * H pixels):
 
 For a 500 * 500 image, processing takes 3-4 seconds on CPU and ~200ms on WebGPU. The library caches each stage (tensor, then ETF, then strokes), so changing only a stroke parameter shouldn't recompute the tensor.
 
+The CPU path runs in plain JavaScript. For a browser-side image workload, my [WebAssembly K-means experiment]({% link experiment/_posts/2023-12-27-webassembly-emscripten-quantization.md %}) found that naive C++ compiled to WebAssembly was slower than JavaScript, and only became faster after switching to contiguous memory.
+
 {% include components/heading.html heading='What I Learned' level=2 %}
 
 While this isn't exactly going to win any awards, it wasn't a complete loss.  When you look a the image from a distance, it does seem to have a messy sketch style (albeit crude), which I don't see as often from computational sketching attempts.
 
 Personally, it did help me really piece together what artists meant when they talked about following how an object's structure flows and how it can be used to determine the flow of the next stroke of your pen/brush.  It also helped me understand how some artists can quickly sketch a scene in a minute or so that broadly captures it's structure/essence while completely losing the details, which is good for me to avoid perfectionist tendancies.
 
-I do like it for a first attempt though.  After this, I ended up reading much more on computational drawing which led to a more successful approach for fine-sketching which borrowed from some of the fundamental techniques from this attempt, and ultimately led to my turning it into a [reusable library](https://github.com/dpfens/dogpack) and [web app](https://dougfenstermacher.com/dogpack/).
+I do like it for a first attempt though.  After this, I ended up reading much more on computational drawing which led to a more successful approach for fine-sketching which borrowed from some of the fundamental techniques from this attempt, and ultimately led to my turning it into a [reusable library](https://github.com/dpfens/dogpack) and [web app](https://dougfenstermacher.com/dogpack/). I wrote about the app in [DoG Studio]({% link project/_posts/2026-07-27-dog-studio.md %}). I wrote more about the app in [DoG Studio]({% link project/_posts/2026-07-27-dog-studio.md %}).
 
 {% include components/heading.html heading='Further Reading' level=2 %}
 

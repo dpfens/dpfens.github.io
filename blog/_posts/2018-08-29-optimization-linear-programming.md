@@ -14,7 +14,7 @@ There are many types of optimization problems, but in this post I'll just show h
 
 {% include components/heading.html heading='What is Linear Programming' level=2 %}
 
-Linear programming is where we find optimal values in a feasible vector space defined by constraints represented as linear equations.  The keyword here is "represented".  The most intuitive form of constraints may be nonlinear, but can be derived into a linear form for the purpose of the linear program. 
+Linear programming is where we find optimal values in a feasible vector space defined by constraints represented as linear equations. Problems that need whole-number decisions are covered in [Combinatorial Optimization](]({% link blog/_posts/2018-05-19-combinatorial-optimization.md %})).  The keyword here is "represented".  The most intuitive form of constraints may be nonlinear, but can be derived into a linear form for the purpose of the linear program. 
 
 <blockquote cite="https://en.wikipedia.org/wiki/Linear_programming">a method to achieve the best outcome (such as maximum profit or lowest cost) in a mathematical model whose requirements are represented by linear relationships <footer>Wikipedia</footer></blockquote>
 

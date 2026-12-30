@@ -192,7 +192,7 @@ The building blocks are all exposed, so in principle the missing algorithms coul
 
 So I wrote the missing algorithms in Rust, where they run entirely inside WASM and cross the boundary once, with the finished result. That makes `petgraph-wasm` both a wrapper around `petgraph` and an extension of it, and I keep adding to it the same way. The algorithms I've implemented or reimplemented this way include:
 
-* `betweennessCentrality`
+* [`betweennessCentrality`]({% link blog/_posts/2026-08-24-directed-random-walk-betweenness.md %})
 * `closenessCentrality`
 * `degreeCentrality`
 * `connectedComponents`

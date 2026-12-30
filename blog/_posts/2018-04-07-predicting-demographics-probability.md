@@ -10,7 +10,7 @@ introduction: When attempting to identify specific attributes or demographics, w
 
 {% include components/heading.html heading='Overview' level=2 %}
 
-It's common practice for websites,web analytics tools (like [Google Analytics Demographics & Interests](https://support.google.com/analytics/answer/2799357?hl=en)), and recommendation systems to collect information from users to create user demographics for analysis, recommending content, and audience targeting.  However, this raises a couple of problems for different types of businesses:
+It's common practice for websites,web analytics tools (like [Google Analytics Demographics & Interests](https://support.google.com/analytics/answer/2799357?hl=en)), and recommendation systems to collect information from users to create user demographics for analysis, recommending content, and audience targeting. For how age and gender are used to normalize race times, see [Data-driven Track & Field/Cross Country]({% link blog/_posts/2021-02-05-data-driven-track-field.md %}).  However, this raises a couple of problems for different types of businesses:
 
 *  These services do not indicate what data was used to make the prediction, nor provide a measure of uncertainty for the predictions.
 *  Most websites do not have enough visitors to get a decent sample of their audience, which makes analysis difficult and  audience segmentation nearly impossible.

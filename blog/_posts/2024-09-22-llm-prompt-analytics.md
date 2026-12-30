@@ -6,7 +6,7 @@ keywords: prompt analytics, LLM, user privacy, data protection, machine learning
 tags: llm data
 ---
 
-LLMs have been evolving rapidly.  It's important to organizations that run these LLMs learn how their users use them, which can conflict with user privacy especially if they enter private/personal information into them.  This post explores an approach for giving actionable information on how people use conversational LLMs without violating their privacy.
+LLMs have been evolving rapidly.  It's important to organizations that run these LLMs learn how their users use them, which can conflict with user privacy especially if they enter private/personal information into them.  This post explores an approach for giving actionable information on how people use conversational LLMs without violating their privacy. A related privacy-preserving approach for web segmentation is in [Segmenting internal users on an external site]({% link blog/_posts/2024-03-04-internal-analytics-segmentation.md %}).
 
 {% include components/heading.html heading='Respecting User Privacy' level=2 %}
 

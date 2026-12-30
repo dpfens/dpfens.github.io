@@ -14,15 +14,13 @@ While this charitable giving is becoming more important to institutions, regiona
 
 One concept that smaller institutions can use to find more insights in multiple areas are donor networks.  A donor network is similar to a social network, it is a single data structure that contains all the relationships for all people in the network.  In this case, we will be creating a network that contains the donations of donors with funds for institutions.
 
-To get started with networks, I would recommend [Networks, Crowds, and Markets: Reasoning about a Highly Connected World](https://www.amazon.com/gp/product/0521195330/ref=as_li_tl?ie=UTF8&camp=1789&creative=9325&creativeASIN=0521195330&linkCode=as2&tag=dougfensterma-20&linkId=59630ca1c803fa257d9331fcb7cd3383), which is the book that got me started with using network-based reasoning and building network-based applications.  This book introduces centrality based measures, information cascades, network structure and other topics that will be discussed in this post.
+To get started with networks, I would recommend [Networks, Crowds, and Markets: Reasoning about a Highly Connected World](https://www.amazon.com/gp/product/0521195330/ref=as_li_tl?ie=UTF8&camp=1789&creative=9325&creativeASIN=0521195330&linkCode=as2&tag=dougfensterma-20&linkId=59630ca1c803fa257d9331fcb7cd3383), which is the book that got me started with using network-based reasoning and building network-based applications.  This book introduces centrality based measures, information cascades, network structure and other topics that will be discussed in this post. For more on centrality measures, see [Network Science: Node Strength, Centrality and Communicability]({% link blog/_posts/2020-12-27-network-science-node-strength-random-walk-centrality.md %}) and [Directed Random Walk Betweenness Centrality]({% link blog/_posts/2026-08-24-directed-random-walk-betweenness.md %}).
 
 {% include components/heading.html heading='Building a Graph' level=2 %}
 
 To build our graph, we will be using [Graph Tool](https://graph-tool.skewed.de/), as it is a high-performance graphing library, so it can handle both small and large graphs.  To install graph_tool, see the [Download](https://graph-tool.skewed.de/download) page.
 
-While waiting for graph_tool to compile, we can start preparing our vertex and edge data for our graph.  In our graph of transactions, our vertices will be our donors and funds, connected by edges which will represent donations made from the donor to the fund.   Since a donor does not make donations to other donors, but only to funds, our graph will not contain edges from donors to other donors, or from funds to other funds.  This is called a [bipartite graph](https://en.wikipedia.org/wiki/Bipartite_graph).
-
-Insert example graph here
+While waiting for graph_tool to compile, we can start preparing our vertex and edge data for our graph.  In our graph of transactions, our vertices will be our donors and funds, connected by edges which will represent donations made from the donor to the fund.   Since a donor does not make donations to other donors, but only to funds, our graph will not contain edges from donors to other donors, or from funds to other funds.  This is called a [bipartite graph](https://en.wikipedia.org/wiki/Bipartite_graph)..
 
 Each vertex can contain an arbitrary number of attributes that describe the donor or the institutional fund. In the case of a donor, the donor may have the following attributes
 

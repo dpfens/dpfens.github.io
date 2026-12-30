@@ -8,7 +8,7 @@ tags: data math python
 
 {% include components/heading.html heading='Overview' level=2 %}
 
-Compositional Data Analysis is very useful for measuring the relative values of components within a larger whole.  For example, measuring the proportions of each mineral in a rock, the proportions of each color/flavor of Skittle in a bag, or the topics in a given document.  Compositional data analysis not complicated, but I have not found a quickstart guide for doing so.  This post is intended to be that quickstart guide.
+Compositional Data Analysis is very useful for measuring the relative values of components within a larger whole.  For example, measuring the proportions of each mineral in a rock, the proportions of each color/flavor of Skittle in a bag, or the topics in a given document.  Compositional data analysis not complicated, but I have not found a quickstart guide for doing so.  This post is intended to be that quickstart guide. The same ideas apply to split shares in [Data-driven Track & Field/Cross Country]({% link blog/_posts/2021-02-05-data-driven-track-field.md %}) and to pack composition in [Pack Membership and Roles in Race Competitions]({% link blog/_posts/2020-12-26-pack-behavior-classifications-competition.md %}).
 
 {% include components/heading.html heading='Ratios and Logratios' level=2 %}
 

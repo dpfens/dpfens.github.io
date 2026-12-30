@@ -65,7 +65,7 @@ As I progressed through college I was introduced to more broad health and fitnes
 At the time, NodeJS had just been released and Javascript was starting to become a language for both back-end and front-end programming (and I thought I might be able save money on hosting if I wrote front-end applications), so I chose Javascript as the language for version 1.0 of my FitnessJS library.
 
 As time has passed, the FitnessJS project has grown both in purpose and in implementation. 
- This small project has expanded to include a sibling project for large-scale Python data analysis called <a href="">PyFit</a>.  The goal for FitnessJS (and PyFit) are to be the premiere open source libraries for creating fitness-based applications.
+ This small project has expanded to include a sibling project for large-scale Python data analysis called <a href="/PyExPhys/">PyExPhys</a>.  The goal for FitnessJS (and PyExPhys) are to be the go-to open source libraries for physiology logic.
 
  {% include components/heading.html heading='Cardiovascular' level=2 %}
 
@@ -160,7 +160,7 @@ The developer could take next steps by prompting me to provide information regar
 
 
 {% include components/heading.html heading='Riegel' level=3 %}
-The Riegel model has been expanded since my first implementation.  The current implementation allows users to optionally use a more specific factor for predicting performances based on gender, age group, and sport based on Peter Riegel's publication <a href="http://www.runscore.com/coursemeasurement/Articles/ARHE.pdf">Athletics Records and Human Endurance</a> published in <a href="">American Scientist</a> in 1981.   Riegel's model is accurate for performances between 3.5 minutes and 230 minutes.
+The Riegel model has been expanded since my first implementation.  The current implementation allows users to optionally use a more specific factor for predicting performances based on gender, age group, and sport based on Peter Riegel's publication <a href="http://www.runscore.com/coursemeasurement/Articles/ARHE.pdf">Athletics Records and Human Endurance</a> published in <a href="https://www.americanscientist.org/">American Scientist</a> in 1981.   Riegel's model is accurate for performances between 3.5 minutes and 230 minutes.
 
 {% include components/heading.html heading='Cameron' level=3 %}
 The Cameron model hasn't changes since the first implementation.  The model performs well for races between 400m and 50 miles.  Dave Cameron came up with this model by taking some of the top times in the world for distances between 400m and 50 miles and using non-linear regression to fit a function.  You can read his email exchange provided by<a href="http://www.cs.uml.edu/~phoffman/cammod.html">UMass Lowell</a>
@@ -170,7 +170,7 @@ A new, experimental addition to the library.  This model focuses on recreational
 
 {% include components/heading.html heading='Applications' level=3 %}
 The Riegel and Cameron model were the original models I used in college to predict race performances.  These models continue to be the most common models used to predict athletic performances.  I used the Riegel and Cameron performance models for predicting my own performances in events and for predicting those of my teammates and competitors.  Regardless of whether either of us had competed in the event before these models enabled me to compare how I might fare against competitors, or my teammates.
-Other uses of these formulas may be to predict how far a person ran if only the duration of their run is known.  If comparing a large number of athletes across distances, the models can be used to normalize endurance performances so that the runners can be seeded/ranked.
+Other uses of these formulas may be to predict how far a person ran if only the duration of their run is known.  If comparing a large number of athletes across distances, the models can be used to normalize endurance performances so that the runners can be seeded/ranked, which is the problem behind my [performance list post]({% link experiment/_posts/2021-07-12-trustworthy-alternatives-improving-performance-lists-track-field.md %}).  I walk through that kind of race prediction in [High Level Analysis of Race Results]({% link blog/_posts/2018-04-07-analysis-race-results.md %}#athletes).
 
 {% highlight javascript%}{% raw %}var performances = [
     {
@@ -208,7 +208,7 @@ Sport is for sport-specific calculations.  Currently, the namespace includes a s
 
 {% include components/heading.html heading='Applications' level=3 %}
 The running module has calculations that are uniquely useful for coaches and running enthusiasts.  The jackdaniels namespace contains functions for calculating paces based on training zones for workouts, and for calculating the percent of VO2 a person is working at based on how long they have been running.
-Performances can also be adjusted for temperature changes.  Although, the temperature can only be adjusted at 5 degree intervals.
+Performances can also be adjusted for temperature changes.  Although, the temperature can only be adjusted at 5 degree intervals.  For projections made during a race from its splits, see [Epochron]({% link project/_posts/2026-08-11-epochron-stopwatch.md %}).
 
 
 {% include components/heading.html heading='Strength' level=2 %}

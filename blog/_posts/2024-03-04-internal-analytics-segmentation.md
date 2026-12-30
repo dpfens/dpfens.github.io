@@ -39,7 +39,7 @@ This ensures that once someone has gone to the website after having connected to
 This has a couple benefits:
 
 1.  It's a quick test.  `HEAD` requests are typically very fast
-2.  It's privacy preserving.  No personal data is transferred openly and no data needs to be sent in the response, as the success of the HTTP call is the test itself.
+2.  It's privacy preserving.  No personal data is transferred openly and no data needs to be sent in the response, as the success of the HTTP call is the test itself. For a related discussion of balancing analytics with privacy, see [Balancing LLM Prompt Analytics and User Privacy]({% link blog/_posts/2024-09-22-llm-prompt-analytics.md %}).
 
 This is not perfect, it has an imperfection: If the user clears their cache, uses another browser, or an incognito window we lose the caching of our check, so we have to re-execute our check, resulting a very short delay in recorded the page view/action accurately.
 
@@ -119,4 +119,4 @@ pingUserType('https://internal.example.com/ping/', function(userType) {
 });
 {% endraw %}{% endhighlight %}
 
-Abstractly, this approach could be taken for any attribute.  The `ping` URL doesn't need to be internal, it could be a URL of a different domain entirely to test for an entirely different attribute.
+Abstractly, this approach could be taken for any attribute. The 2018 race-results post also has a section on heuristic internal-user segmentation: [Web Analytics for Race Result Websites]({% link blog/_posts/2018-06-17-analytics-race-result-websites.md %}).  The `ping` URL doesn't need to be internal, it could be a URL of a different domain entirely to test for an entirely different attribute.

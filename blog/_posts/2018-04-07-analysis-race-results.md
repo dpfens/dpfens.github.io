@@ -10,7 +10,7 @@ introduction: We have race results dating back for decades which all contain met
 
 {% include components/heading.html heading='Overview' level=2 %}
 
-Coaches, athletes, and enthusiasts use race results to compare athletes, performances, and courses.  Using the right metrics can enable simple, quick comparisons and evaluations of race results at scale.  These metrics should enable viewers to:
+Coaches, athletes, and enthusiasts use race results to compare athletes, performances, and courses. The sources of race-result data are discussed in [Web Analytics for Race Result Websites]({% link blog/_posts/2018-06-17-analytics-race-result-websites.md %}), and metrics for comparing performances are in [Data-driven Track & Field/Cross Country]({% link blog/_posts/2021-02-05-data-driven-track-field.md %}).  Using the right metrics can enable simple, quick comparisons and evaluations of race results at scale.  These metrics should enable viewers to:
 
 *  Quickly identify the relative speed of a course, and compare the speed of a course to another of the same distance
 *  Compare the spread of performances of a course and compare the spread of performances of another race on the same course, or a different course of the same distance
@@ -170,7 +170,7 @@ print finisher_df['5000m'] - finisher_df['2000m']
 print finisher_df['final_time'] - finisher_df['5000m']
 {% endhighlight %}
 
-We can see that the top finishers of the race had fairly even splits, and in some cases, negative splits.  It seems that the slower runners generally tended to run positive splits (with a few exceptions).  In general, we could say that [negative/even splitting](https://en.wikipedia.org/wiki/Negative_split) is generally associated with better performances on this course.
+We can see that the top finishers of the race had fairly even splits, and in some cases, negative splits.  It seems that the slower runners generally tended to run positive splits (with a few exceptions).  In general, we could say that [negative/even splitting](https://en.wikipedia.org/wiki/Negative_split) is generally associated with better performances on this course.  Who an athlete runs with also shapes their splits; see [Pack Membership and Roles in Race Competitions]({% link blog/_posts/2020-12-26-pack-behavior-classifications-competition.md %}).
 
 {% include components/heading.html heading='Team Analysis' level=2 %}
 
@@ -238,7 +238,7 @@ Then we find the lowest converted time for each athlete $$ i $$
 
 $$ \tag{Eq. 5} C_i = min(T_i), \{ i < N \} $$
 
-Then we have an array $$ C $$  of the $$ N $$ athletes ranked by their projected finish times, which allows us to compare a variable number of athletes for a distance $$ Distance_{target} $$
+Then we have an array $$ C $$  of the $$ N $$ athletes ranked by their projected finish times, which allows us to compare a variable number of athletes for a distance $$ Distance_{target} $$.  My [FitnessJS]({% link project/_posts/2021-06-21-fitnessjs.md %}) library implements both the Riegel and Cameron models.
 
 Second question:  How do these athletes stack up against each other overall?  We can interpret this question a couple of different ways.  We can assume that the user wants to compare the athletes' careers, or we can assume that the runner wants to rank the athletes based on how they would perform in all events.  We will start with the first and simpler of the two interpretations. We can actually re-use $$ Eq. 3 $$ to get the personal records of all the compared athletes.  However, these are not normalized.  We can then use the world records $$ D_{records} $$ for each distance to normalize the times into a number between 0 and 1
 
@@ -246,7 +246,7 @@ $$ \tag{Eq. 6} Pr_{normalized ij} = \frac {D_{records j}} {P_{ij}}  \{ j < D \} 
 
 The normalized personal records for each athlete in the $$ Pr_{normalized} $$ matrix can then be averaged together to provide a score between 0 and 1 for each athlete.  These scores can then be used to rank the careers of the athletes based on their personal records.  To score athletes based on all times from all events, we would normalize all the times in the matrix $$ P $$ of all times for all athletes.
 
-Lastly: Who are the main competitors of these athletes?  This question is usually asked in the context on an athletic conference, a geographic area, or a championship meet, such as the Olympic Games.  This question can be answered by taking all eligible athletes in the context (conference, region/country/etc, championship athletes), and identifying athletes who have similar performances than them in their competition events.
+Lastly: Who are the main competitors of these athletes?  This question is usually asked in the context on an athletic conference, a geographic area, or a championship meet, such as the Olympic Games.  This question can be answered by taking all eligible athletes in the context (conference, region/country/etc, championship athletes), and identifying athletes who have similar performances than them in their competition events.  I cluster athletes with similar performances in [Applications of Machine Learning for Running]({% link blog/_posts/2019-05-05-applications-machine-learning-racing.md %}#clustering).
 
 Some cross country and road race courses are faster than others, which makes it difficult to compare performances that occurred on different courses at face value.   By determining the difference in average times between the courses, developers should be able to compare the performances between the courses.
 
@@ -310,7 +310,7 @@ A simple way to get started with time series analysis is to perform time series 
 
 <div class="flourish-embed" src="visualisation/96351"></div><script src="https://public.flourish.studio/resources/embed.js"></script>
 
-A more intermediate way to analyze athlete performances over time would be using the <a href="https://en.wikipedia.org/wiki/Moving_average#Exponential_moving_average">exponential moving average (EMA)</a>.  The exponential moving average applies more weight to performances the closer they are to the present, which holds true with more recent performances tend to be more indicative of future performances than older ones.
+A more intermediate way to analyze athlete performances over time would be using the <a href="https://en.wikipedia.org/wiki/Moving_average#Exponential_moving_average">exponential moving average (EMA)</a>.  The exponential moving average applies more weight to performances the closer they are to the present, which holds true with more recent performances tend to be more indicative of future performances than older ones.  I use it to seed heats and flights in [Trustworthy Alternatives to Improving Performance Lists]({% link experiment/_posts/2021-07-12-trustworthy-alternatives-improving-performance-lists-track-field.md %}#automated-performance-lists).
 
 {% highlight python %}
 def exponential_moving_average(iterable, **kwargs):
@@ -368,7 +368,7 @@ How closely the data can be fitted can determine how closely the athlete's perfo
 
 {% include components/heading.html heading='Machine Learning' level=2 %}
 
-For large amounts of race data, a more scaleable approach machine learning approach may be be required.  Machine learning can allow developers to train a model against their dataset and then use the trained model to make predictions for data that the model has not been trained on. We classified some running logs in <a href="https://dougfenstermacher.com/blog/reusable-machine-learning-python">Writing Machine Learning Models for Track & Field</a> as an introductory example on how to write machine learning classifiers with scikit-learn.
+For large amounts of race data, a more scaleable approach machine learning approach may be be required.  Machine learning can allow developers to train a model against their dataset and then use the trained model to make predictions for data that the model has not been trained on. We classified some running logs in <a href="{% link blog/_posts/2019-05-05-applications-machine-learning-racing.md %}">6 simple applications of Machine Learning for running</a> as an introductory example on how to write machine learning classifiers with scikit-learn.
 
 The most important part of training a model is preprocessing data.  Developers must translate their data into a numerical format so their chosen machine learning model interpret the data to make inferences from.  For example, category names in a text format must be changed to numerical labels, as machine learning models do not understand text.  Some machine learning models are sensitive to the range of continuous data, so it must be scaled so the data ranges between 0 and 1. scikit-learn provides classes for making all the aforementioned transformations so it should meet all our needs for these examples.
 
@@ -448,6 +448,6 @@ print 'Anomalies: %s' % anomalies
 print 'Anomalous Data Points: %r' %  len(anomalies)
 {% endhighlight %}
 
-As you can see above and in my <a href="https://dougfenstermacher.com/blog/reusable-machine-learning-python">intro to machine learning in sports</a> post, scikit-learn library offers a simple, effective starting point for deploying machine learning models that can provide useful information to runners and developers.  While other libraries such as MXNet and Tensorflow provide methods for creating more advanced machine learning models, they require a more intimate knowledge of machine learning and the math behind them so we will save those for another post.
+As you can see above and in my <a href="{% link blog/_posts/2019-05-05-applications-machine-learning-racing.md %}">intro to machine learning in sports</a> post, scikit-learn library offers a simple, effective starting point for deploying machine learning models that can provide useful information to runners and developers.  While other libraries such as MXNet and Tensorflow provide methods for creating more advanced machine learning models, they require a more intimate knowledge of machine learning and the math behind them so we will save those for another post.
 
 These comparisons and metrics are the end goal of race results websites.  Competitive athletes want to know if they or their team is better than their competitors and by how much.  Coaches want to know how their athletes performed at each stage of the race.  Recreational athletes want to know if they improved, and by how much.  And spectators want to know which athletes to watch for, and who will be competitive in the next big race.  These can all be calculated using basic math and statistics.  So why aren't race result website providing these insights?  They already have the data, a platform to calculate them on, and the audience that wants it.  As the data is likely stored in a SQL or NoSQL database, developers can make perform many of these calculations in the database, or make the calculation at upload time and store it in the database, making the process of delivering these insights even easier.  So the big question I have is, why aren't these websites providing this simple service?
